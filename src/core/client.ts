@@ -609,6 +609,9 @@ async function runMockGetApiInfo(
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
   const schema = store.schemas?.[endpoint];
+  if (isRecord(schema) && typeof schema.__mockErrorStatus === "number") {
+    throw fromHttpStatus(schema.__mockErrorStatus, "mock schema error", { endpoint });
+  }
   if (isRecord(schema)) {
     return {
       data: schema,

@@ -2331,7 +2331,23 @@ async function runContentDoctor(
   } else if (csvEndpoints.length > 0) {
     endpoints = csvEndpoints;
   } else {
-    const apis = await listApis(ctx);
+    let apis: Awaited<ReturnType<typeof listApis>>;
+    try {
+      apis = await listApis(ctx);
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
+      throw new CliError({
+        code: error.code,
+        message:
+          `Could not list APIs to discover endpoints: ${error.message} ` +
+          "Pass [endpoint] or --endpoints, or use an API key with Management API access.",
+        exitCode: error.exitCode,
+        details: error.details,
+        retryable: error.retryable,
+      });
+    }
     requestId = apis.requestId ?? requestId;
     endpoints = extractApiEndpoints(apis.data);
   }
@@ -2344,9 +2360,20 @@ async function runContentDoctor(
 
   const datasets = new Map<string, DoctorEndpointData>();
   for (const ep of endpoints) {
-    const info = await getApiInfo(ctx, ep);
-    requestId = info.requestId ?? requestId;
-    const fields = extractApiFields(info.data);
+    let fields: ApiFieldRecord[] = [];
+    try {
+      const info = await getApiInfo(ctx, ep);
+      requestId = info.requestId ?? requestId;
+      fields = extractApiFields(info.data);
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
+      warnings.push(
+        `Could not fetch the schema for "${ep}" (${error.message}); ` +
+          "schema-derived checks were skipped for it. Rules checks still ran.",
+      );
+    }
     const fetched = await fetchDoctorRecords(ctx, ep, fields, rules?.endpoints[ep], warnings);
     requestId = fetched.requestId ?? requestId;
     datasets.set(ep, { fields, records: fetched.records, totalCount: fetched.totalCount });

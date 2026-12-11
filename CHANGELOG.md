@@ -7,8 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+### Added
+
+- Added `content doctor` for read-only health checks over existing contents. Checks are derived from each API schema (required fields left empty, select values outside the schema options, broken relations, duplicate values in unique fields, and unreferenced contents). Service-specific rules — extra required fields, unique keys, and stale status detection — can be supplied with a `--rules` JSON file. Findings are reported as data in the JSON payload; a completed run exits successfully.
+
 ### Fixed
 
+- `content doctor` no longer fails the whole run when an endpoint schema cannot be fetched (for example, an API key without Management API access). Schema-derived checks are skipped for that endpoint with a warning, and rules checks still run. When endpoint discovery itself fails, the error now explains how to pass endpoints explicitly.
 - Validate that select item IDs are exactly 10 characters in `api create --dry-run`, including select fields inside custom fields.
 
 ### Security
