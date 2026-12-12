@@ -1,8 +1,14 @@
 const MINIMUM_VERSIONS = new Map<number, readonly [minor: number, patch: number]>([
-  [22, [23, 5]],
-  [24, [22, 3]],
-  [26, [13, 1]],
+  [22, [24, 0]],
+  [24, [24, 0]],
+  [26, [15, 0]],
 ]);
+
+export function formatMinimumSupportedNodeVersions(): string {
+  return [...MINIMUM_VERSIONS]
+    .map(([major, [minor, patch]]) => `${major}.${minor}.${patch}+`)
+    .join(", ");
+}
 
 export function isSupportedNodeVersion(version: string): boolean {
   const match = /^(\d+)\.(\d+)\.(\d+)$/.exec(version);
