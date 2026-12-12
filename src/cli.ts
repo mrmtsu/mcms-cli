@@ -18,10 +18,7 @@ import { registerValidateCommand } from "./commands/validate.js";
 import type { RuntimeContext } from "./core/context.js";
 import { CliError, normalizeError } from "./core/errors.js";
 import { EXIT_CODE } from "./core/exit-codes.js";
-import {
-  formatMinimumSupportedNodeVersions,
-  isSupportedNodeVersion,
-} from "./core/node-version.js";
+import { formatMinimumSupportedNodeVersions, isSupportedNodeVersion } from "./core/node-version.js";
 import { printError } from "./core/output.js";
 
 type PackageJson = {
