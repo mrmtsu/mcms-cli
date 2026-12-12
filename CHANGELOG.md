@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+
+- Raise the minimum supported Node.js releases to 22.24.0, 24.24.0, and 26.15.0 after the December 9, 2026 security release. Generate startup guidance from the same minimum-version table.
+
 ## [0.10.0] - 2026-12-11
 
 ### Added
