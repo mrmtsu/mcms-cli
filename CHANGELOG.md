@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- On macOS, stored API keys are now read and saved through the system `security` command when the optional `keytar` dependency is unavailable. Installs that skip optional native dependencies (for example mise's npm backend) previously left every keychain-stored key unreadable, so commands failed with "API key is required" even after `auth login`. `config doctor` wording was updated to match.
+
 ### Security
 
 - Raise the minimum supported Node.js releases to 22.24.0, 24.24.0, and 26.15.0 after the December 9, 2026 security release. Generate startup guidance from the same minimum-version table.

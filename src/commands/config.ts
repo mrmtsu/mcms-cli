@@ -38,10 +38,10 @@ export function registerConfigCommands(program: Command): void {
         }
 
         if (!keychainAvailable) {
-          warnings.push(
-            "OS keychain is unavailable (keytar optional dependency). Stored keys fallback may not work.",
+          warnings.push("OS keychain is unavailable. Stored keys cannot be read or saved.");
+          recommendations.push(
+            "On macOS the system security command is used automatically; elsewhere install the optional keytar dependency for secure local key storage.",
           );
-          recommendations.push("Install optional keytar dependency for secure local key storage.");
         }
 
         printSuccess(ctx, {
