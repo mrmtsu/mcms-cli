@@ -21,6 +21,12 @@ export type DoctorEndpointRules = {
   requireFields?: string[];
   unique?: string[];
   stale?: DoctorStaleRule[];
+  /**
+   * Set to false for endpoints whose contents are not expected to be
+   * referenced (for example a primary content type that other contents
+   * only occasionally point at), to skip the orphan check for them.
+   */
+  orphan?: boolean;
 };
 
 export type DoctorRules = {
@@ -164,6 +170,12 @@ export function parseDoctorRules(raw: unknown): DoctorRules {
     }
     if (value.unique !== undefined) {
       parsed.unique = parseStringArray(value.unique, `endpoints.${endpoint}.unique`);
+    }
+    if (value.orphan !== undefined) {
+      if (typeof value.orphan !== "boolean") {
+        throw new Error(`Doctor rules endpoints.${endpoint}.orphan must be a boolean.`);
+      }
+      parsed.orphan = value.orphan;
     }
     if (value.stale !== undefined) {
       if (!Array.isArray(value.stale)) {
@@ -357,7 +369,7 @@ export function runDoctorChecks(context: DoctorCheckContext): DoctorFinding[] {
     }
   }
 
-  if (context.hasIncomingRelations && context.referencedIds) {
+  if (rules.orphan !== false && context.hasIncomingRelations && context.referencedIds) {
     for (const record of records) {
       if (typeof record.id === "string" && !context.referencedIds.has(record.id)) {
         add("orphan", "info", undefined, record, "not referenced by any checked endpoint");

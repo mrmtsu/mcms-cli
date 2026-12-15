@@ -179,6 +179,18 @@ describe("doctor checks", () => {
     expect(orphan?.examples.map((e) => e.id)).toEqual(["f2"]);
   });
 
+  it("skips the orphan check when rules set orphan to false", () => {
+    const findings = runDoctorChecks({
+      fields: [],
+      records: [{ id: "f1" }, { id: "f2" }],
+      rules: { orphan: false },
+      hasIncomingRelations: true,
+      referencedIds: new Set(),
+      now: NOW,
+    });
+    expect(byCheck(findings, "orphan")).toBeUndefined();
+  });
+
   it("collects scoped field ids with relation fields as <field>.id", () => {
     const fields: ApiFieldRecord[] = [
       { fieldId: "title", kind: "text", required: true },
@@ -200,11 +212,13 @@ describe("parseDoctorRules", () => {
         feedback: {
           requireFields: ["summary"],
           stale: [{ field: "status", equals: "draft", days: 7 }],
+          orphan: false,
         },
       },
     });
     expect(rules.endpoints.feedback?.requireFields).toEqual(["summary"]);
     expect(rules.endpoints.feedback?.stale?.[0]?.days).toBe(7);
+    expect(rules.endpoints.feedback?.orphan).toBe(false);
   });
 
   it("rejects invalid shapes", () => {
@@ -213,5 +227,6 @@ describe("parseDoctorRules", () => {
     expect(() =>
       parseDoctorRules({ endpoints: { a: { stale: [{ field: "s", equals: "x", days: -1 }] } } }),
     ).toThrow();
+    expect(() => parseDoctorRules({ endpoints: { a: { orphan: "no" } } })).toThrow();
   });
 });

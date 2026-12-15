@@ -149,7 +149,7 @@ microcms content doctor <endpoint> --rules doctor-rules.json --json
 - `content pull` / `content verify` / `content push` / `content sync-status` are the managed-json first cut for file-based content workflows.
 - managed-json v1 supports list APIs only. Object APIs, media sync, hooks/revalidate, and auto-merge are out of scope.
 - `content push` is verify-first by default and only performs remote writes when `--execute` is set.
-- `content doctor` runs read-only health checks over existing contents: required fields left empty, select values outside the schema options, broken relations, duplicate values in unique fields, and unreferenced contents. Checks are derived from each API schema; service-specific rules (extra required fields, unique keys, stale status detection) can be supplied with a `--rules` JSON file.
+- `content doctor` runs read-only health checks over existing contents: required fields left empty, select values outside the schema options, broken relations, duplicate values in unique fields, and unreferenced contents. Checks are derived from each API schema; service-specific rules (extra required fields, unique keys, stale status detection) can be supplied with a `--rules` JSON file. For an endpoint whose contents are not expected to be referenced, set `"orphan": false` for that endpoint in the rules file to skip the unreferenced check there.
 - delete is explicit-only in managed-json workflows. Removing a record file does not delete remote content; use `deletions/<id>.json` tombstones.
 - `content create/update --dry-run` validates against the API schema when it can be fetched and includes both the original `payload` and the write-time `normalizedPayload`.
 - `content bulk --dry-run` checks operation-file structure without API calls.
