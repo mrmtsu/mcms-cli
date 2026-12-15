@@ -51,6 +51,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@dagrejs/dagre": "^2.0.4",
     "@mrmtsu/microcms-schema-adapter": "^0.1.0",
     "commander": "^15.1.0",
     "microcms-document-mcp-server": "0.2.5",

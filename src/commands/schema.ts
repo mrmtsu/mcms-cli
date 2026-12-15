@@ -15,7 +15,6 @@ import {
   renderSchemaDiagramMermaid,
   type DiagramApiInput,
 } from "../core/schema-diagram.js";
-import { renderSchemaDiagramHtml } from "../core/schema-html.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { printSuccess } from "../core/output.js";
@@ -227,7 +226,8 @@ export function registerSchemaCommands(program: Command): void {
           };
           const diagram =
             format === "html"
-              ? renderSchemaDiagramHtml(model, {
+              ? (await import("../core/schema-html.js")).renderSchemaDiagramHtml(model, {
+                  sources: selected,
                   serviceDomain: remote.serviceDomain,
                   focus: endpoint,
                   direction: scope.direction,
