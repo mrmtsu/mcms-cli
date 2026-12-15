@@ -2,7 +2,13 @@ import { stat } from "node:fs/promises";
 import { Command } from "commander";
 import { deleteMedia, listApis, listContent, listMedia, uploadMedia } from "../core/client.js";
 import type { RuntimeContext } from "../core/context.js";
-import { collectMediaUrls, findUnusedMedia, type MediaItem } from "../core/media-unused.js";
+import {
+  classifyMedia,
+  collectMediaReferences,
+  normalizeMediaUrl,
+  type MediaItem,
+  type MediaReference,
+} from "../core/media-unused.js";
 import { extractApiEndpoints } from "../core/schema.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
@@ -166,7 +172,7 @@ async function runMediaUnused(
   let requestId: string | null = null;
   const warnings: string[] = [
     "Only published contents returned by the Content API were scanned. " +
-      "Media referenced only by drafts or from outside microCMS still appear as unused.",
+      "Media referenced only by drafts or from outside microCMS still appear as unreferenced candidates.",
   ];
 
   const media: MediaItem[] = [];
@@ -191,23 +197,38 @@ async function runMediaUnused(
     endpoints = extractApiEndpoints(apis.data);
   }
 
-  const referenced = new Set<string>();
+  const knownUrls = new Set(
+    media.map((item) => normalizeMediaUrl(item.url)).filter((url): url is string => url !== null),
+  );
+  const references = new Map<string, MediaReference[]>();
   let recordsScanned = 0;
   const scannedEndpoints: string[] = [];
+  const failedEndpoints: string[] = [];
   for (const endpoint of endpoints) {
     try {
-      const scanned = await scanEndpoint(ctx, endpoint, referenced);
+      const scanned = await scanEndpoint(ctx, endpoint, knownUrls, references);
       recordsScanned += scanned;
       scannedEndpoints.push(endpoint);
     } catch (error) {
+      failedEndpoints.push(endpoint);
       warnings.push(
         `Could not scan "${endpoint}" (${error instanceof Error ? error.message : String(error)}); ` +
-          "media referenced only there may appear as unused.",
+          "media without a found reference are reported as unknown, not unreferenced.",
       );
     }
   }
+  if (endpoints.length > 0 && scannedEndpoints.length === 0) {
+    throw new CliError({
+      code: "API_ERROR",
+      message:
+        "Could not scan any endpoint, so media usage cannot be determined. " +
+        `Failed endpoints: ${failedEndpoints.join(", ")}.`,
+      exitCode: EXIT_CODE.NETWORK,
+    });
+  }
 
-  const { used, unused } = findUnusedMedia(media, referenced);
+  const classified = classifyMedia(media, references, failedEndpoints.length === 0);
+  const candidates = classified.filter((entry) => entry.status !== "referenced");
   const maxExamples =
     parseIntegerOption("max-examples", options.maxExamples, { min: 0, max: 1000 }) ?? 100;
 
@@ -219,17 +240,22 @@ async function runMediaUnused(
       checkedAt: new Date().toISOString(),
       scope: {
         endpoints: scannedEndpoints,
+        failedEndpoints,
         recordsScanned,
         publishedOnly: true,
+        complete: failedEndpoints.length === 0,
       },
       summary: {
         mediaTotal,
         mediaChecked: media.length,
-        referenced: used.length,
-        unused: unused.length,
+        referenced: classified.filter((entry) => entry.status === "referenced").length,
+        unreferenced: classified.filter((entry) => entry.status === "unreferenced").length,
+        unknown: classified.filter((entry) => entry.status === "unknown").length,
       },
-      unused: unused.slice(0, maxExamples),
-      unusedTruncated: unused.length > maxExamples,
+      unreferencedCandidates: candidates
+        .slice(0, maxExamples)
+        .map((entry) => ({ ...entry.item, status: entry.status })),
+      candidatesTruncated: candidates.length > maxExamples,
       warnings,
     },
   };
@@ -238,7 +264,8 @@ async function runMediaUnused(
 async function scanEndpoint(
   ctx: RuntimeContext,
   endpoint: string,
-  referenced: Set<string>,
+  knownUrls: ReadonlySet<string>,
+  references: Map<string, MediaReference[]>,
 ): Promise<number> {
   let offset = 0;
   let scanned = 0;
@@ -252,11 +279,22 @@ async function scanEndpoint(
     const contents = Array.isArray(record.contents) ? record.contents : null;
     if (!contents) {
       // Object-format APIs return the content itself instead of a list.
-      collectMediaUrls(record, referenced);
+      collectMediaReferences(
+        record,
+        { endpoint, contentId: typeof record.id === "string" ? record.id : endpoint },
+        knownUrls,
+        references,
+      );
       return scanned + 1;
     }
     for (const content of contents) {
-      collectMediaUrls(content, referenced);
+      const contentId =
+        typeof content === "object" &&
+        content !== null &&
+        typeof (content as Record<string, unknown>).id === "string"
+          ? ((content as Record<string, unknown>).id as string)
+          : "";
+      collectMediaReferences(content, { endpoint, contentId }, knownUrls, references);
     }
     scanned += contents.length;
     const totalCount = typeof record.totalCount === "number" ? record.totalCount : scanned;
