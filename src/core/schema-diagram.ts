@@ -10,8 +10,8 @@ export type DiagramField = {
   referencedApiEndpoint: string | null;
   /** Allowed values for select fields (empty for other kinds). */
   selectValues: string[];
-  /** Custom field definition id for custom / repeater fields, otherwise null. */
-  customFieldId: string | null;
+  /** Custom field definition ids for custom / repeater fields (empty otherwise). */
+  customFieldIds: string[];
 };
 
 export type DiagramCustomField = {
@@ -70,9 +70,28 @@ function toDiagramField(field: ApiFieldRecord, ids: Map<string, string>): Diagra
     isUnique: field.isUnique === true,
     referencedApiEndpoint: asString(field.referencedApiEndpoint),
     selectValues: kind === "select" ? extractAllowedValues(field) : [],
-    customFieldId:
-      asString(field.customFieldId) ?? ids.get(asString(field.customFieldCreatedAt) ?? "") ?? null,
+    customFieldIds: customFieldIdsOf(field, ids),
   };
+}
+
+function customFieldIdsOf(field: ApiFieldRecord, ids: Map<string, string>): string[] {
+  const resolved: string[] = [];
+  const push = (value: string | null) => {
+    if (value && !resolved.includes(value)) resolved.push(value);
+  };
+  // Custom fields reference one definition; repeaters reference several.
+  // Older schema exports identify definitions by creation timestamp instead.
+  push(asString(field.customFieldId));
+  if (Array.isArray(field.customFieldIds)) {
+    for (const value of field.customFieldIds) push(asString(value));
+  }
+  push(ids.get(asString(field.customFieldCreatedAt) ?? "") ?? null);
+  if (Array.isArray(field.customFieldCreatedAtList)) {
+    for (const value of field.customFieldCreatedAtList) {
+      push(ids.get(asString(value) ?? "") ?? null);
+    }
+  }
+  return resolved;
 }
 
 function toDiagramFields(value: unknown, ids: Map<string, string>): DiagramField[] {
@@ -136,11 +155,13 @@ export function buildSchemaDiagramModel(apis: DiagramApiInput[]): SchemaDiagramM
             required: field.required,
           });
         }
-        const def = field.customFieldId && byId.get(field.customFieldId);
-        if (!def || active.has(def.fieldId)) continue;
-        active.add(def.fieldId);
-        visit(def.fields, fieldPath + (field.kind === "repeater" ? "[]." : "."));
-        active.delete(def.fieldId);
+        for (const definitionId of field.customFieldIds) {
+          const def = byId.get(definitionId);
+          if (!def || active.has(def.fieldId)) continue;
+          active.add(def.fieldId);
+          visit(def.fields, fieldPath + (field.kind === "repeater" ? "[]." : "."));
+          active.delete(def.fieldId);
+        }
       }
     }
     visit(fields, "");

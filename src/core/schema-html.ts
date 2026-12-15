@@ -70,7 +70,7 @@ function fields(items: DiagramField[]): string {
     .map(
       (f) => `<div class="field">
     <div><code>${escape(f.fieldId)}</code> ${f.name === f.fieldId ? "" : escape(f.name)}</div>
-    <small>${escape(f.kind)} ${f.referencedApiEndpoint ? "→ " + escape(f.referencedApiEndpoint) : escape(f.customFieldId ?? "")} ${f.required ? " · " + label("required") : ""}${f.isUnique ? " · " + label("unique") : ""}</small>
+    <small>${escape(f.kind)} ${f.referencedApiEndpoint ? "→ " + escape(f.referencedApiEndpoint) : escape(f.customFieldIds.join(", "))} ${f.required ? " · " + label("required") : ""}${f.isUnique ? " · " + label("unique") : ""}</small>
     ${f.selectValues.length ? "<small>" + escape(f.selectValues.join(" / ")) + "</small>" : ""}
   </div>`,
     )
