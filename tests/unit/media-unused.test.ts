@@ -73,3 +73,87 @@ describe("media reference tracking", () => {
     expect(classified[0].status).toBe("unknown");
   });
 });
+
+describe("media and content pagination", () => {
+  it("follows the media continuation token across pages", async () => {
+    const { fetchAllMedia } = await import("../../src/core/media-unused.js");
+    const seenTokens: (string | undefined)[] = [];
+    const { media, totalCount } = await fetchAllMedia(async (token) => {
+      seenTokens.push(token);
+      if (token === undefined) {
+        return { media: [{ url: USED }], totalCount: 2, token: "next-page" };
+      }
+      return { media: [{ url: UNUSED }], totalCount: 2, token: "no-more" };
+    });
+    expect(seenTokens).toEqual([undefined, "next-page"]);
+    expect(media.map((item) => item.url)).toEqual([USED, UNUSED]);
+    expect(totalCount).toBe(2);
+  });
+
+  it("stops at totalCount even though a token is still returned", async () => {
+    const { fetchAllMedia } = await import("../../src/core/media-unused.js");
+    let calls = 0;
+    const { media } = await fetchAllMedia(async () => {
+      calls += 1;
+      return { media: [{ url: USED }], totalCount: 1, token: "still-returned" };
+    });
+    expect(calls).toBe(1);
+    expect(media).toHaveLength(1);
+  });
+
+  it("pages contents by offset until totalCount is scanned", async () => {
+    const { scanEndpointContents } = await import("../../src/core/media-unused.js");
+    const offsets: number[] = [];
+    const references = new Map();
+    const scanned = await scanEndpointContents(
+      async (offset) => {
+        offsets.push(offset);
+        if (offset === 0) {
+          return { contents: [{ id: "a1", eyecatch: { url: USED } }], totalCount: 2 };
+        }
+        return { contents: [{ id: "a2", blocks: [{ image: { url: UNUSED } }] }], totalCount: 2 };
+      },
+      "articles",
+      new Set([USED, UNUSED]),
+      references,
+    );
+    expect(offsets).toEqual([0, 1]);
+    expect(scanned).toBe(2);
+    expect(references.get(USED)).toEqual([
+      { endpoint: "articles", contentId: "a1", fieldPath: "eyecatch.url" },
+    ]);
+    expect(references.get(UNUSED)).toEqual([
+      { endpoint: "articles", contentId: "a2", fieldPath: "blocks[0].image.url" },
+    ]);
+  });
+
+  it("scans an object-format API response as a single content", async () => {
+    const { scanEndpointContents } = await import("../../src/core/media-unused.js");
+    const references = new Map();
+    const scanned = await scanEndpointContents(
+      async () => ({ id: "home", hero: { image: { url: USED } } }),
+      "home",
+      new Set([USED]),
+      references,
+    );
+    expect(scanned).toBe(1);
+    expect(references.get(USED)).toEqual([
+      { endpoint: "home", contentId: "home", fieldPath: "hero.image.url" },
+    ]);
+  });
+
+  it("propagates a page failure instead of reporting a partial scan as complete", async () => {
+    const { scanEndpointContents } = await import("../../src/core/media-unused.js");
+    await expect(
+      scanEndpointContents(
+        async (offset) => {
+          if (offset === 0) return { contents: [{ id: "a1" }], totalCount: 2 };
+          throw new Error("boom");
+        },
+        "articles",
+        new Set(),
+        new Map(),
+      ),
+    ).rejects.toThrow("boom");
+  });
+});
