@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `microcms tui` to browse API references interactively in the terminal. Arrow keys or `j`/`k` move between APIs while the detail pane shows fields and incoming and outgoing references, including nested custom and repeater fields. It reads the remote service by default or a saved schema bundle with `--schema`, and needs no extra dependencies.
+
 ## [0.11.0] - 2026-12-15
 
 ### Fixed

@@ -507,6 +507,14 @@ const COMMANDS: CommandSpec[] = [
     readOnly: true,
   },
   {
+    path: "tui",
+    description: "browse API references interactively in the terminal",
+    args: [],
+    options: ["--schema <path>", "--endpoints <list>"],
+    readOnly: true,
+    relatedCommands: ["schema relations", "schema diagram", "media unused", "content doctor"],
+  },
+  {
     path: "types generate",
     description: "generate declaration file from schema bundle",
     args: [],

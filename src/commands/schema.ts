@@ -280,7 +280,7 @@ const bundle = z.object({
     .min(1),
 });
 
-async function readBundle(path: string, selected: string[]) {
+export async function readBundle(path: string, selected: string[]) {
   const { apis, serviceDomain } = parseBundle(await readJsonFile(path));
   const byId = new Map(apis.map((api) => [api.endpoint, api]));
   const included = selected.length
@@ -293,7 +293,7 @@ async function readBundle(path: string, selected: string[]) {
   return { apis: included, serviceDomain, requestId: null };
 }
 
-function parseEndpointsOption(value: string | undefined): string[] {
+export function parseEndpointsOption(value: string | undefined): string[] {
   if (!value) {
     return [];
   }
@@ -306,7 +306,7 @@ function parseEndpointsOption(value: string | undefined): string[] {
   return [...new Set(endpoints)];
 }
 
-async function pullRemoteSchemas(
+export async function pullRemoteSchemas(
   ctx: RuntimeContext,
   selectedEndpoints: string[],
 ): Promise<{ apis: DiagramApiInput[]; requestId: string | null; serviceDomain?: string }> {

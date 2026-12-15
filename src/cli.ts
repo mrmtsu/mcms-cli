@@ -13,6 +13,7 @@ import { registerSearchCommand } from "./commands/search.js";
 import { registerSchemaCommands } from "./commands/schema.js";
 import { registerSpecCommand } from "./commands/spec.js";
 import { registerTaskCommands } from "./commands/task.js";
+import { registerTuiCommand } from "./commands/tui.js";
 import { registerTypesCommands } from "./commands/types.js";
 import { registerValidateCommand } from "./commands/validate.js";
 import type { RuntimeContext } from "./core/context.js";
@@ -109,6 +110,7 @@ async function main(argv: string[]): Promise<void> {
   registerSchemaCommands(program);
   registerSpecCommand(program);
   registerTaskCommands(program);
+  registerTuiCommand(program);
   registerTypesCommands(program);
   registerValidateCommand(program);
 
