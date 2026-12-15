@@ -201,6 +201,22 @@ describe("renderSchemaDiagramHtml", () => {
     }
   });
 
+  it("uses API names for navigation and disambiguates matching names by endpoint", () => {
+    const html = renderSchemaDiagramHtml(
+      buildSchemaDiagramModel([
+        { endpoint: "news", name: "記事", api: {} },
+        { endpoint: "blogs", name: "記事", api: {} },
+        { endpoint: "authors", name: "著者", api: {} },
+        { endpoint: "settings", api: {} },
+      ]),
+    );
+    const nav = html.match(/<nav[^>]*>([\s\S]*?)<\/nav>/)?.[1];
+    expect(nav).toContain("記事 (news)");
+    expect(nav).toContain("記事 (blogs)");
+    expect(nav).toContain("<span>著者</span>");
+    expect(nav).toContain("<span>settings</span>");
+  });
+
   it("escapes HTML in names", () => {
     const model = buildSchemaDiagramModel([
       {

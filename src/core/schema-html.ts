@@ -35,7 +35,7 @@ const messages = {
   incoming: { en: "Incoming", ja: "参照元" },
   outgoing: { en: "Outgoing", ja: "参照先" },
   both: { en: "Both directions", ja: "参照元・参照先" },
-  isolated: { en: "No matching references", ja: "該当する参照がないAPI" },
+  isolated: { en: "No matching references", ja: "参照関係のないAPI" },
   empty: {
     en: "No matches. Try another API or field.",
     ja: "一致する参照がありません。別のAPI名や参照パスで検索してください。",
@@ -96,6 +96,21 @@ export function renderSchemaDiagramHtml(
       <b>${escape(name)}</b>${api && name !== id ? `<code>${escape(id)}</code>` : ""}${api ? "" : "<small>" + label("outside") + "</small>"}
     </button>`;
   }
+  const names = new Set<string>();
+  const duplicates = new Set<string>();
+  for (const id of ids) {
+    const name = apis.get(id)?.name ?? id;
+    if (names.has(name)) duplicates.add(name);
+    names.add(name);
+  }
+  const navigation = ids
+    .map((id) => {
+      const api = apis.get(id);
+      const name = api?.name ?? id;
+      const suffix = duplicates.has(name) && name !== id ? " (" + id + ")" : "";
+      return `<button data-id="${escape(id)}"${api ? "" : ' class="external"'}><span>${escape(name + suffix)}</span>${api ? "" : " · " + label("outside")}</button>`;
+    })
+    .join("");
   const map = [...groups]
     .map(
       ([from, links]) => `
@@ -125,13 +140,13 @@ export function renderSchemaDiagramHtml(
 <button lang="ja" type="button">日本語</button><button lang="en" type="button">EN</button>
 </div></header>
 <main>
-<aside>
+<aside><div class="filters">
 <input type="search" placeholder="${messages.search.en}" aria-label="${messages.search.en}">
 <nav aria-label="Endpoints">
 <button data-id="">${label("all")}</button>
-${ids.map((id) => `<button data-id="${escape(id)}" class="${apis.has(id) ? "" : "external"}">${escape(id)}${apis.has(id) ? "" : " · " + label("outside")}</button>`).join("")}
+${navigation}
 </nav>
-</aside>
+</div></aside>
 <article>
 <div class="toolbar"><div><h1 tabindex="-1">API references</h1>
 <div id="stats" aria-live="polite"></div></div>
@@ -171,7 +186,7 @@ function setLanguage(lang) {
 function update() {
   const query = search.value.toLowerCase().trim();
   const matches = element => {
-    const name = element.querySelector('b')?.textContent ?? element.dataset.id ?? element.textContent;
+    const name = element.firstElementChild?.textContent ?? element.textContent;
     return [name,element.dataset.id].some(value=>value?.toLowerCase().includes(query));
   };
   let incoming=0, outgoing=0, self=0, count=0;
@@ -206,13 +221,17 @@ function update() {
   }
   find('#isolated').hidden=!isolated;
   find('#empty').hidden=!!visible.size;
+  let heading = text('title');
   for(const button of all('[data-id]')) {
     const active=button.dataset.id===focusId;
     if(button.tagName==='DETAILS') button.hidden=!active;
     else button.setAttribute('aria-pressed',String(active));
-    if(button.closest('nav')) button.hidden=!!(query && button.dataset.id && !active && !visible.has(button.dataset.id) && !matches(button));
+    if(button.closest('nav')) {
+      if(active && focusId) heading=button.firstElementChild.textContent;
+      button.hidden=!!(query && button.dataset.id && !active && !visible.has(button.dataset.id) && !matches(button));
+    }
   }
-  find('h1').textContent=focusId||text('title');
+  find('h1').textContent=heading;
   const missing = [...visible].filter(id=>external.has(id)).length;
   const included = visible.size-missing;
   const ja = document.documentElement.lang==='ja';
@@ -232,6 +251,7 @@ for(const button of all('button[data-id]')) button.onclick=()=>{
   focusId=button.dataset.id;
   search.value='';
   update();
+  find('nav [aria-pressed=true]').scrollIntoView({block:'nearest',inline:'nearest'});
   find('h1').focus({preventScroll:true});
   window.scrollTo(0,0);
 };
@@ -248,84 +268,115 @@ setLanguage(preferred.map(tag=>tag.toLowerCase().split('-')[0]).find(lang=>lang=
 const styles = `
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-:root{--ink:#152436;--muted:#54657a;--border:#dce3ed;--blue:#3546aa;--tint:#eff2ff;--line:#61a59b}
-body{margin:0;background:#f7f9fc;color:var(--ink);font:14px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
-header{display:flex;gap:16px;align-items:center;padding:12px 4vw;border-bottom:1px solid var(--border);background:white}
-strong,code{font:600 14px/1.5 ui-monospace,monospace}
-strong{color:var(--blue);font-size:16px}
-.slash{color:#96a2b5}
-#language{margin-left:auto;display:flex;flex:none;gap:2px;background:#f1f4f9;border-radius:8px;padding:3px}
-#language button{font-size:13px;color:var(--muted);padding:4px 10px;border-radius:6px}
-#language [aria-pressed=true]{background:white;color:var(--blue);font-weight:600;box-shadow:0 1px 3px #162f601f}
-@media(max-width:640px){header{gap:9px;padding-block:11px;flex-wrap:wrap}#language button{padding:6px 9px}}
-main{max-width:1440px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:3vw;padding:36px 4vw}
-aside{min-width:0;position:sticky;top:20px;align-self:start}
-button,input{color:inherit;font:inherit;background:none;border:0;border-radius:8px;cursor:pointer;padding:8px 14px;overflow-wrap:anywhere}
-button:hover,summary:hover{color:var(--blue);background:var(--tint)}
-input{width:100%;background:white;border:1px solid var(--border);cursor:text}
-nav{display:grid;gap:3px;margin-top:16px;max-height:calc(100vh - 110px);overflow:auto}
-nav button{text-align:left}
-nav button:first-child{font-weight:650}
-nav button[aria-pressed=true]{background:#e4e9ff;color:var(--blue);font-weight:650}
-.toolbar,.toggle{display:flex;align-items:center}
-.toolbar{justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:24px}
-.toggle{background:white;border:1px solid var(--border);padding:3px;border-radius:10px}
-.toggle button{padding:6px 18px}
-.toggle [aria-pressed=true]{background:var(--blue);color:white}
-h1,h2{margin:0;line-height:1.35}
-h1{font-size:26px;outline:none;letter-spacing:-.6px}
-h2{font-size:15px;margin-bottom:14px}
+:root{
+  --ink:#2b2c30; --muted:#59616a; --border:#e3e6e9; --surface:#f8f9fa;
+  --line:#868e96; --accent:#2358b8; --active:#f1f6ff;
+}
+body{margin:0;background:white;color:var(--ink);font:14px/1.6 system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif;line-break:strict;overflow-wrap:anywhere}
+button,input{color:inherit;font:inherit;background:none;border:0;border-radius:4px;cursor:pointer;padding:8px 12px;overflow-wrap:anywhere}
+button:hover,summary:hover{background:#e9ecef}
+:is(button,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+code{font:500 14px/1.5 ui-monospace,monospace}
 small,footer,#stats,p{color:var(--muted);font-size:13px}
+header,#language,.toolbar,.toggle{display:flex;align-items:center}
+header{padding:10px 24px;gap:14px;border-bottom:1px solid var(--border)}
+strong{font-size:16px;white-space:nowrap}
+.slash{color:#adb5bd}
+#language{margin-left:auto;flex:none;gap:4px}
+#language button{font-size:13px;color:var(--muted);padding:6px 10px}
+#language [aria-pressed=true]{background:#e9ecef;color:var(--ink);font-weight:600}
+
+main{display:grid;grid-template-columns:246px minmax(0,1fr)}
+aside{min-width:0;background:var(--surface);border-right:1px solid var(--border)}
+.filters{position:sticky;top:0;padding:24px 16px;height:calc(100dvh - 54px);display:flex;flex-direction:column}
+input{width:100%;background:white;border:1px solid #ced4da;cursor:text;padding:9px 12px}
+nav{display:grid;gap:2px;margin-top:16px;overflow:auto}
+nav button{text-align:left;font-weight:500}
+nav button[aria-pressed=true]{background:#e1e5e8;font-weight:650}
+article{width:100%;max-width:1280px;margin:0 auto;min-width:0;padding:32px clamp(22px,4vw,72px)}
+.toolbar{justify-content:space-between;gap:12px;flex-wrap:wrap;padding-bottom:20px;border-bottom:1px solid var(--border)}
+.toggle{gap:4px}
+.toggle button{padding:7px 16px}
+.toggle [aria-pressed=true]{background:var(--ink);color:white}
+.toggle button:focus-visible{outline-offset:2px}
+h1,h2{margin:0;line-height:1.35}
+h1{font-size:22px;outline:none}
+h2{font-size:14px;margin-bottom:14px;color:var(--muted);font-weight:500}
 #stats{margin-top:5px}
-footer{margin:22px 0}
-.group,#isolated,.definition{border:1px solid var(--border);background:white;border-radius:14px;margin-bottom:16px;padding:24px}
-.group{display:grid;grid-template-columns:32% minmax(0,1fr);align-items:center}
-.node{display:grid;gap:2px;width:100%;text-align:left;padding:14px 16px;border:1px solid #cbd5ef;background:#f5f7ff;border-radius:10px;color:#243682}
+footer{margin:22px 0;line-height:1.8}
+.group,#isolated,.definition{border-bottom:1px solid var(--border);padding:24px 0}
+.group{display:grid;grid-template-columns:29% minmax(0,1fr);align-items:center}
+.node{display:grid;gap:1px;width:100%;text-align:left;padding:12px 16px;border:1px solid #ced4da;border-radius:5px}
 .node b{font-size:15px}
-.node code{font-size:12px;color:var(--muted);font-weight:500}
-.source .node{background:var(--tint)}
-.node:hover,.node[aria-pressed=true]{border-color:var(--blue);box-shadow:0 0 0 1px var(--blue)}
-.external{color:var(--muted);background:#f7f8fb;border-style:dashed}
-.branches{padding-left:10%;position:relative}
-.branches:before,.branch:before,.edge:before,.edge:after{position:absolute;content:"";top:50%;border-top:1.5px solid var(--line)}
-.branches:before{left:0;width:10%}
-.branch{position:relative;display:grid;grid-template-columns:minmax(0,48%) minmax(0,1fr);align-items:center;padding:11px 0}
-.branch:before{top:0;bottom:0;border-top:none;border-left:1.5px solid var(--line)}
-.first:before{top:50%}.last:before{bottom:50%}
-.edge{position:relative;display:grid;text-align:center;gap:9px;padding:0 10px;color:#06675c}
-.edge:before{left:0;right:0}
-.edge:after{right:0;transform:translateY(-43%);border:4px solid transparent;border-left:7px solid #338376;border-right:0}
-.edge code{align-self:end}
-.edge small{font-size:12px}
-.edge{grid-template-rows:1fr 1fr}
+.node code{font-size:13px;color:var(--muted)}
+.external{color:var(--muted);border-style:dashed}
 #isolated>div{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr))}
-.list .group{align-items:start;padding:14px 20px}
-.list .branch{padding:0;gap:8px}
+
+/* The trunk joins each visible branch at its midpoint, even when labels wrap. */
+.branches{padding-left:10%;position:relative}
+.branches:before,.branch:before,.edge:before,.edge:after{position:absolute;content:"";top:50%;border-top:1px solid var(--line)}
+.branches:before{left:0;width:10%}
+.branch{position:relative;display:grid;grid-template-columns:54% minmax(0,1fr);align-items:center;padding:6px 0}
+.branch:before{top:0;bottom:0;border-top:none;border-left:1px solid var(--line)}
+.first:before{top:50%}.last:before{bottom:50%}
+.edge{position:relative;display:grid;grid-template-rows:1fr 1fr;text-align:center;gap:8px;padding:0 10px}
+.edge:before{left:0;right:0}
+.edge:after{right:0;transform:translateY(-50%);border:4px solid transparent;border-left:7px solid var(--line);border-right:0}
+.edge code{align-self:end}
+.edge small span{white-space:nowrap}
+.list .group{align-items:start;padding:10px 0}
+.list .branch{padding:4px 0}
 .list .branch+.branch{border-top:1px solid var(--border)}
-.list .node,.list .source .node{border:none;background:none;padding:8px 0}
-.list .node:hover{text-decoration:underline}
-.list .node[aria-pressed=true]{box-shadow:none;color:var(--blue)}
+.list .node{border-color:transparent;padding:8px}
 .list .branches{padding:0}
-.list .edge{gap:0;grid-template-rows:auto;text-align:left}
-.list .branches:before,.list .branch:before,.list .edge:before,.list .edge:after{display:none}
-.definition{padding:0 18px}
-summary{padding:12px 0;font-weight:600;cursor:pointer;color:var(--blue)}
+.list .edge{gap:0;grid-template-rows:auto;text-align:left;padding-right:36px}
+.list .branches:before,.list .branch:before{display:none}
+.list .edge:before{left:auto;right:16px;width:15px}
+.list .edge:after{right:12px}
+
+.definition{padding:4px 0}
+summary{padding:12px 0;font-weight:600;cursor:pointer}
 .field,details details{border-top:1px solid var(--border);padding:8px 0}
 .field small{display:block}
-@media(max-width:980px){
- main{grid-template-columns:minmax(0,1fr);padding:20px 4vw;gap:22px}
- aside{position:static}nav{display:flex;overflow:auto;margin-top:10px}nav button{flex:none;white-space:nowrap}
+@media(width <= 980px){
+ main{display:block}
+ aside{border-right:none;border-bottom:1px solid var(--border)}
+ .filters{position:static;height:auto;padding:14px 4vw}
+ nav{display:flex;margin-top:10px}
+ nav button{flex:none;white-space:nowrap}
+ article{padding:22px 4vw}
 }
-@media(max-width:640px){
- h1{font-size:21px}.toggle button{padding:4px 10px}.toolbar{margin-bottom:16px}
- .group,.list .group{display:block;padding:16px}
- .node{padding:10px 12px}.branches{padding-left:16px;margin-left:12px;border-left:1.5px solid var(--line)}
+@media(width <= 640px){
+ header{padding:8px 4vw;gap:10px;flex-wrap:wrap}
+ #language button{padding:6px 9px}
+ h1{font-size:19px}
+ #stats{font-size:12px}
+ .toggle button{padding:6px 10px;font-size:13px}
+ .toolbar{padding-bottom:14px;gap:6px}
+ .group{display:block;padding:18px 0}
+ .node{padding:8px 12px}
+ #views:not(.list) .source .node:not(:hover,:focus-visible,[aria-pressed=true]){background:#f1f3f5}
+ .branches{padding-left:16px;margin-left:12px;border-left:1px solid var(--line)}
  .branches:before,.branch:before,.edge:before,.edge:after{display:none}
- .branch{grid-template-columns:minmax(0,1fr);gap:6px;padding:12px 0 0}
+ .branch{grid-template-columns:minmax(0,1fr);gap:6px;padding:14px 0 0}
  .edge{display:block;text-align:left;padding:0}
  .edge:before{display:inline;content:"↳ ";position:static;border:none}
- .edge small{margin-left:8px}
- .list .branches{border:none;margin-left:0}.list .branch{grid-template-columns:1fr 1fr;gap:8px}
+ .edge small{margin-left:8px;font-size:12px}
+ .list .branches{border:none;margin-left:0}
+ .list .branch{grid-template-columns:1fr 1fr;gap:8px}
+ .list .edge{padding:0 24px 0 0}
+ .list .edge:before{display:none}
+ .list .edge:after{display:block;right:0}
  .list .edge small{display:block;margin:0}
 }
+.node:is(:hover,:focus-visible,[aria-pressed=true]){
+ color:var(--accent);border-color:var(--accent);background:var(--active)
+}
+.branch:is(:hover,:focus-within),.group:has(.source:is(:hover,:focus-within),[aria-pressed=true]){
+ --line:var(--accent);
+}
+.branch:is(:hover,:focus-within) .edge,.group:has(.source:is(:hover,:focus-within),[aria-pressed=true]) .edge{
+ color:var(--accent)
+}
+.branch:is(:hover,:focus-within) .edge:before{border-top-width:2px}
 `;
