@@ -434,6 +434,14 @@ const COMMANDS: CommandSpec[] = [
     readOnly: true,
   },
   {
+    path: "media unused",
+    description: "list media not referenced by any scanned content",
+    args: [],
+    options: ["--endpoints <list>", "--max-examples <n>"],
+    readOnly: true,
+    relatedCommands: ["media list", "content doctor"],
+  },
+  {
     path: "media upload",
     description: "upload media",
     args: ["<path>"],
