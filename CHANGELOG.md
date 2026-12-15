@@ -10,6 +10,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added `schema relations` for incoming and outgoing references, `schema diagram` for Mermaid and searchable standalone HTML in Japanese and English, and `schema diff --relations-only` for reference changes. All three support saved schema bundles.
+- Added `media unused` to list media that no scanned content references. It pages through the Management API media list, scans published contents across all APIs (or `--endpoints`), and collects media URLs from image fields, rich-text HTML, and custom fields alike. The payload states the scanned scope and warns that media referenced only by drafts or from outside microCMS still appear as unused.
+
 
 ### Fixed
 
