@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-15
+
 ### Fixed
 
 - `schema relations` and `schema diagram` now follow repeater fields. Real schemas identify a repeater's custom field definitions with the `customFieldIds` array (older exports use `customFieldCreatedAtList`), but only the single-definition `customFieldId` form was followed, so relations inside repeaters were missing from the output.
@@ -15,11 +17,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Added `schema relations` for incoming and outgoing references, `schema diagram` for Mermaid and searchable standalone HTML in Japanese and English, and `schema diff --relations-only` for reference changes. All three support saved schema bundles.
+- Added `media unused` to list media that no scanned content references. It pages through the Management API media list, scans published contents across all APIs (or `--endpoints`), and collects media URLs from image fields, rich-text HTML, and custom fields alike, keeping where each reference was found. Results distinguish referenced, unreferenced candidates, and unknown when part of the scan fails, and warn that media referenced only by drafts or from outside microCMS still appear as candidates.
+- `content doctor` rules files can now disable the unreferenced-contents check per endpoint with `"orphan": false`, for endpoints whose contents are not expected to be referenced.
 - Added `media unused` to list media that no scanned content references. It pages through the Management API media list, scans published contents across all APIs (or `--endpoints`), and collects media URLs from image fields, rich-text HTML, and custom fields alike. The payload states the scanned scope and warns that media referenced only by drafts or from outside microCMS still appear as unused.
 
 
 ### Fixed
 
+- `schema relations` and `schema diagram` now follow repeater fields. Real schemas identify a repeater's custom field definitions with a `customFieldIds` array (older exports use `customFieldCreatedAtList`), but only the single-definition `customFieldId` form was followed, so references inside repeater fields were missing from the output.
 - On macOS, stored API keys are now read and saved through the system `security` command when the optional `keytar` dependency is unavailable. Installs that skip optional native dependencies (for example mise's npm backend) previously left every keychain-stored key unreadable, so commands failed with "API key is required" even after `auth login`. `config doctor` wording was updated to match.
 
 ### Security
