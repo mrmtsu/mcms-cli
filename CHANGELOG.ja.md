@@ -9,7 +9,7 @@
 
 ### 追加
 
-- `schema relations` で参照元・参照先を検索し、`schema diagram` でMermaidや検索可能な単体HTMLを生成できるようにした。保存済みスキーマの読み込みと `schema diff --relations-only` による参照の差分確認にも対応した。
+- `schema relations` で参照元・参照先を検索し、`schema diagram` でMermaidや日本語・英語を切り替えられる検索可能な単体HTMLを生成できるようにした。保存済みスキーマの読み込みと `schema diff --relations-only` による参照の差分確認にも対応した。
 
 ### 修正
 

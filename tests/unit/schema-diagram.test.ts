@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm";
 import { renderSchemaDiagramHtml } from "../../src/core/schema-html.js";
 import { describe, expect, it } from "vitest";
 import {
@@ -165,6 +166,39 @@ describe("renderSchemaDiagramHtml", () => {
     ])
       expect(html).toContain(value);
     expect(html).not.toContain("http");
+  });
+
+  it("selects the first supported browser language and switches without changing the query", () => {
+    const html = renderSchemaDiagramHtml(buildSchemaDiagramModel(apis));
+    const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1];
+    expect(script).toBeDefined();
+    // Run the actual standalone script with just the controls and an empty result set.
+    for (const [languages, expected] of [
+      [["ja-JP", "en"], "ja"],
+      [["en-US", "ja"], "en"],
+      [["fr", "ja"], "ja"],
+      [["fr"], "en"],
+    ] as const) {
+      const input = { value: "seo.related", setAttribute() {} };
+      const toggle = { lang: "ja", setAttribute() {}, onclick: () => {} };
+      const heading = { textContent: "" };
+      const document = {
+        documentElement: { lang: "en" },
+        body: { dataset: { focus: "" } },
+        querySelector(selector: string) {
+          if (selector === "input") return input;
+          if (selector === "h1") return heading;
+          return { setAttribute() {} };
+        },
+        querySelectorAll: (selector: string) => (selector === "#language button" ? [toggle] : []),
+      };
+      runInNewContext(script!, { document, navigator: { languages } });
+      expect(document.documentElement.lang).toBe(expected);
+      expect(heading.textContent).toBe(expected === "ja" ? "APIの参照関係" : "API references");
+      toggle.onclick();
+      expect(heading.textContent).toBe("APIの参照関係");
+      expect(input.value).toBe("seo.related");
+    }
   });
 
   it("escapes HTML in names", () => {

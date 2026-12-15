@@ -13,12 +13,49 @@ function escape(value: string): string {
     .replaceAll('"', "&quot;");
 }
 
+// Only UI strings belong here. Schema names, paths and type identifiers are user data.
+const messages = {
+  schema: { en: "API schema", ja: "APIスキーマ" },
+  title: { en: "API references", ja: "APIの参照関係" },
+  language: { en: "Language", ja: "表示言語" },
+  search: { en: "Search APIs or paths", ja: "API名・参照パスで検索" },
+  endpoints: { en: "Endpoints", ja: "エンドポイント" },
+  all: { en: "All APIs", ja: "すべてのAPI" },
+  map: { en: "Map", ja: "マップ" },
+  list: { en: "List", ja: "一覧" },
+  fields: { en: "Fields", ja: "フィールド定義" },
+  unique: { en: "Unique", ja: "重複禁止" },
+  outside: { en: "Outside scope", ja: "取得対象外" },
+  single: { en: "Single", ja: "単一" },
+  multiple: { en: "Multiple", ja: "複数" },
+  required: { en: "Required", ja: "必須" },
+  optional: { en: "Optional", ja: "任意" },
+  self: { en: "Self", ja: "自己参照" },
+  filtered: { en: "Filtered export", ja: "絞り込み済み" },
+  incoming: { en: "Incoming", ja: "参照元" },
+  outgoing: { en: "Outgoing", ja: "参照先" },
+  both: { en: "Both directions", ja: "参照元・参照先" },
+  isolated: { en: "No matching references", ja: "該当する参照がないAPI" },
+  empty: {
+    en: "No matches. Try another API or field.",
+    ja: "一致する参照がありません。別のAPI名や参照パスで検索してください。",
+  },
+  note: {
+    en: "Only references defined in the included schemas are shown. Content usage is not checked.",
+    ja: "読み込んだスキーマに定義された参照を表示しています。個々のコンテンツの使用状況は含みません。",
+  },
+} as const;
+
+function label(key: keyof typeof messages) {
+  return `<span data-label="${key}">${escape(messages[key].en)}</span>`;
+}
+
 function fields(items: DiagramField[]): string {
   return items
     .map(
       (f) => `<div class="field">
     <div><code>${escape(f.fieldId)}</code> ${f.name === f.fieldId ? "" : escape(f.name)}</div>
-    <small>${escape(f.kind)} ${f.referencedApiEndpoint ? "→ " + escape(f.referencedApiEndpoint) : escape(f.customFieldId ?? "")} ${f.required ? " · required" : ""}${f.isUnique ? " · unique" : ""}</small>
+    <small>${escape(f.kind)} ${f.referencedApiEndpoint ? "→ " + escape(f.referencedApiEndpoint) : escape(f.customFieldId ?? "")} ${f.required ? " · " + label("required") : ""}${f.isUnique ? " · " + label("unique") : ""}</small>
     ${f.selectValues.length ? "<small>" + escape(f.selectValues.join(" / ")) + "</small>" : ""}
   </div>`,
     )
@@ -27,7 +64,7 @@ function fields(items: DiagramField[]): string {
 
 function definition(api: DiagramEndpoint) {
   return `<details class="definition" data-id="${escape(api.endpoint)}" hidden>
-    <summary>Fields · ${escape(api.endpoint)} (${api.fields.length})</summary>
+    <summary>${label("fields")} · ${escape(api.endpoint)} (${api.fields.length})</summary>
     ${fields(api.fields)}
     ${api.customFields.map((def) => `<details><summary>${escape(def.name)} · ${escape(def.fieldId)}</summary>${fields(def.fields)}</details>`).join("")}
   </details>`;
@@ -37,7 +74,11 @@ export function renderSchemaDiagramHtml(
   model: SchemaDiagramModel,
   options: { serviceDomain?: string | null; focus?: string; direction?: string } = {},
 ): string {
-  const title = escape(options.serviceDomain || "API schema");
+  const title = options.serviceDomain ? escape(options.serviceDomain) : label("schema");
+  const direction =
+    options.direction === "incoming" || options.direction === "outgoing"
+      ? options.direction
+      : "both";
   const apis = new Map(model.endpoints.map((api) => [api.endpoint, api]));
   const outside = externalEndpoints(model);
   const ids = [...apis.keys(), ...outside];
@@ -52,7 +93,7 @@ export function renderSchemaDiagramHtml(
     const api = apis.get(id);
     const name = api?.name ?? id;
     return `<button class="node${api ? "" : " external"}" data-id="${escape(id)}">
-      <b>${escape(name)}</b>${api && name !== id ? `<code>${escape(id)}</code>` : ""}${api ? "" : "<small>Outside scope</small>"}
+      <b>${escape(name)}</b>${api && name !== id ? `<code>${escape(id)}</code>` : ""}${api ? "" : "<small>" + label("outside") + "</small>"}
     </button>`;
   }
   const map = [...groups]
@@ -65,7 +106,7 @@ export function renderSchemaDiagramHtml(
           (r) => `
         <div class="branch" data-target="${escape(r.to)}">
           <div class="edge"><code>${escape(r.fieldPath)}</code>
-          <small>${r.multiple ? "Multiple" : "Single"} · ${r.required ? "Required" : "Optional"}${from === r.to ? " · Self" : ""}</small></div>
+          <small>${label(r.multiple ? "multiple" : "single")} · ${label(r.required ? "required" : "optional")}${from === r.to ? " · " + label("self") : ""}</small></div>
           ${node(r.to)}
         </div>`,
         )
@@ -76,30 +117,33 @@ export function renderSchemaDiagramHtml(
   const isolated = ids.filter((id) => !connected.has(id));
   return `<!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title} · API references</title>
+<title>${escape(options.serviceDomain || messages.schema.en)} · ${messages.title.en}</title>
 <style>${styles}</style></head>
 <body data-focus="${escape(options.focus ?? "")}">
-<header><strong>mcms-cli</strong><span>/</span>${title}</header>
+<header><strong>mcms-cli</strong><span class="slash">/</span><span id="service">${title}</span>
+<div id="language" role="group" aria-label="Language">
+<button lang="ja" type="button">日本語</button><button lang="en" type="button">EN</button>
+</div></header>
 <main>
 <aside>
-<input type="search" placeholder="Search APIs or paths" aria-label="Search APIs or paths">
+<input type="search" placeholder="${messages.search.en}" aria-label="${messages.search.en}">
 <nav aria-label="Endpoints">
-<button data-id="">All APIs</button>
-${ids.map((id) => `<button data-id="${escape(id)}" class="${apis.has(id) ? "" : "external"}">${escape(id)}${apis.has(id) ? "" : " · outside scope"}</button>`).join("")}
+<button data-id="">${label("all")}</button>
+${ids.map((id) => `<button data-id="${escape(id)}" class="${apis.has(id) ? "" : "external"}">${escape(id)}${apis.has(id) ? "" : " · " + label("outside")}</button>`).join("")}
 </nav>
 </aside>
 <article>
 <div class="toolbar"><div><h1 tabindex="-1">API references</h1>
 <div id="stats" aria-live="polite"></div></div>
-<div class="toggle"><button aria-pressed="true" id="map">Map</button><button aria-pressed="false" id="list">List</button></div></div>
-${options.focus ? `<p>Filtered export · ${escape(options.focus)} · ${escape(options.direction ?? "both")}</p>` : ""}
+<div class="toggle"><button aria-pressed="true" id="map">${label("map")}</button><button aria-pressed="false" id="list">${label("list")}</button></div></div>
+${options.focus ? `<p>${label("filtered")} · ${escape(options.focus)} · ${label(direction)}</p>` : ""}
 ${model.endpoints.map(definition).join("")}
 <div id="views">
 ${map}
-<section id="isolated"><h2>No matching references</h2><div>${isolated.map(node).join("")}</div></section>
+<section id="isolated"><h2>${label("isolated")}</h2><div>${isolated.map(node).join("")}</div></section>
 </div>
-<p id="empty" hidden>No matches. Try another API or field.</p>
-<footer>Only references defined in the included schemas are shown. Content usage is not checked.</footer>
+<p id="empty" hidden>${label("empty")}</p>
+<footer>${label("note")}</footer>
 </article></main>
 <script>${behavior}</script>
 </body></html>\n`;
@@ -111,9 +155,25 @@ const find = selector => document.querySelector(selector);
 const all = selector => [...document.querySelectorAll(selector)];
 const search = find('input');
 let focusId = document.body.dataset.focus;
+const messages = ${JSON.stringify(messages).replaceAll("<", "\\u003c")};
+const text = key => messages[key][document.documentElement.lang];
+function setLanguage(lang) {
+  document.documentElement.lang = lang;
+  for (const label of all('[data-label]')) label.textContent = text(label.dataset.label);
+  for (const button of all('#language button')) button.setAttribute('aria-pressed',String(button.lang===lang));
+  find('#language').setAttribute('aria-label',text('language'));
+  find('nav').setAttribute('aria-label',text('endpoints'));
+  search.placeholder = text('search');
+  search.setAttribute('aria-label',text('search'));
+  document.title = find('#service').textContent+' · '+text('title');
+  update();
+}
 function update() {
   const query = search.value.toLowerCase().trim();
-  const matches = element => (element.textContent+' '+(element.dataset.id||'')).toLowerCase().includes(query);
+  const matches = element => {
+    const name = element.querySelector('b')?.textContent ?? element.dataset.id ?? element.textContent;
+    return [name,element.dataset.id].some(value=>value?.toLowerCase().includes(query));
+  };
   let incoming=0, outgoing=0, self=0, count=0;
   const visible = new Set();
   const external = new Set(all("nav .external").map(button=>button.dataset.id));
@@ -152,10 +212,21 @@ function update() {
     else button.setAttribute('aria-pressed',String(active));
     if(button.closest('nav')) button.hidden=!!(query && button.dataset.id && !active && !visible.has(button.dataset.id) && !matches(button));
   }
-  find('h1').textContent=focusId||'API references';
+  find('h1').textContent=focusId||text('title');
   const missing = [...visible].filter(id=>external.has(id)).length;
-  find('#stats').textContent=focusId ? incoming+' incoming'+(external.has(focusId)?' · Outside scope': ' · '+outgoing+' outgoing · '+self+' self') :
-    (visible.size-missing)+' API'+(visible.size-missing===1?'':'s')+(missing?' · '+missing+' outside scope':'')+' · '+count+' reference'+(count===1?'':'s');
+  const included = visible.size-missing;
+  const ja = document.documentElement.lang==='ja';
+  const stats=[];
+  if(focusId) {
+    stats.push(ja?'参照元 '+incoming+'件':incoming+' incoming');
+    if(external.has(focusId)) stats.push(text('outside'));
+    else stats.push(ja?'参照先 '+outgoing+'件':outgoing+' outgoing',ja?'自己参照 '+self+'件':self+' self');
+  } else {
+    stats.push(ja?'API '+included+'件':included+(included===1?' API':' APIs'));
+    if(missing) stats.push(ja?'取得対象外 '+missing+'件':missing+' outside scope');
+    stats.push(ja?'参照 '+count+'件':count+(count===1?' reference':' references'));
+  }
+  find('#stats').textContent=stats.join(' · ');
 }
 for(const button of all('button[data-id]')) button.onclick=()=>{
   focusId=button.dataset.id;
@@ -169,7 +240,9 @@ for(const button of all('.toggle button')) button.onclick=()=>{
   for(const item of all('.toggle button')) item.setAttribute('aria-pressed',String(item===button));
 };
 search.oninput=update;
-update();
+for(const button of all('#language button')) button.onclick=()=>setLanguage(button.lang);
+const preferred=navigator.languages?.length?navigator.languages:[navigator.language];
+setLanguage(preferred.map(tag=>tag.toLowerCase().split('-')[0]).find(lang=>lang==='ja'||lang==='en')||'en');
 `;
 
 const styles = `
@@ -177,10 +250,14 @@ const styles = `
 [hidden]{display:none!important}
 :root{--ink:#152436;--muted:#54657a;--border:#dce3ed;--blue:#3546aa;--tint:#eff2ff;--line:#61a59b}
 body{margin:0;background:#f7f9fc;color:var(--ink);font:14px/1.6 system-ui,sans-serif;overflow-wrap:anywhere}
-header{display:flex;gap:16px;align-items:center;padding:17px 4vw;border-bottom:1px solid var(--border);background:white}
+header{display:flex;gap:16px;align-items:center;padding:12px 4vw;border-bottom:1px solid var(--border);background:white}
 strong,code{font:600 14px/1.5 ui-monospace,monospace}
 strong{color:var(--blue);font-size:16px}
-header span{color:#96a2b5}
+.slash{color:#96a2b5}
+#language{margin-left:auto;display:flex;flex:none;gap:2px;background:#f1f4f9;border-radius:8px;padding:3px}
+#language button{font-size:13px;color:var(--muted);padding:4px 10px;border-radius:6px}
+#language [aria-pressed=true]{background:white;color:var(--blue);font-weight:600;box-shadow:0 1px 3px #162f601f}
+@media(max-width:640px){header{gap:9px;padding-block:11px;flex-wrap:wrap}#language button{padding:6px 9px}}
 main{max-width:1440px;margin:auto;display:grid;grid-template-columns:220px minmax(0,1fr);gap:3vw;padding:36px 4vw}
 aside{min-width:0;position:sticky;top:20px;align-self:start}
 button,input{color:inherit;font:inherit;background:none;border:0;border-radius:8px;cursor:pointer;padding:8px 14px;overflow-wrap:anywhere}

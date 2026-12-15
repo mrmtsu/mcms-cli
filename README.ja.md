@@ -202,7 +202,7 @@ microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json 
 
 カテゴリーAPIの変更前に参照元を調べるには、`schema relations categories --incoming` を使います。`blogs.category → categories` のように、参照元のフィールドから参照先へ矢印が向きます。`--outgoing` は参照先だけを表示します。方向を省略すると両方を表示します。対象はスキーマの定義です。個々のコンテンツの使用状況は調べません。
 
-- `schema relations` はテキスト、`schema diagram` はMermaidの `flowchart LR` が既定です。両コマンドで `--format text|mermaid|html` を使えます。単体のHTMLでは、API名や参照パスで検索し、APIを選んで参照元・参照先やフィールド定義を確認できます。
+- `schema relations` はテキスト、`schema diagram` はMermaidの `flowchart LR` が既定です。両コマンドで `--format text|mermaid|html` を使えます。単体のHTMLでは、API名や参照パスで検索し、APIを選んで参照元・参照先やフィールド定義を確認できます。ブラウザの優先言語のうち、日本語・英語で先に指定された言語で表示します。どちらもなければ英語になります。右上の「日本語 / EN」で表示を切り替えても、検索条件や選択中のAPIは変わりません。
 - `--json` の `data.relations` に `from`、`fieldPath`、`to`、`multiple`、`required` が入ります。`seo.related` はカスタムフィールド内、`blocks[].author` は繰り返し内の参照です。`multiple` と `required` は末端の参照フィールドに対する値です。
 - 通常はマネジメントAPIから全スキーマを読み取ってから、指定されたAPIに絞ります。`--schema` には `schema pull` の既定形式のファイルを指定できます。`--endpoints blogs,tags` は読み込む範囲自体を制限するため、範囲外からの参照は分かりません。読み込んだ範囲は `data.scope.sources`、範囲外の参照先は `data.externalEndpoints` で確認できます。
 - `schema diff --relations-only` は参照の追加・削除を返します。パス・参照先・単一／複数・必須の変更は削除と追加で表します。`--schema current.json` で比較先もファイルにできます。`--exit-code` を付けると差分がある場合に終了コード1を返します。
