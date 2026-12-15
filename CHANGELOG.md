@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `schema diagram` to render every API schema in a service as one diagram, including relation fields between endpoints and custom field definitions. The default output is a Mermaid `erDiagram` on stdout; `--format html --out <path>` writes a standalone HTML file. `--endpoints` limits the included endpoints, with referenced endpoints outside the selection drawn as stubs. Schemas are read through the Management API, so the API key needs Management API access.
+
 ### Fixed
 
 - On macOS, stored API keys are now read and saved through the system `security` command when the optional `keytar` dependency is unavailable. Installs that skip optional native dependencies (for example mise's npm backend) previously left every keychain-stored key unreadable, so commands failed with "API key is required" even after `auth login`. `config doctor` wording was updated to match.

@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `schema diagram` を追加した。サービス内の全APIのスキーマを、endpoint同士の参照フィールドやカスタムフィールド定義も含めて1枚の図にする。デフォルトはMermaidの `erDiagram` を標準出力に出し、`--format html --out <path>` では単体で開けるHTMLファイルを書き出す。`--endpoints` で対象を絞った場合、選択の外にある参照先endpointはスタブとして描かれる。スキーマの取得はマネジメントAPI経由のため、APIキーにはマネジメントAPIの権限が必要。
+
 ### 修正
 
 - macOS で、任意依存の `keytar` が使えない場合はシステム標準の `security` コマンドでキーチェーンの API キーを読み書きするようにした。任意のネイティブ依存を入れないインストール方法（mise の npm バックエンドなど）では、キーチェーンに保存したキーが読めず、`auth login` 済みでも「API key is required」で失敗していた。`config doctor` の文言も合わせて更新した。

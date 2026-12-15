@@ -453,7 +453,16 @@ const COMMANDS: CommandSpec[] = [
     args: [],
     options: ["--out <path>", "--endpoints <list>", "--format <format>", "--include-extensions"],
     readOnly: true,
-    relatedCommands: ["api schema export", "api schema inspect", "schema diff"],
+    relatedCommands: ["api schema export", "api schema inspect", "schema diff", "schema diagram"],
+  },
+  {
+    path: "schema diagram",
+    description:
+      "render API schemas and their relations as a diagram (Mermaid by default, or a standalone HTML file)",
+    args: [],
+    options: ["--format <format>", "--out <path>", "--endpoints <list>"],
+    readOnly: true,
+    relatedCommands: ["schema pull", "api schema inspect"],
   },
   {
     path: "schema diff",

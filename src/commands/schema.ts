@@ -6,6 +6,12 @@ import { getApiInfo, listApis } from "../core/client.js";
 import type { RuntimeContext } from "../core/context.js";
 import { readJsonFile } from "../core/io.js";
 import { buildSchemaBundle, diffSchemaBundles, extractApiEndpoints } from "../core/schema.js";
+import {
+  buildSchemaDiagramModel,
+  renderSchemaDiagramHtml,
+  renderSchemaDiagramMermaid,
+  type DiagramApiInput,
+} from "../core/schema-diagram.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { printSuccess } from "../core/output.js";
@@ -21,6 +27,12 @@ type PullOptions = {
 type DiffOptions = {
   baseline: string;
   exitCode?: boolean;
+};
+
+type DiagramOptions = {
+  format?: string;
+  out?: string;
+  endpoints?: string;
 };
 
 export function registerSchemaCommands(program: Command): void {
@@ -136,6 +148,55 @@ export function registerSchemaCommands(program: Command): void {
         );
       }),
     );
+
+  schema
+    .command("diagram")
+    .description(
+      "Render API schemas and their relations as a diagram (Mermaid by default, or a standalone HTML file)",
+    )
+    .option("--format <format>", "output format: mermaid|html", "mermaid")
+    .option("--out <path>", "output file (default: print to stdout)")
+    .option("--endpoints <list>", "comma-separated endpoints to include")
+    .action(
+      withCommandContext(async (ctx, options: DiagramOptions) => {
+        const format = options.format ?? "mermaid";
+        if (format !== "mermaid" && format !== "html") {
+          throw new CliError({
+            code: "INVALID_INPUT",
+            message: `Unknown format: "${format}". Use "mermaid" or "html".`,
+            exitCode: EXIT_CODE.INVALID_INPUT,
+          });
+        }
+
+        const selectedEndpoints = parseEndpointsOption(options.endpoints);
+        const remote = await fetchDiagramApis(ctx, selectedEndpoints);
+        const model = buildSchemaDiagramModel(remote.apis);
+        const diagram =
+          format === "html"
+            ? renderSchemaDiagramHtml(model, { serviceDomain: ctx.serviceDomain })
+            : renderSchemaDiagramMermaid(model);
+        const summary = {
+          format,
+          endpointCount: model.endpoints.length,
+          endpoints: model.endpoints.map((endpoint) => endpoint.endpoint),
+          relationCount: model.relations.length,
+        };
+
+        if (options.out) {
+          await mkdir(dirname(options.out), { recursive: true });
+          await writeFile(options.out, diagram, "utf8");
+          printSuccess(ctx, { out: options.out, ...summary }, remote.requestId);
+          return;
+        }
+
+        if (ctx.json) {
+          printSuccess(ctx, { ...summary, diagram }, remote.requestId);
+          return;
+        }
+
+        printSuccess(ctx, diagram.replace(/\n$/, ""), remote.requestId);
+      }),
+    );
 }
 
 function parseEndpointsOption(value: string | undefined): string[] {
@@ -191,4 +252,111 @@ async function pullRemoteSchemas(
     apis: pulled,
     requestId,
   };
+}
+
+type ApiListEntry = {
+  endpoint: string;
+  name?: string;
+  type?: string;
+};
+
+function parseApiListEntries(data: unknown): ApiListEntry[] {
+  if (typeof data !== "object" || data === null) {
+    return [];
+  }
+  const asRecord = data as Record<string, unknown>;
+  const candidates = [asRecord.apis, asRecord.contents, asRecord.items];
+  const items = candidates.find((candidate) => Array.isArray(candidate));
+  if (!Array.isArray(items)) {
+    return [];
+  }
+  return items.flatMap((item) => {
+    if (typeof item !== "object" || item === null) {
+      return [];
+    }
+    const record = item as Record<string, unknown>;
+    const endpoint =
+      typeof record.endpoint === "string" && record.endpoint.length > 0 ? record.endpoint : null;
+    if (!endpoint) {
+      return [];
+    }
+    return [
+      {
+        endpoint,
+        name: typeof record.name === "string" ? record.name : undefined,
+        type: typeof record.type === "string" ? record.type : undefined,
+      },
+    ];
+  });
+}
+
+async function fetchDiagramApis(
+  ctx: RuntimeContext,
+  selectedEndpoints: string[],
+): Promise<{ apis: DiagramApiInput[]; requestId: string | null }> {
+  let requestId: string | null = null;
+  let entries: ApiListEntry[] = [];
+
+  try {
+    const listed = await listApis(ctx);
+    requestId = listed.requestId;
+    entries = parseApiListEntries(listed.data);
+  } catch (error) {
+    if (!(error instanceof CliError)) {
+      throw error;
+    }
+    if (selectedEndpoints.length === 0) {
+      throw new CliError({
+        code: error.code,
+        message:
+          `Could not list APIs to discover endpoints: ${error.message} ` +
+          '"schema diagram" reads schemas through the Management API; ' +
+          "use an API key with Management API access, or pass --endpoints.",
+        exitCode: error.exitCode,
+        details: error.details,
+        retryable: error.retryable,
+      });
+    }
+  }
+
+  const byEndpoint = new Map(entries.map((entry) => [entry.endpoint, entry]));
+  const endpoints =
+    selectedEndpoints.length > 0
+      ? selectedEndpoints
+      : [...byEndpoint.keys()].sort((a, b) => a.localeCompare(b));
+
+  if (endpoints.length === 0) {
+    throw new CliError({
+      code: "INVALID_INPUT",
+      message: "No endpoints were found. Specify --endpoints or check API permissions.",
+      exitCode: EXIT_CODE.INVALID_INPUT,
+    });
+  }
+
+  const apis: DiagramApiInput[] = [];
+  for (const endpoint of endpoints) {
+    let info: Awaited<ReturnType<typeof getApiInfo>>;
+    try {
+      info = await getApiInfo(ctx, endpoint);
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
+      throw new CliError({
+        code: error.code,
+        message:
+          `Could not fetch the schema for "${endpoint}": ${error.message} ` +
+          '"schema diagram" needs the schema of every included endpoint; ' +
+          "use an API key with Management API access.",
+        exitCode: error.exitCode,
+        details: error.details,
+        retryable: error.retryable,
+      });
+    }
+    requestId = info.requestId ?? requestId;
+    const entry = byEndpoint.get(endpoint);
+    apis.push({ endpoint, name: entry?.name, type: entry?.type, api: info.data });
+  }
+
+  return { apis, requestId };
 }

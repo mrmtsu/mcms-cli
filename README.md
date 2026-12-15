@@ -187,12 +187,16 @@ microcms schema pull --format json-schema --include-extensions --out schema.json
 microcms schema pull --format json-schema --endpoints blogs --out blogs-schema.json --json
 microcms schema diff --baseline microcms-schema.json --json
 microcms schema diff --baseline microcms-schema.json --exit-code --json
+microcms schema diagram
+microcms schema diagram --format html --out schema.html --json
 microcms types generate --schema microcms-schema.json --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json --json
 ```
 
 `schema pull` is the canonical schema export entrypoint. Use `api schema export` as the discoverability alias when you want a single endpoint in API import-compatible shape.
+
+`schema diagram` renders every API schema in the service as one diagram, including relation fields between endpoints and custom field definitions. The default output is a Mermaid `erDiagram` printed to stdout, ready to paste into GitHub or documentation; `--format html --out <path>` writes a standalone HTML file instead. `--endpoints` limits which endpoints are included; referenced endpoints outside the selection are drawn as stubs. Reading schemas goes through the Management API, so the API key needs Management API access.
 
 `api create` reads an API creation payload for the microCMS Management API from a JSON file. Use `--name`, `--endpoint`, or `--type` to fill in or override the basic settings when the file only contains schema fields. Always run `--dry-run --json` before creation, and add `--allow-additional-charge` only when plan-limit overage and its additional charge are intended.
 

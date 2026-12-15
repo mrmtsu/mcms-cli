@@ -187,12 +187,16 @@ microcms schema pull --format json-schema --include-extensions --out schema.json
 microcms schema pull --format json-schema --endpoints blogs --out blogs-schema.json --json
 microcms schema diff --baseline microcms-schema.json --json
 microcms schema diff --baseline microcms-schema.json --exit-code --json
+microcms schema diagram
+microcms schema diagram --format html --out schema.html --json
 microcms types generate --schema microcms-schema.json --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json --json
 ```
 
 `schema pull` が canonical なスキーマ出力コマンドです。単一 endpoint を API インポート互換 shape で保存したいときは discoverability alias の `api schema export` を使えます。
+
+`schema diagram` は、サービス内の全APIのスキーマを、endpoint同士の参照フィールドやカスタムフィールド定義も含めて1枚の図にします。デフォルトはMermaidの `erDiagram` を標準出力に出すので、GitHubやドキュメントにそのまま貼れます。`--format html --out <path>` では単体で開けるHTMLファイルを書き出します。`--endpoints` で対象を絞った場合、選択の外にある参照先endpointはスタブとして描かれます。スキーマの取得はマネジメントAPI経由のため、APIキーにはマネジメントAPIの権限が必要です。
 
 `api create` は microCMS Management API で API を作成するための payload を JSON ファイルから読み込みます。ファイルに `name` / `endpoint` / `type` がない場合や上書きしたい場合は、各オプションで補完・指定できます。作成前には必ず `--dry-run --json` を実行し、プラン上限超過に伴う追加料金を許可する場合だけ `--allow-additional-charge` を指定してください。
 
