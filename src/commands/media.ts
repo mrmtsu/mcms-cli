@@ -4,8 +4,9 @@ import { deleteMedia, listApis, listContent, listMedia, uploadMedia } from "../c
 import type { RuntimeContext } from "../core/context.js";
 import {
   classifyMedia,
-  collectMediaReferences,
+  fetchAllMedia,
   normalizeMediaUrl,
+  scanEndpointContents,
   type MediaItem,
   type MediaReference,
 } from "../core/media-unused.js";
@@ -175,17 +176,11 @@ async function runMediaUnused(
       "Media referenced only by drafts or from outside microCMS still appear as unreferenced candidates.",
   ];
 
-  const media: MediaItem[] = [];
-  let token: string | undefined;
-  let mediaTotal = 0;
-  do {
+  const { media, totalCount: mediaTotal } = await fetchAllMedia(async (token) => {
     const result = await listMedia(ctx, token ? { token } : { limit: 100 });
     requestId = result.requestId ?? requestId;
-    const page = parseMediaPage(result.data);
-    media.push(...page.media);
-    mediaTotal = page.totalCount;
-    token = page.token;
-  } while (token && media.length < mediaTotal);
+    return parseMediaPage(result.data);
+  });
 
   let endpoints = (options.endpoints ?? "")
     .split(",")
@@ -206,7 +201,12 @@ async function runMediaUnused(
   const failedEndpoints: string[] = [];
   for (const endpoint of endpoints) {
     try {
-      const scanned = await scanEndpoint(ctx, endpoint, knownUrls, references);
+      const scanned = await scanEndpointContents(
+        async (offset) => (await listContent(ctx, endpoint, { limit: 100, offset })).data,
+        endpoint,
+        knownUrls,
+        references,
+      );
       recordsScanned += scanned;
       scannedEndpoints.push(endpoint);
     } catch (error) {
@@ -259,50 +259,6 @@ async function runMediaUnused(
       warnings,
     },
   };
-}
-
-async function scanEndpoint(
-  ctx: RuntimeContext,
-  endpoint: string,
-  knownUrls: ReadonlySet<string>,
-  references: Map<string, MediaReference[]>,
-): Promise<number> {
-  let offset = 0;
-  let scanned = 0;
-  for (;;) {
-    const result = await listContent(ctx, endpoint, { limit: 100, offset });
-    const data = result.data;
-    if (typeof data !== "object" || data === null || Array.isArray(data)) {
-      throw new Error("unexpected response shape");
-    }
-    const record = data as Record<string, unknown>;
-    const contents = Array.isArray(record.contents) ? record.contents : null;
-    if (!contents) {
-      // Object-format APIs return the content itself instead of a list.
-      collectMediaReferences(
-        record,
-        { endpoint, contentId: typeof record.id === "string" ? record.id : endpoint },
-        knownUrls,
-        references,
-      );
-      return scanned + 1;
-    }
-    for (const content of contents) {
-      const contentId =
-        typeof content === "object" &&
-        content !== null &&
-        typeof (content as Record<string, unknown>).id === "string"
-          ? ((content as Record<string, unknown>).id as string)
-          : "";
-      collectMediaReferences(content, { endpoint, contentId }, knownUrls, references);
-    }
-    scanned += contents.length;
-    const totalCount = typeof record.totalCount === "number" ? record.totalCount : scanned;
-    offset += contents.length;
-    if (contents.length === 0 || offset >= totalCount) {
-      return scanned;
-    }
-  }
 }
 
 function parseMediaPage(data: unknown): {
