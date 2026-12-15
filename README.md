@@ -187,8 +187,12 @@ microcms schema pull --format json-schema --include-extensions --out schema.json
 microcms schema pull --format json-schema --endpoints blogs --out blogs-schema.json --json
 microcms schema diff --baseline microcms-schema.json --json
 microcms schema diff --baseline microcms-schema.json --exit-code --json
+microcms schema relations
+microcms schema relations categories --incoming --json
+microcms schema relations blogs --outgoing --schema microcms-schema.json --json
 microcms schema diagram
-microcms schema diagram --format html --out schema.html --json
+microcms schema diagram --schema microcms-schema.json --format html --out schema.html --json
+microcms schema diff --relations-only --baseline microcms-schema.json --exit-code --json
 microcms types generate --schema microcms-schema.json --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json --json
@@ -196,7 +200,12 @@ microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json 
 
 `schema pull` is the canonical schema export entrypoint. Use `api schema export` as the discoverability alias when you want a single endpoint in API import-compatible shape.
 
-`schema diagram` renders every API schema in the service as one diagram, including relation fields between endpoints and custom field definitions. The default output is a Mermaid `erDiagram` printed to stdout, ready to paste into GitHub or documentation; `--format html --out <path>` writes a standalone HTML file instead. `--endpoints` limits which endpoints are included; referenced endpoints outside the selection are drawn as stubs. Reading schemas goes through the Management API, so the API key needs Management API access.
+Before changing categories, run `schema relations categories --incoming`. Each line points from a referencing field to its target, e.g. `blogs.category → categories`. Use `--outgoing` for targets only, or omit both flags for both directions. This checks schema definitions, not individual content usage.
+
+- `schema relations` defaults to text and `schema diagram` to a Mermaid `flowchart LR`. Both accept `--format text|mermaid|html`. In the standalone HTML, search by API name or reference path and select an API to explore its references and field definitions.
+- With `--json`, each entry in `data.relations` has `from`, `fieldPath`, `to`, `multiple` and `required`. Paths include custom fields (`seo.related`) and repeaters (`blocks[].author`). The flags describe the leaf reference field.
+- By default the CLI reads all schemas via the Management API before focusing on an endpoint. Use `--schema` with a default-format `schema pull` bundle for offline use. `--endpoints blogs,tags` restricts source schemas, so incoming references from other APIs are unknown. Check `data.scope.sources` for included sources and `data.externalEndpoints` for targets outside that scope.
+- `schema diff --relations-only` reports added and removed references. A change of path, target, multiplicity or required flag appears as a removal and an addition. Use `--schema current.json` to compare two files and `--exit-code` to exit with code 1 when differences exist.
 
 `api create` reads an API creation payload for the microCMS Management API from a JSON file. Use `--name`, `--endpoint`, or `--type` to fill in or override the basic settings when the file only contains schema fields. Always run `--dry-run --json` before creation, and add `--allow-additional-charge` only when plan-limit overage and its additional charge are intended.
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- Added `schema diagram` to render every API schema in a service as one diagram, including relation fields between endpoints and custom field definitions. The default output is a Mermaid `erDiagram` on stdout; `--format html --out <path>` writes a standalone HTML file. `--endpoints` limits the included endpoints, with referenced endpoints outside the selection drawn as stubs. Schemas are read through the Management API, so the API key needs Management API access.
+- Added `schema relations` for incoming and outgoing references, `schema diagram` for Mermaid and searchable standalone HTML, and `schema diff --relations-only` for reference changes. All three support saved schema bundles.
 
 ### Fixed
 

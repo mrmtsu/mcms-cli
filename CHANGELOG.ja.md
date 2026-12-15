@@ -9,7 +9,7 @@
 
 ### 追加
 
-- `schema diagram` を追加した。サービス内の全APIのスキーマを、endpoint同士の参照フィールドやカスタムフィールド定義も含めて1枚の図にする。デフォルトはMermaidの `erDiagram` を標準出力に出し、`--format html --out <path>` では単体で開けるHTMLファイルを書き出す。`--endpoints` で対象を絞った場合、選択の外にある参照先endpointはスタブとして描かれる。スキーマの取得はマネジメントAPI経由のため、APIキーにはマネジメントAPIの権限が必要。
+- `schema relations` で参照元・参照先を検索し、`schema diagram` でMermaidや検索可能な単体HTMLを生成できるようにした。保存済みスキーマの読み込みと `schema diff --relations-only` による参照の差分確認にも対応した。
 
 ### 修正
 

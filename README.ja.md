@@ -187,8 +187,12 @@ microcms schema pull --format json-schema --include-extensions --out schema.json
 microcms schema pull --format json-schema --endpoints blogs --out blogs-schema.json --json
 microcms schema diff --baseline microcms-schema.json --json
 microcms schema diff --baseline microcms-schema.json --exit-code --json
+microcms schema relations
+microcms schema relations categories --incoming --json
+microcms schema relations blogs --outgoing --schema microcms-schema.json --json
 microcms schema diagram
-microcms schema diagram --format html --out schema.html --json
+microcms schema diagram --schema microcms-schema.json --format html --out schema.html --json
+microcms schema diff --relations-only --baseline microcms-schema.json --exit-code --json
 microcms types generate --schema microcms-schema.json --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --json
 microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json --json
@@ -196,7 +200,12 @@ microcms types sync --out microcms-types.d.ts --schema-out microcms-schema.json 
 
 `schema pull` が canonical なスキーマ出力コマンドです。単一 endpoint を API インポート互換 shape で保存したいときは discoverability alias の `api schema export` を使えます。
 
-`schema diagram` は、サービス内の全APIのスキーマを、endpoint同士の参照フィールドやカスタムフィールド定義も含めて1枚の図にします。デフォルトはMermaidの `erDiagram` を標準出力に出すので、GitHubやドキュメントにそのまま貼れます。`--format html --out <path>` では単体で開けるHTMLファイルを書き出します。`--endpoints` で対象を絞った場合、選択の外にある参照先endpointはスタブとして描かれます。スキーマの取得はマネジメントAPI経由のため、APIキーにはマネジメントAPIの権限が必要です。
+カテゴリーAPIの変更前に参照元を調べるには、`schema relations categories --incoming` を使います。`blogs.category → categories` のように、参照元のフィールドから参照先へ矢印が向きます。`--outgoing` は参照先だけを表示します。方向を省略すると両方を表示します。対象はスキーマの定義です。個々のコンテンツの使用状況は調べません。
+
+- `schema relations` はテキスト、`schema diagram` はMermaidの `flowchart LR` が既定です。両コマンドで `--format text|mermaid|html` を使えます。単体のHTMLでは、API名や参照パスで検索し、APIを選んで参照元・参照先やフィールド定義を確認できます。
+- `--json` の `data.relations` に `from`、`fieldPath`、`to`、`multiple`、`required` が入ります。`seo.related` はカスタムフィールド内、`blocks[].author` は繰り返し内の参照です。`multiple` と `required` は末端の参照フィールドに対する値です。
+- 通常はマネジメントAPIから全スキーマを読み取ってから、指定されたAPIに絞ります。`--schema` には `schema pull` の既定形式のファイルを指定できます。`--endpoints blogs,tags` は読み込む範囲自体を制限するため、範囲外からの参照は分かりません。読み込んだ範囲は `data.scope.sources`、範囲外の参照先は `data.externalEndpoints` で確認できます。
+- `schema diff --relations-only` は参照の追加・削除を返します。パス・参照先・単一／複数・必須の変更は削除と追加で表します。`--schema current.json` で比較先もファイルにできます。`--exit-code` を付けると差分がある場合に終了コード1を返します。
 
 `api create` は microCMS Management API で API を作成するための payload を JSON ファイルから読み込みます。ファイルに `name` / `endpoint` / `type` がない場合や上書きしたい場合は、各オプションで補完・指定できます。作成前には必ず `--dry-run --json` を実行し、プラン上限超過に伴う追加料金を許可する場合だけ `--allow-additional-charge` を指定してください。
 
