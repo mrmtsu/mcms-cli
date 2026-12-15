@@ -124,6 +124,37 @@ describe("buildSchemaDiagramModel", () => {
     ]);
     expect(model.relations.map((r) => r.fieldPath)).toEqual(["top.author", "body[].author"]);
   });
+
+  it("follows repeater customFieldIds arrays, including nested custom fields", () => {
+    const model = buildSchemaDiagramModel([
+      {
+        endpoint: "articles",
+        api: {
+          apiFields: [
+            { fieldId: "blocks", kind: "repeater", customFieldIds: ["bodyBlock", "seoBlock"] },
+          ],
+          customFields: [
+            {
+              fieldId: "bodyBlock",
+              fields: [
+                { fieldId: "criteria", kind: "relationList", referencedApiEndpoint: "criteria" },
+                { fieldId: "inner", kind: "custom", customFieldId: "seoBlock" },
+              ],
+            },
+            {
+              fieldId: "seoBlock",
+              fields: [{ fieldId: "related", kind: "relation", referencedApiEndpoint: "features" }],
+            },
+          ],
+        },
+      },
+    ]);
+    expect(model.relations.map((r) => `${r.fieldPath} -> ${r.to}`)).toEqual([
+      "blocks[].criteria -> criteria",
+      "blocks[].inner.related -> features",
+      "blocks[].related -> features",
+    ]);
+  });
 });
 
 describe("renderSchemaDiagramMermaid", () => {

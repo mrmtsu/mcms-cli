@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `schema relations` and `schema diagram` now follow repeater fields. Real schemas identify a repeater's custom field definitions with the `customFieldIds` array (older exports use `customFieldCreatedAtList`), but only the single-definition `customFieldId` form was followed, so relations inside repeaters were missing from the output.
+
+
 ### Added
 
 - Added `schema relations` for incoming and outgoing references, `schema diagram` for Mermaid and searchable standalone HTML in Japanese and English, and `schema diff --relations-only` for reference changes. All three support saved schema bundles.
