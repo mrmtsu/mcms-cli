@@ -151,3 +151,80 @@ export function findUnusedMedia(
     unused: classified.filter((entry) => entry.status !== "referenced").map((entry) => entry.item),
   };
 }
+
+export type MediaPage = {
+  media: MediaItem[];
+  totalCount: number;
+  token?: string;
+};
+
+/**
+ * Fetch every media page. The media API returns a continuation token even
+ * when there is no next page, so the token alone does not mean "more":
+ * stop once totalCount items have been collected. An empty page also
+ * stops the loop, so a token that never advances cannot spin forever.
+ */
+export async function fetchAllMedia(
+  fetchPage: (token: string | undefined) => Promise<MediaPage>,
+): Promise<{ media: MediaItem[]; totalCount: number }> {
+  const media: MediaItem[] = [];
+  let token: string | undefined;
+  let totalCount = 0;
+  do {
+    const page = await fetchPage(token);
+    media.push(...page.media);
+    totalCount = page.totalCount;
+    token = page.token;
+    if (page.media.length === 0) break;
+  } while (token && media.length < totalCount);
+  return { media, totalCount };
+}
+
+/**
+ * Scan every content of one endpoint, collecting media references.
+ * List-format APIs page by offset until totalCount is reached;
+ * object-format APIs return the content itself instead of a list.
+ * Returns how many contents were scanned. Fetch failures propagate,
+ * so the caller can mark the scan incomplete instead of guessing.
+ */
+export async function scanEndpointContents(
+  fetchPage: (offset: number) => Promise<unknown>,
+  endpoint: string,
+  knownUrls: ReadonlySet<string>,
+  references: Map<string, MediaReference[]>,
+): Promise<number> {
+  let offset = 0;
+  let scanned = 0;
+  for (;;) {
+    const data = await fetchPage(offset);
+    if (typeof data !== "object" || data === null || Array.isArray(data)) {
+      throw new Error("unexpected response shape");
+    }
+    const record = data as Record<string, unknown>;
+    const contents = Array.isArray(record.contents) ? record.contents : null;
+    if (!contents) {
+      collectMediaReferences(
+        record,
+        { endpoint, contentId: typeof record.id === "string" ? record.id : endpoint },
+        knownUrls,
+        references,
+      );
+      return scanned + 1;
+    }
+    for (const content of contents) {
+      const contentId =
+        typeof content === "object" &&
+        content !== null &&
+        typeof (content as Record<string, unknown>).id === "string"
+          ? ((content as Record<string, unknown>).id as string)
+          : "";
+      collectMediaReferences(content, { endpoint, contentId }, knownUrls, references);
+    }
+    scanned += contents.length;
+    const totalCount = typeof record.totalCount === "number" ? record.totalCount : scanned;
+    offset += contents.length;
+    if (contents.length === 0 || offset >= totalCount) {
+      return scanned;
+    }
+  }
+}
