@@ -302,7 +302,7 @@ _microcms_complete() {
       COMPREPLY=( $(compgen -W "doctor" -- "$cur") )
       ;;
     schema)
-      COMPREPLY=( $(compgen -W "pull diff" -- "$cur") )
+      COMPREPLY=( $(compgen -W "pull diff relations diagram" -- "$cur") )
       ;;
     types)
       COMPREPLY=( $(compgen -W "generate sync" -- "$cur") )
@@ -416,7 +416,7 @@ _microcms() {
           _values 'config command' doctor
           ;;
         schema)
-          _values 'schema command' pull diff
+          _values 'schema command' pull diff relations diagram
           ;;
         types)
           _values 'types command' generate sync
@@ -461,7 +461,7 @@ complete -c microcms -n '__fish_seen_subcommand_from docs' -a 'list get'
 complete -c microcms -n '__fish_seen_subcommand_from media' -a 'list upload delete'
 complete -c microcms -n '__fish_seen_subcommand_from member' -a 'get'
 complete -c microcms -n '__fish_seen_subcommand_from config' -a 'doctor'
-complete -c microcms -n '__fish_seen_subcommand_from schema' -a 'pull diff'
+complete -c microcms -n '__fish_seen_subcommand_from schema' -a 'pull diff relations diagram'
 complete -c microcms -n '__fish_seen_subcommand_from types' -a 'generate sync'
 complete -c microcms -n '__fish_seen_subcommand_from completion' -a 'install uninstall bash zsh fish'
 complete -c microcms -n '__fish_seen_subcommand_from task' -a 'list suggest guide'

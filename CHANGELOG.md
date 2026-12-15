@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `schema relations` for incoming and outgoing references, `schema diagram` for Mermaid and searchable standalone HTML in Japanese and English, and `schema diff --relations-only` for reference changes. All three support saved schema bundles.
+
 ### Fixed
 
 - On macOS, stored API keys are now read and saved through the system `security` command when the optional `keytar` dependency is unavailable. Installs that skip optional native dependencies (for example mise's npm backend) previously left every keychain-stored key unreadable, so commands failed with "API key is required" even after `auth login`. `config doctor` wording was updated to match.

@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- `schema relations` で参照元・参照先を検索し、`schema diagram` でMermaidや日本語・英語を切り替えられる検索可能な単体HTMLを生成できるようにした。保存済みスキーマの読み込みと `schema diff --relations-only` による参照の差分確認にも対応した。
+
 ### 修正
 
 - macOS で、任意依存の `keytar` が使えない場合はシステム標準の `security` コマンドでキーチェーンの API キーを読み書きするようにした。任意のネイティブ依存を入れないインストール方法（mise の npm バックエンドなど）では、キーチェーンに保存したキーが読めず、`auth login` 済みでも「API key is required」で失敗していた。`config doctor` の文言も合わせて更新した。
