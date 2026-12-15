@@ -16,6 +16,8 @@ export type SchemaBundle = {
 };
 
 type ApiListItem = {
+  name?: unknown;
+  type?: unknown;
   endpoint?: unknown;
   apiId?: unknown;
   id?: unknown;
@@ -99,12 +101,21 @@ export function buildSchemaBundle(params: {
 }
 
 export function extractApiEndpoints(data: unknown): string[] {
-  const items = extractApiListItems(data);
-  const endpoints = items
-    .map((item) => extractEndpointName(item))
-    .filter((value): value is string => value !== null);
+  return extractApiEntries(data).map((entry) => entry.endpoint);
+}
 
-  return [...new Set(endpoints)].sort((a, b) => a.localeCompare(b));
+export function extractApiEntries(data: unknown) {
+  const entries = new Map<string, { endpoint: string; name?: string; type?: string }>();
+  for (const item of extractApiListItems(data)) {
+    const endpoint = extractEndpointName(item);
+    if (endpoint)
+      entries.set(endpoint, {
+        endpoint,
+        name: normalizeString(item.name) ?? undefined,
+        type: normalizeString(item.type) ?? undefined,
+      });
+  }
+  return [...entries.values()].sort((a, b) => a.endpoint.localeCompare(b.endpoint));
 }
 
 export function diffSchemaBundles(baselineInput: unknown, currentInput: unknown): SchemaDiffResult {

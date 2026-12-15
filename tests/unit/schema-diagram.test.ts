@@ -1,7 +1,8 @@
+import { renderSchemaDiagramHtml } from "../../src/core/schema-html.js";
 import { describe, expect, it } from "vitest";
 import {
   buildSchemaDiagramModel,
-  renderSchemaDiagramHtml,
+  renderRelationsText,
   renderSchemaDiagramMermaid,
 } from "../../src/core/schema-diagram.js";
 
@@ -80,72 +81,90 @@ describe("buildSchemaDiagramModel", () => {
     expect(model.relations).toEqual([
       {
         from: "coffee_beans",
-        fieldId: "roaster",
+        fieldPath: "roaster",
         to: "roasters",
         multiple: false,
         required: false,
       },
-      { from: "coffee_beans", fieldId: "tags", to: "tags", multiple: true, required: true },
+      { from: "coffee_beans", fieldPath: "tags", to: "tags", multiple: true, required: true },
       {
         from: "coffee_beans",
-        fieldId: "seo",
-        to: "coffee_beans/seoBlock",
-        multiple: false,
-        required: false,
-      },
-      {
-        from: "coffee_beans/seoBlock",
-        fieldId: "related",
+        fieldPath: "seo.related",
         to: "coffee_beans",
         multiple: false,
         required: false,
       },
     ]);
+    expect(renderRelationsText(model)).toContain("coffee_beans.seo.related → coffee_beans (self)");
+  });
+
+  it("resolves timestamps, follows reused definitions, and stops recursive definitions", () => {
+    const model = buildSchemaDiagramModel([
+      {
+        endpoint: "posts",
+        api: {
+          apiFields: [
+            { fieldId: "top", kind: "custom", customFieldCreatedAt: "t" },
+            { fieldId: "body", kind: "repeater", customFieldId: "block" },
+          ],
+          customFields: [
+            {
+              fieldId: "block",
+              createdAt: "t",
+              fields: [
+                { fieldId: "again", kind: "custom", customFieldId: "block" },
+                { fieldId: "author", kind: "relation", referencedApiEndpoint: "authors" },
+              ],
+            },
+            { fieldId: "unused", fields: [{ fieldId: "tag", referencedApiEndpoint: "tags" }] },
+          ],
+        },
+      },
+    ]);
+    expect(model.relations.map((r) => r.fieldPath)).toEqual(["top.author", "body[].author"]);
   });
 });
 
 describe("renderSchemaDiagramMermaid", () => {
-  it("renders an erDiagram with attributes and cardinalities", () => {
+  it("draws only reference paths, including self references and external targets", () => {
     const mermaid = renderSchemaDiagramMermaid(buildSchemaDiagramModel(apis));
-
-    expect(mermaid).toContain("erDiagram");
-    expect(mermaid).toContain('coffee_beans["コーヒー豆マスタ (coffee_beans)"] {');
-    expect(mermaid).toContain('text name "豆の名前, required"');
-    expect(mermaid).toContain("ウォッシュド / ナチュラル");
-    expect(mermaid).toContain('text placeId UK "場所ID, unique"');
-    expect(mermaid).toContain('coffee_beans }o--o| roasters : "roaster"');
-    expect(mermaid).toContain('coffee_beans }o--o{ tags : "tags"');
-    // Referenced endpoint outside the model becomes a stub entity.
-    expect(mermaid).toContain('tags["tags"]');
-    // Custom field definition becomes its own entity.
-    expect(mermaid).toContain('coffee_beans_seoBlock["SEOブロック (coffee_beans/seoBlock)"] {');
-    expect(mermaid).toContain('coffee_beans_seoBlock }o--o| coffee_beans : "related"');
+    expect(mermaid).toContain('api0["コーヒー豆マスタ (coffee_beans)"]');
+    expect(mermaid).toContain('api2["tags (outside scope)"]');
+    expect(mermaid).toContain('api0 -->|"tags[]"| api2');
+    expect(mermaid).toContain('api0 -->|"seo.related"| api0');
+    expect(mermaid).not.toContain("精製方法");
   });
-
-  it("sanitizes endpoint names that are not valid Mermaid entity ids", () => {
-    const model = buildSchemaDiagramModel([
-      { endpoint: "my-api", api: { apiFields: [{ fieldId: "title", kind: "text" }] } },
-    ]);
-    const mermaid = renderSchemaDiagramMermaid(model);
-    expect(mermaid).toContain('my_api["my-api"] {');
+  it("keeps isolated endpoints distinct and escapes label delimiters", () => {
+    const text = renderSchemaDiagramMermaid(
+      buildSchemaDiagramModel([
+        { endpoint: "my-api", name: 'a"\n|', api: {} },
+        { endpoint: "my_api", api: {} },
+      ]),
+    );
+    expect(text).toContain('api0["a#34; #124; (my-api)"]');
+    expect(text).toContain('api1["my_api"]');
   });
 });
 
 describe("renderSchemaDiagramHtml", () => {
-  it("renders a standalone HTML file with boxes and edges", () => {
-    const html = renderSchemaDiagramHtml(buildSchemaDiagramModel(apis), {
-      serviceDomain: "example",
-    });
-
-    expect(html).toContain("<!DOCTYPE html>");
-    expect(html).toContain("<title>example API schema</title>");
-    expect(html).toContain("コーヒー豆マスタ");
-    expect(html).toContain("relationList -&gt; tags");
-    expect(html).toContain('class="badge req"');
-    expect(html).toContain('class="badge uniq"');
-    expect(html).toContain("ウォッシュド / ナチュラル");
-    expect(html).toContain('class="edge"');
-    expect(html).toContain("not included");
+  it("includes field details, isolated APIs, outside targets and paths", () => {
+    const html = renderSchemaDiagramHtml(
+      buildSchemaDiagramModel([...apis, { endpoint: "settings", api: {} }]),
+      { serviceDomain: "example" },
+    );
+    for (const value of [
+      "example · API references",
+      "コーヒー豆マスタ",
+      "ウォッシュド / ナチュラル",
+      "unique",
+      "seo.related",
+      "Outside scope",
+      "settings",
+      "<details",
+      "</script>",
+    ])
+      expect(html).toContain(value);
+    expect(html).not.toContain("http");
   });
 
   it("escapes HTML in names", () => {

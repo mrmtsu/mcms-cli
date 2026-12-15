@@ -54,7 +54,7 @@ describe("config doctor and completion commands", () => {
     );
     expect(script).toContain('compgen -W "list upload delete"');
     expect(script).toContain('compgen -W "get"');
-    expect(script).toContain('compgen -W "pull diff"');
+    expect(script).toContain('compgen -W "pull diff relations diagram"');
     expect(script).toContain('compgen -W "list suggest guide --limit"');
     expect(script).toContain('compgen -W "generate sync"');
 

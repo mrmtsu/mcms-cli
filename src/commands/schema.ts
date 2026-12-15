@@ -1,17 +1,21 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import { z } from "zod";
 import { Command } from "commander";
 import { toJsonSchema, type MicroCMSApiSchema } from "@mrmtsu/microcms-schema-adapter";
 import { getApiInfo, listApis } from "../core/client.js";
 import type { RuntimeContext } from "../core/context.js";
 import { readJsonFile } from "../core/io.js";
-import { buildSchemaBundle, diffSchemaBundles, extractApiEndpoints } from "../core/schema.js";
+import { buildSchemaBundle, diffSchemaBundles, extractApiEntries } from "../core/schema.js";
 import {
   buildSchemaDiagramModel,
-  renderSchemaDiagramHtml,
+  renderRelationsText,
+  diffRelations,
+  externalEndpoints,
   renderSchemaDiagramMermaid,
   type DiagramApiInput,
 } from "../core/schema-diagram.js";
+import { renderSchemaDiagramHtml } from "../core/schema-html.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { printSuccess } from "../core/output.js";
@@ -27,9 +31,14 @@ type PullOptions = {
 type DiffOptions = {
   baseline: string;
   exitCode?: boolean;
+  relationsOnly?: boolean;
+  schema?: string;
 };
 
 type DiagramOptions = {
+  schema?: string;
+  incoming?: boolean;
+  outgoing?: boolean;
   format?: string;
   out?: string;
   endpoints?: string;
@@ -123,16 +132,22 @@ export function registerSchemaCommands(program: Command): void {
     .command("diff")
     .description("Detect schema differences from baseline file")
     .requiredOption("--baseline <path>", "baseline schema JSON file (from schema pull)")
+    .option("--schema <path>", "compare a saved schema pull bundle instead of the remote service")
+    .option("--relations-only", "only check changes to reference paths, targets and constraints")
     .option("--exit-code", "return exit code 1 when differences are found")
     .action(
       withCommandContext(async (ctx, options: DiffOptions) => {
         const baseline = await readJsonFile(options.baseline);
-        const remote = await pullRemoteSchemas(ctx, []);
+        const remote = options.schema
+          ? await readBundle(options.schema, [])
+          : await pullRemoteSchemas(ctx, []);
         const current = buildSchemaBundle({
-          serviceDomain: ctx.serviceDomain,
+          serviceDomain: remote.serviceDomain ?? undefined,
           apis: remote.apis,
         });
-        const diff = diffSchemaBundles(baseline, current);
+        const diff = options.relationsOnly
+          ? diffRelations(parseBundle(baseline).apis, remote.apis)
+          : diffSchemaBundles(baseline, current);
 
         if (options.exitCode && diff.hasDiff) {
           process.exitCode = EXIT_CODE.UNKNOWN;
@@ -149,54 +164,133 @@ export function registerSchemaCommands(program: Command): void {
       }),
     );
 
-  schema
-    .command("diagram")
-    .description(
-      "Render API schemas and their relations as a diagram (Mermaid by default, or a standalone HTML file)",
-    )
-    .option("--format <format>", "output format: mermaid|html", "mermaid")
-    .option("--out <path>", "output file (default: print to stdout)")
-    .option("--endpoints <list>", "comma-separated endpoints to include")
-    .action(
-      withCommandContext(async (ctx, options: DiagramOptions) => {
-        const format = options.format ?? "mermaid";
-        if (format !== "mermaid" && format !== "html") {
-          throw new CliError({
-            code: "INVALID_INPUT",
-            message: `Unknown format: "${format}". Use "mermaid" or "html".`,
-            exitCode: EXIT_CODE.INVALID_INPUT,
-          });
-        }
+  for (const name of ["relations", "diagram"]) {
+    const defaultFormat = name === "diagram" ? "mermaid" : "text";
+    schema
+      .command(name + " [endpoint]")
+      .description(
+        name === "diagram"
+          ? "Draw API references (Mermaid by default)"
+          : "List API references, optionally focused on one endpoint",
+      )
+      .option("--incoming", "show only references to the endpoint")
+      .option("--outgoing", "show only references from the endpoint")
+      .option("--schema <path>", "read a local schema pull bundle")
+      .option("--format <format>", "output format: text|mermaid|html", defaultFormat)
+      .option("--out <path>", "output file (default: print to stdout)")
+      .option("--endpoints <list>", "limit source schemas, excluding other incoming references")
+      .action(
+        withCommandContext(async (ctx, endpoint: string | undefined, options: DiagramOptions) => {
+          const format = options.format ?? defaultFormat;
+          if (!["html", "mermaid", "text"].includes(format))
+            throw invalid('Unknown format: "' + format + '". Use "text", "mermaid" or "html".');
+          if (options.incoming && options.outgoing)
+            throw invalid("Choose either --incoming or --outgoing.");
+          if (!endpoint && (options.incoming || options.outgoing))
+            throw invalid("Specify an endpoint for --incoming or --outgoing.");
+          const selected = parseEndpointsOption(options.endpoints);
+          const remote = options.schema
+            ? await readBundle(options.schema, selected)
+            : await pullRemoteSchemas(ctx, selected);
+          const model = buildSchemaDiagramModel(remote.apis);
+          if (endpoint) {
+            const included = model.endpoints.some((api) => api.endpoint === endpoint);
+            if (!included && !externalEndpoints(model).includes(endpoint))
+              throw invalid("Unknown endpoint: " + endpoint);
+            if (!options.incoming && !included)
+              throw invalid(
+                "Source schema unavailable for " +
+                  endpoint +
+                  ". Use --incoming or include its schema.",
+              );
+            model.relations = model.relations.filter(
+              (r) =>
+                (!options.incoming && r.from === endpoint) ||
+                (!options.outgoing && r.to === endpoint),
+            );
+            const visible = new Set([endpoint, ...model.relations.flatMap((r) => [r.from, r.to])]);
+            model.endpoints = model.endpoints.filter((api) => visible.has(api.endpoint));
+          }
+          const scope = {
+            sources: remote.apis.map((a) => a.endpoint),
+            endpoint: endpoint ?? null,
+            direction: options.incoming ? "incoming" : options.outgoing ? "outgoing" : "both",
+          };
+          const summary = {
+            format,
+            scope,
+            endpointCount: model.endpoints.length,
+            endpoints: model.endpoints.map((a) => a.endpoint),
+            externalEndpoints: externalEndpoints(model),
+            relationCount: model.relations.length,
+            relations: model.relations,
+          };
+          const diagram =
+            format === "html"
+              ? renderSchemaDiagramHtml(model, {
+                  serviceDomain: remote.serviceDomain,
+                  focus: endpoint,
+                  direction: scope.direction,
+                })
+              : format === "mermaid"
+                ? renderSchemaDiagramMermaid(model)
+                : renderRelationsText(model);
+          if (options.out) {
+            await mkdir(dirname(options.out), { recursive: true });
+            await writeFile(options.out, diagram, "utf8");
+            printSuccess(ctx, { out: options.out, ...summary }, remote.requestId);
+          } else if (ctx.json) {
+            printSuccess(
+              ctx,
+              format === "text" ? summary : { ...summary, diagram },
+              remote.requestId,
+            );
+          } else printSuccess(ctx, diagram.trimEnd(), remote.requestId);
+        }),
+      );
+  }
+}
 
-        const selectedEndpoints = parseEndpointsOption(options.endpoints);
-        const remote = await fetchDiagramApis(ctx, selectedEndpoints);
-        const model = buildSchemaDiagramModel(remote.apis);
-        const diagram =
-          format === "html"
-            ? renderSchemaDiagramHtml(model, { serviceDomain: ctx.serviceDomain })
-            : renderSchemaDiagramMermaid(model);
-        const summary = {
-          format,
-          endpointCount: model.endpoints.length,
-          endpoints: model.endpoints.map((endpoint) => endpoint.endpoint),
-          relationCount: model.relations.length,
-        };
+function invalid(message: string) {
+  return new CliError({ code: "INVALID_INPUT", message, exitCode: EXIT_CODE.INVALID_INPUT });
+}
 
-        if (options.out) {
-          await mkdir(dirname(options.out), { recursive: true });
-          await writeFile(options.out, diagram, "utf8");
-          printSuccess(ctx, { out: options.out, ...summary }, remote.requestId);
-          return;
-        }
+function parseBundle(data: unknown) {
+  const result = bundle.safeParse(data);
+  if (!result.success) throw invalid("Expected a non-empty microcms bundle from schema pull.");
+  const apis = result.data.apis;
+  if (new Set(apis.map((a) => a.endpoint)).size !== apis.length)
+    throw invalid("Duplicate endpoint in schema bundle.");
+  return result.data;
+}
 
-        if (ctx.json) {
-          printSuccess(ctx, { ...summary, diagram }, remote.requestId);
-          return;
-        }
-
-        printSuccess(ctx, diagram.replace(/\n$/, ""), remote.requestId);
+const bundle = z.object({
+  serviceDomain: z.string().nullish(),
+  apis: z
+    .array(
+      z.object({
+        endpoint: z.string().trim().min(1),
+        name: z.string().optional(),
+        type: z.string().optional(),
+        api: z
+          .object({ apiFields: z.array(z.looseObject({ fieldId: z.string().min(1) })) })
+          .loose(),
       }),
-    );
+    )
+    .min(1),
+});
+
+async function readBundle(path: string, selected: string[]) {
+  const { apis, serviceDomain } = parseBundle(await readJsonFile(path));
+  const byId = new Map(apis.map((api) => [api.endpoint, api]));
+  const included = selected.length
+    ? selected.map((id) => {
+        const api = byId.get(id);
+        if (!api) throw invalid("Endpoint missing from bundle: " + id);
+        return api;
+      })
+    : apis;
+  return { apis: included, serviceDomain, requestId: null };
 }
 
 function parseEndpointsOption(value: string | undefined): string[] {
@@ -215,103 +309,27 @@ function parseEndpointsOption(value: string | undefined): string[] {
 async function pullRemoteSchemas(
   ctx: RuntimeContext,
   selectedEndpoints: string[],
-): Promise<{
-  apis: Array<{ endpoint: string; api: unknown }>;
-  requestId: string | null;
-}> {
+): Promise<{ apis: DiagramApiInput[]; requestId: string | null; serviceDomain?: string }> {
   let requestId: string | null = null;
-  let endpoints: string[];
+  let entries: ReturnType<typeof extractApiEntries> = selectedEndpoints.map((endpoint) => ({
+    endpoint,
+  }));
+  if (!entries.length) {
+    try {
+      const listed = await listApis(ctx);
+      requestId = listed.requestId;
+      entries = extractApiEntries(listed.data);
+    } catch (error) {
+      if (!(error instanceof CliError)) {
+        throw error;
+      }
 
-  if (selectedEndpoints.length > 0) {
-    endpoints = selectedEndpoints;
-  } else {
-    const listed = await listApis(ctx);
-    requestId = listed.requestId;
-    endpoints = extractApiEndpoints(listed.data);
-  }
-
-  if (endpoints.length === 0) {
-    throw new CliError({
-      code: "INVALID_INPUT",
-      message: "No endpoints were found. Specify --endpoints or check API permissions.",
-      exitCode: EXIT_CODE.INVALID_INPUT,
-    });
-  }
-
-  const pulled: Array<{ endpoint: string; api: unknown }> = [];
-  for (const endpoint of endpoints) {
-    const info = await getApiInfo(ctx, endpoint);
-    requestId = info.requestId ?? requestId;
-    pulled.push({
-      endpoint,
-      api: info.data,
-    });
-  }
-
-  return {
-    apis: pulled,
-    requestId,
-  };
-}
-
-type ApiListEntry = {
-  endpoint: string;
-  name?: string;
-  type?: string;
-};
-
-function parseApiListEntries(data: unknown): ApiListEntry[] {
-  if (typeof data !== "object" || data === null) {
-    return [];
-  }
-  const asRecord = data as Record<string, unknown>;
-  const candidates = [asRecord.apis, asRecord.contents, asRecord.items];
-  const items = candidates.find((candidate) => Array.isArray(candidate));
-  if (!Array.isArray(items)) {
-    return [];
-  }
-  return items.flatMap((item) => {
-    if (typeof item !== "object" || item === null) {
-      return [];
-    }
-    const record = item as Record<string, unknown>;
-    const endpoint =
-      typeof record.endpoint === "string" && record.endpoint.length > 0 ? record.endpoint : null;
-    if (!endpoint) {
-      return [];
-    }
-    return [
-      {
-        endpoint,
-        name: typeof record.name === "string" ? record.name : undefined,
-        type: typeof record.type === "string" ? record.type : undefined,
-      },
-    ];
-  });
-}
-
-async function fetchDiagramApis(
-  ctx: RuntimeContext,
-  selectedEndpoints: string[],
-): Promise<{ apis: DiagramApiInput[]; requestId: string | null }> {
-  let requestId: string | null = null;
-  let entries: ApiListEntry[] = [];
-
-  try {
-    const listed = await listApis(ctx);
-    requestId = listed.requestId;
-    entries = parseApiListEntries(listed.data);
-  } catch (error) {
-    if (!(error instanceof CliError)) {
-      throw error;
-    }
-    if (selectedEndpoints.length === 0) {
       throw new CliError({
         code: error.code,
         message:
           `Could not list APIs to discover endpoints: ${error.message} ` +
-          '"schema diagram" reads schemas through the Management API; ' +
-          "use an API key with Management API access, or pass --endpoints.",
+          "This command reads schemas through the Management API. " +
+          "Use an API key with Management API access, or pass --endpoints.",
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
@@ -319,13 +337,7 @@ async function fetchDiagramApis(
     }
   }
 
-  const byEndpoint = new Map(entries.map((entry) => [entry.endpoint, entry]));
-  const endpoints =
-    selectedEndpoints.length > 0
-      ? selectedEndpoints
-      : [...byEndpoint.keys()].sort((a, b) => a.localeCompare(b));
-
-  if (endpoints.length === 0) {
+  if (entries.length === 0) {
     throw new CliError({
       code: "INVALID_INPUT",
       message: "No endpoints were found. Specify --endpoints or check API permissions.",
@@ -334,7 +346,8 @@ async function fetchDiagramApis(
   }
 
   const apis: DiagramApiInput[] = [];
-  for (const endpoint of endpoints) {
+  for (const entry of entries) {
+    const { endpoint } = entry;
     let info: Awaited<ReturnType<typeof getApiInfo>>;
     try {
       info = await getApiInfo(ctx, endpoint);
@@ -346,17 +359,16 @@ async function fetchDiagramApis(
         code: error.code,
         message:
           `Could not fetch the schema for "${endpoint}": ${error.message} ` +
-          '"schema diagram" needs the schema of every included endpoint; ' +
-          "use an API key with Management API access.",
+          "This command needs the schema of every included endpoint. " +
+          "Use an API key with Management API access.",
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
       });
     }
     requestId = info.requestId ?? requestId;
-    const entry = byEndpoint.get(endpoint);
-    apis.push({ endpoint, name: entry?.name, type: entry?.type, api: info.data });
+    apis.push({ ...entry, api: info.data });
   }
 
-  return { apis, requestId };
+  return { apis, requestId, serviceDomain: ctx.serviceDomain };
 }
