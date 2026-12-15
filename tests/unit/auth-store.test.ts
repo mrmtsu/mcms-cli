@@ -49,7 +49,8 @@ if (args[0] === "find-generic-password") {
 }
 `;
 
-describe("auth store security command fallback", () => {
+// The fixture is a POSIX executable, like the macOS security command.
+describe.skipIf(process.platform === "win32")("auth store security command fallback", () => {
   let dir: string;
   let storePath: string;
 
