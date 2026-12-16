@@ -216,7 +216,7 @@ export function renderMcmsCliSkill(): string {
     "- Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.",
   );
   lines.push(
-    "- If the JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.",
+    "- Show display names, not IDs alone. `content references` and `content merge-plan` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; if other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.",
   );
   lines.push("");
   lines.push("## Notes for this repository");

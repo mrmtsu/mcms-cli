@@ -57,7 +57,12 @@ describe("content references and merge-plan", () => {
     const body = JSON.parse(result.stdout);
     expect(body.ok).toBe(true);
     expect(body.data.operation).toBe("content.references");
-    expect(body.data.target).toEqual({ endpoint: "categories", contentId: "A" });
+    expect(body.data.target).toEqual({
+      endpoint: "categories",
+      contentId: "A",
+      displayName: "A",
+      displayNameStatus: "resolved",
+    });
     expect(body.data.summary).toEqual({
       referencingContents: 2,
       referencePlaces: 2,
@@ -67,6 +72,10 @@ describe("content references and merge-plan", () => {
       "p1",
       "p2",
     ]);
+    // p1 has a title, p2 does not: checked, so the name is null.
+    expect(
+      body.data.references.map((item: { displayName: string | null }) => item.displayName),
+    ).toEqual(["First post", null]);
     expect(body.data.scope).toMatchObject({
       candidateEndpoints: ["posts"],
       scannedEndpoints: ["posts"],
@@ -97,6 +106,18 @@ describe("content references and merge-plan", () => {
     });
     const p1 = body.data.contents.find((item: { contentId: string }) => item.contentId === "p1");
     expect(p1.fields[0]).toMatchObject({ before: ["A", "B"], after: ["B"] });
+    expect(body.data.target).toEqual({
+      endpoint: "categories",
+      from: "A",
+      to: "B",
+      fromDisplayName: "A",
+      fromDisplayNameStatus: "resolved",
+      toDisplayName: "B",
+      toDisplayNameStatus: "resolved",
+    });
+    expect(p1.displayName).toBe("First post");
+    const p3 = body.data.contents.find((item: { contentId: string }) => item.contentId === "p3");
+    expect(p3.displayName).toBeNull();
   });
 
   it("reflects --exclude in the plan", () => {
@@ -222,6 +243,7 @@ describe("content references and merge-plan", () => {
     const plan = JSON.parse(planResult.stdout).data;
     expect(plan.summary).toEqual(livePlan.summary);
     expect(plan.contents).toEqual(livePlan.contents);
+    expect(plan.target).toEqual(livePlan.target);
     expect(plan.scope).toEqual(livePlan.scope);
     expect(plan.unknownEndpoints).toEqual(livePlan.unknownEndpoints);
     expect(plan.checkedAt).toBe(snapshot.pulledAt);
@@ -312,6 +334,65 @@ describe("content references and merge-plan", () => {
 
     const missingOut = runCli(["content", "snapshot", "--json"], env(mockStorePath()));
     expect(missingOut.code).not.toBe(0);
+  });
+
+  it("reports a missing target as not-found, not as an empty name", () => {
+    const result = runCli(
+      ["content", "references", "categories", "ZZZ", "--json"],
+      env(mockStorePath()),
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.target).toEqual({
+      endpoint: "categories",
+      contentId: "ZZZ",
+      displayName: null,
+      displayNameStatus: "not-found",
+    });
+    expect(body.data.summary).toMatchObject({ referencingContents: 0, referencePlaces: 0 });
+    expect(body.data.warnings.join("\n")).toContain("was not found");
+  });
+
+  it("resolves the target name live even when --endpoints narrows the scan", () => {
+    const result = runCli(
+      ["content", "references", "categories", "A", "--endpoints", "posts", "--json"],
+      env(mockStorePath()),
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.scope.scannedEndpoints).toEqual(["posts"]);
+    expect(body.data.target).toMatchObject({
+      displayName: "A",
+      displayNameStatus: "resolved",
+    });
+  });
+
+  it("keeps the target name unknown when the snapshot never captured its endpoint", () => {
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const snapshotPath = join(dir, "posts-only.json");
+    const saved = runCli(
+      ["content", "snapshot", "--out", snapshotPath, "--endpoints", "posts", "--json"],
+      env(mockStorePath()),
+    );
+    expect(saved.code).toBe(0);
+
+    const result = runCli(
+      ["content", "references", "categories", "A", "--snapshot", snapshotPath, "--json"],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    // Referencing contents and their names are known; the target was
+    // never captured, so its name is unknown rather than empty.
+    expect(body.data.summary).toMatchObject({ referencingContents: 2, referencePlaces: 2 });
+    expect(body.data.references[0].displayName).toBe("First post");
+    expect(body.data.target).toEqual({
+      endpoint: "categories",
+      contentId: "A",
+      displayName: null,
+      displayNameStatus: "unknown",
+    });
+    expect(body.data.warnings.join("\n")).toContain("not in the snapshot scope");
   });
 
   it("rejects merging a content into itself", () => {

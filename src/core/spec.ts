@@ -331,7 +331,7 @@ const COMMANDS: CommandSpec[] = [
   {
     path: "content references",
     description:
-      "list contents that reference one content, with field paths; unreadable endpoints are reported as unknown, not zero; --snapshot analyzes a saved content snapshot offline",
+      "list contents that reference one content, with field paths and display names for the target and each referencing content (displayNameStatus distinguishes resolved / none / not-found / unknown); unreadable endpoints are reported as unknown, not zero; --snapshot analyzes a saved content snapshot offline",
     args: ["<endpoint>", "<contentId>"],
     options: ["--endpoints <list>", "--snapshot <path>"],
     readOnly: true,
@@ -345,7 +345,7 @@ const COMMANDS: CommandSpec[] = [
   {
     path: "content merge-plan",
     description:
-      "simulate merging one content into another (for example two categories) and report before/after reference values without writing; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --snapshot analyzes a saved content snapshot offline",
+      "simulate merging one content into another (for example two categories) and report before/after reference values without writing, with display names for the from/to contents and each referencing content (fromDisplayNameStatus / toDisplayNameStatus distinguish resolved / none / not-found / unknown); --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --snapshot analyzes a saved content snapshot offline",
     args: ["<endpoint>"],
     options: [
       "--from <contentId>",

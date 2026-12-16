@@ -6,7 +6,12 @@ import type { RuntimeContext } from "../core/context.js";
 import {
   buildReferenceIndex,
   collectReferencesFromIndex,
+  contentRecordId,
+  displayNameFieldsByEndpoint,
+  displayNameFromRecord,
+  expandedTargetDisplayName,
   planMergeFromIndex,
+  type ContentDisplayName,
   type ReferenceIndex,
   type ScannedEndpoint,
 } from "../core/content-references.js";
@@ -37,6 +42,25 @@ type SnapshotOptions = { endpoints?: string; out: string; full?: boolean };
 type UnknownEndpoint = { endpoint: string; reason: string };
 
 /**
+ * What is already known about contents outside the scanned candidate
+ * endpoints, for resolving the target content's display name without
+ * another request when possible. Live scans know the candidate contents
+ * and every in-scope schema; a snapshot knows everything it captured,
+ * even when --endpoints narrows the analysis itself, because the target
+ * was named explicitly and its label is not part of the scan scope.
+ */
+type TargetLookup = {
+  /** Published contents already fetched, by endpoint. */
+  contents: Map<string, Record<string, unknown>[]>;
+  /** Display name field per endpoint whose schema could be read. */
+  displayNameFields: Map<string, string | null>;
+  /** Endpoints that could not be read, with the reason. */
+  unknownEndpoints: UnknownEndpoint[];
+  /** Endpoints in the investigated scope (discovered or captured). */
+  scopeEndpoints: string[];
+};
+
+/**
  * Everything one analysis run needs, whether the data was just fetched or
  * read back from a snapshot: the reference index over the candidate
  * endpoints, the scope that was actually covered, and what stayed unknown.
@@ -54,6 +78,7 @@ type ScanResult = {
   source: { kind: "live" } | { kind: "snapshot"; path: string; pulledAt: string; full: boolean };
   requestId: string | null;
   warnings: string[];
+  targetLookup: TargetLookup;
 };
 
 export function registerContentReferenceCommands(content: Command): void {
@@ -120,6 +145,8 @@ export function registerContentReferenceCommands(content: Command): void {
           const scan = await scanForTarget(ctx, endpoint, options);
           const found = collectReferencesFromIndex(scan.index, new Set([contentId]), endpoint);
           const references = found.map(({ targetId: _targetId, ...occurrence }) => occurrence);
+          const targetNames = await resolveTargetDisplayNames(ctx, scan, endpoint, [contentId]);
+          const targetName = targetNames.get(contentId) as ContentDisplayName;
           const referencingContents = new Set(
             references.map((item) => `${item.endpoint}\n${item.contentId}`),
           ).size;
@@ -130,7 +157,7 @@ export function registerContentReferenceCommands(content: Command): void {
               serviceDomain: scan.serviceDomain,
               checkedAt: scan.checkedAt,
               source: scan.source,
-              target: { endpoint, contentId },
+              target: { endpoint, contentId, ...targetName },
               scope: scopeOf(scan),
               summary: {
                 referencingContents,
@@ -170,6 +197,12 @@ export function registerContentReferenceCommands(content: Command): void {
         }
         const excluded = parseCsv(options.exclude);
         const scan = await scanForTarget(ctx, endpoint, options);
+        const targetNames = await resolveTargetDisplayNames(ctx, scan, endpoint, [
+          options.from,
+          options.to,
+        ]);
+        const fromName = targetNames.get(options.from) as ContentDisplayName;
+        const toName = targetNames.get(options.to) as ContentDisplayName;
         const plan = planMergeFromIndex(
           scan.index,
           options.from,
@@ -198,7 +231,15 @@ export function registerContentReferenceCommands(content: Command): void {
             serviceDomain: scan.serviceDomain,
             checkedAt: scan.checkedAt,
             source: scan.source,
-            target: { endpoint, from: options.from, to: options.to },
+            target: {
+              endpoint,
+              from: options.from,
+              to: options.to,
+              fromDisplayName: fromName.displayName,
+              fromDisplayNameStatus: fromName.displayNameStatus,
+              toDisplayName: toName.displayName,
+              toDisplayNameStatus: toName.displayNameStatus,
+            },
             excluded,
             scope: scopeOf(scan),
             summary: { ...plan.summary, unknownEndpoints: scan.unknownEndpoints.length },
@@ -231,6 +272,149 @@ function parseCsv(value: string | undefined): string[] {
         .filter((item) => item.length > 0),
     ),
   ];
+}
+
+/**
+ * Resolve display names for the target contents (one for references, two
+ * for merge-plan) with as few extra requests as possible, in this order:
+ * contents already fetched, the expanded relation values captured in the
+ * index, and only then one live lookup by ids (plus the target schema
+ * when --endpoints kept it out of the scan scope). A snapshot never
+ * fetches: a target outside its scope stays unknown. Lookup failures
+ * never fail the analysis; they surface as displayNameStatus "unknown"
+ * with a warning, distinct from "none" (checked, no label value) and
+ * "not-found" (checked, not among the published contents).
+ */
+async function resolveTargetDisplayNames(
+  ctx: RuntimeContext,
+  scan: ScanResult,
+  endpoint: string,
+  contentIds: string[],
+): Promise<Map<string, ContentDisplayName>> {
+  const lookup = scan.targetLookup;
+  const results = new Map<string, ContentDisplayName>();
+  const pending: string[] = [];
+  const unknown = (contentId: string, warning: string) => {
+    results.set(contentId, { displayName: null, displayNameStatus: "unknown" });
+    scan.warnings.push(warning);
+  };
+
+  for (const contentId of contentIds) {
+    const records = lookup.contents.get(endpoint);
+    const record = records?.find((item) => contentRecordId(item, endpoint) === contentId);
+    if (record !== undefined && lookup.displayNameFields.has(endpoint)) {
+      const displayName = displayNameFromRecord(
+        record,
+        lookup.displayNameFields.get(endpoint) ?? null,
+      );
+      results.set(contentId, {
+        displayName,
+        displayNameStatus: displayName === null ? "none" : "resolved",
+      });
+      continue;
+    }
+    const expanded = expandedTargetDisplayName(scan.index, endpoint, contentId);
+    if (expanded !== null) {
+      results.set(contentId, expanded);
+      continue;
+    }
+    if (records !== undefined && record === undefined) {
+      // Every published content of the endpoint was already fetched and
+      // this id is not among them.
+      results.set(contentId, { displayName: null, displayNameStatus: "not-found" });
+      scan.warnings.push(
+        `Target content "${contentId}" was not found among the published contents ` +
+          `of "${endpoint}"; its display name is unavailable.`,
+      );
+      continue;
+    }
+    const unreadable = lookup.unknownEndpoints.find((entry) => entry.endpoint === endpoint);
+    if (unreadable !== undefined) {
+      unknown(
+        contentId,
+        `The display name of "${endpoint}/${contentId}" is unknown: ` +
+          `"${endpoint}" could not be read (${unreadable.reason}).`,
+      );
+      continue;
+    }
+    if (scan.source.kind === "snapshot") {
+      unknown(
+        contentId,
+        `The display name of "${endpoint}/${contentId}" is unknown: ` +
+          `"${endpoint}" is not in the snapshot scope (${lookup.scopeEndpoints.join(", ")}).`,
+      );
+      continue;
+    }
+    pending.push(contentId);
+  }
+  if (pending.length === 0) return results;
+
+  // Live lookup for the remaining ids. The target was named explicitly,
+  // so this may read one endpoint outside a narrowed --endpoints scope.
+  let displayNameField = lookup.displayNameFields.get(endpoint);
+  if (!lookup.displayNameFields.has(endpoint)) {
+    try {
+      const info = await getApiInfo(ctx, endpoint);
+      scan.requestId = info.requestId ?? scan.requestId;
+      const model = buildSchemaDiagramModel([{ endpoint, api: info.data }]);
+      displayNameField = displayNameFieldsByEndpoint(model.endpoints).get(endpoint) ?? null;
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      for (const contentId of pending) {
+        unknown(
+          contentId,
+          `Could not fetch the schema of "${endpoint}" (${reason}); ` +
+            `the display name of "${endpoint}/${contentId}" is unknown, not empty.`,
+        );
+      }
+      return results;
+    }
+  }
+
+  try {
+    const fetched = await listContent(ctx, endpoint, {
+      ids: pending.join(","),
+      limit: 100,
+      fields: displayNameField ? `id,${displayNameField}` : "id",
+    });
+    scan.requestId = fetched.requestId ?? scan.requestId;
+    const data = fetched.data;
+    const records: Record<string, unknown>[] =
+      typeof data === "object" && data !== null && !Array.isArray(data)
+        ? Array.isArray((data as Record<string, unknown>).contents)
+          ? ((data as Record<string, unknown>).contents as unknown[]).filter(
+              (item): item is Record<string, unknown> =>
+                typeof item === "object" && item !== null && !Array.isArray(item),
+            )
+          : [data as Record<string, unknown>]
+        : [];
+    for (const contentId of pending) {
+      const record = records.find((item) => contentRecordId(item, endpoint) === contentId);
+      if (record === undefined) {
+        results.set(contentId, { displayName: null, displayNameStatus: "not-found" });
+        scan.warnings.push(
+          `Target content "${contentId}" was not found among the published contents ` +
+            `of "${endpoint}"; its display name is unavailable.`,
+        );
+      } else {
+        const displayName = displayNameFromRecord(record, displayNameField ?? null);
+        results.set(contentId, {
+          displayName,
+          displayNameStatus: displayName === null ? "none" : "resolved",
+        });
+      }
+    }
+  } catch (error) {
+    const reason = error instanceof Error ? error.message : String(error);
+    for (const contentId of pending) {
+      unknown(
+        contentId,
+        `Could not fetch the display name of "${endpoint}/${contentId}" (${reason}); ` +
+          "it is unknown, not empty.",
+      );
+    }
+  }
+  return results;
 }
 
 const PUBLISHED_ONLY_WARNING =
@@ -274,6 +458,7 @@ function buildScan(params: {
   source: ScanResult["source"];
   requestId: string | null;
   leadingWarnings?: string[];
+  targetLookup: TargetLookup;
 }): ScanResult {
   const model = buildSchemaDiagramModel(params.apis);
   const relations: DiagramRelation[] = model.relations.filter(
@@ -300,7 +485,7 @@ function buildScan(params: {
   if (params.publishedOnly) warnings.push(PUBLISHED_ONLY_WARNING);
   warnings.push(...unknownEndpoints.map(unknownWarning));
   return {
-    index: buildReferenceIndex(scanned, relations),
+    index: buildReferenceIndex(scanned, relations, displayNameFieldsByEndpoint(model.endpoints)),
     candidateEndpoints,
     scannedEndpoints,
     unknownEndpoints,
@@ -311,6 +496,7 @@ function buildScan(params: {
     source: params.source,
     requestId: params.requestId,
     warnings,
+    targetLookup: params.targetLookup,
   };
 }
 
@@ -366,6 +552,16 @@ function scanFromSnapshot(
       `Analyzed the snapshot pulled at ${snapshot.pulledAt} (${path}); ` +
         "the live service may have changed since.",
     ],
+    // The target label may come from anywhere in the snapshot, even
+    // outside a narrowed --endpoints analysis scope.
+    targetLookup: {
+      contents: new Map(snapshot.contents.map((entry) => [entry.endpoint, entry.records])),
+      displayNameFields: displayNameFieldsByEndpoint(
+        buildSchemaDiagramModel(snapshot.apis).endpoints,
+      ),
+      unknownEndpoints: snapshot.scope.unknownEndpoints,
+      scopeEndpoints: scopeNames,
+    },
   });
 }
 
@@ -426,6 +622,12 @@ async function scanLive(
     checkedAt: new Date().toISOString(),
     source: { kind: "live" },
     requestId,
+    targetLookup: {
+      contents,
+      displayNameFields: displayNameFieldsByEndpoint(model.endpoints),
+      unknownEndpoints,
+      scopeEndpoints: discovered.endpoints,
+    },
   });
 }
 
