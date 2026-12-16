@@ -24,6 +24,7 @@ import {
   type SnapshotEndpointInput,
 } from "../core/content-snapshot.js";
 import { buildContentGraph } from "../core/content-graph.js";
+import { diffContentSnapshots } from "../core/content-snapshot-diff.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { readJsonFile } from "../core/io.js";
@@ -41,7 +42,8 @@ type MergePlanOptions = {
   endpoints?: string;
   snapshot?: string;
 };
-type SnapshotOptions = { endpoints?: string; out: string; full?: boolean };
+type SnapshotOptions = { endpoints?: string; out?: string; full?: boolean };
+type SnapshotDiffOptions = { exitCode?: boolean };
 type GraphOptions = { endpoints?: string; snapshot?: string };
 
 type UnknownEndpoint = { endpoint: string; reason: string };
@@ -103,9 +105,9 @@ type GraphScan = {
 };
 
 export function registerContentReferenceCommands(content: Command): void {
-  content
+  const snapshotCommand = content
     .command("snapshot")
-    .requiredOption("--out <path>", "snapshot JSON file to write")
+    .option("--out <path>", "snapshot JSON file to write (required unless running a subcommand)")
     .option("--endpoints <list>", "comma-separated endpoints to capture (default: all APIs)")
     .option(
       "--full",
@@ -116,6 +118,15 @@ export function registerContentReferenceCommands(content: Command): void {
     )
     .action(
       withCommandContext(async (ctx, options: SnapshotOptions) => {
+        if (!options.out) {
+          throw new CliError({
+            code: "INVALID_INPUT",
+            message:
+              "Missing --out <path>: the snapshot file to write. " +
+              "Use `microcms content snapshot diff <before> <after>` to compare snapshots.",
+            exitCode: EXIT_CODE.INVALID_INPUT,
+          });
+        }
         const { snapshot, requestId, warnings } = await captureSnapshot(ctx, options);
         await mkdir(dirname(options.out), { recursive: true });
         // A snapshot holds content data, so keep it readable by its owner
@@ -151,6 +162,62 @@ export function registerContentReferenceCommands(content: Command): void {
           requestId,
         );
       }),
+    );
+
+  snapshotCommand
+    .command("diff")
+    .argument("<before>", "earlier snapshot JSON file")
+    .argument("<after>", "later snapshot JSON file")
+    .option("--exit-code", "return exit code 1 when differences are found")
+    .description(
+      "Compare two saved snapshots: contents and references added or removed, " +
+        "display name changes, and relation field changes (read-only, offline)",
+    )
+    .action(
+      withCommandContext(
+        async (ctx, beforePath: string, afterPath: string, options: SnapshotDiffOptions) => {
+          const before = parseContentSnapshot(await readJsonFile(beforePath), beforePath);
+          const after = parseContentSnapshot(await readJsonFile(afterPath), afterPath);
+          const diff = diffContentSnapshots(before, after);
+          const origin = (path: string, snapshot: ContentSnapshot) => ({
+            path,
+            version: snapshot.version,
+            serviceDomain: snapshot.serviceDomain,
+            pulledAt: snapshot.pulledAt,
+            scope: {
+              ...snapshot.scope,
+              complete: snapshot.scope.unknownEndpoints.length === 0,
+            },
+          });
+          printSuccess(
+            ctx,
+            {
+              operation: "content.snapshot.diff",
+              serviceDomain: after.serviceDomain ?? before.serviceDomain,
+              checkedAt: after.pulledAt,
+              before: origin(beforePath, before),
+              after: origin(afterPath, after),
+              hasDiff: diff.hasDiff,
+              comparedEndpoints: diff.comparedEndpoints,
+              notComparedEndpoints: diff.notComparedEndpoints,
+              summary: diff.summary,
+              endpointSummary: diff.endpointSummary,
+              addedContents: diff.addedContents,
+              removedContents: diff.removedContents,
+              renamedContents: diff.renamedContents,
+              changedContents: diff.changedContents,
+              addedReferences: diff.addedReferences,
+              removedReferences: diff.removedReferences,
+              schemaChanges: diff.schemaChanges,
+              warnings: diff.warnings,
+            },
+            null,
+          );
+          if (options.exitCode && diff.hasDiff) {
+            process.exitCode = EXIT_CODE.UNKNOWN;
+          }
+        },
+      ),
     );
 
   content

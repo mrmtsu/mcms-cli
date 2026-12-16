@@ -42,6 +42,7 @@ microcms content merge-plan categories --from <id> --to <id> --json             
 microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline
 microcms content graph --json                                                   # real-data reference graph: nodes, edges, aggregates (read-only)
 microcms content graph --snapshot snapshot.json --json                          # same, offline from a snapshot
+microcms content snapshot diff before.json after.json --json                   # what changed between two snapshots (offline, read-only)
 microcms content create blogs --file payload.json --dry-run --json
 microcms content create blogs --file payload.json --json
 ```
