@@ -4,12 +4,14 @@ import type { Command } from "commander";
 import { getApiInfo, listApis, listContent } from "../core/client.js";
 import type { RuntimeContext } from "../core/context.js";
 import {
+  buildMergePlanEntities,
   buildReferenceIndex,
   collectReferencesFromIndex,
   contentRecordId,
   displayNameFieldsByEndpoint,
   displayNameFromRecord,
   expandedTargetDisplayName,
+  mergePlanEntityIds,
   planMergeFromIndex,
   type ContentDisplayName,
   type ReferenceIndex,
@@ -35,6 +37,7 @@ type MergePlanOptions = {
   from: string;
   to: string;
   exclude?: string;
+  onlyChanged?: boolean;
   endpoints?: string;
   snapshot?: string;
 };
@@ -201,6 +204,10 @@ export function registerContentReferenceCommands(content: Command): void {
       "--exclude <list>",
       "comma-separated referencing contents to leave unchanged, as endpoint:contentId (a bare content id matches every endpoint)",
     )
+    .option(
+      "--only-changed",
+      "include only contents that would change in contents (summary still covers everything)",
+    )
     .option("--endpoints <list>", "comma-separated endpoints to scan (default: all APIs)")
     .option("--snapshot <path>", "analyze a saved content snapshot instead of the live service")
     .description("Simulate merging one content into another without writing anything")
@@ -215,12 +222,6 @@ export function registerContentReferenceCommands(content: Command): void {
         }
         const excluded = parseCsv(options.exclude);
         const scan = await scanForTarget(ctx, endpoint, options);
-        const targetNames = await resolveTargetDisplayNames(ctx, scan, endpoint, [
-          options.from,
-          options.to,
-        ]);
-        const fromName = targetNames.get(options.from) as ContentDisplayName;
-        const toName = targetNames.get(options.to) as ContentDisplayName;
         const plan = planMergeFromIndex(
           scan.index,
           options.from,
@@ -228,6 +229,20 @@ export function registerContentReferenceCommands(content: Command): void {
           new Set(excluded),
           endpoint,
         );
+        // The summary always describes the whole plan; --only-changed
+        // only narrows which contents are returned, and the filter block
+        // states that narrowing so a short list is never read as the
+        // whole result.
+        const returnedContents = options.onlyChanged
+          ? plan.contents.filter((item) => item.changed)
+          : plan.contents;
+        // Resolve every id the returned before/after lists mention, plus
+        // the merge source and target, in one shared lookup so the
+        // entities dictionary and the target names never fetch twice.
+        const entityIds = mergePlanEntityIds(returnedContents, [options.from, options.to]);
+        const targetNames = await resolveTargetDisplayNames(ctx, scan, endpoint, entityIds);
+        const fromName = targetNames.get(options.from) as ContentDisplayName;
+        const toName = targetNames.get(options.to) as ContentDisplayName;
         for (const entry of excluded) {
           if (entry.includes(":")) continue;
           const endpoints = [
@@ -261,7 +276,12 @@ export function registerContentReferenceCommands(content: Command): void {
             excluded,
             scope: scopeOf(scan),
             summary: { ...plan.summary, unknownEndpoints: scan.unknownEndpoints.length },
-            contents: plan.contents,
+            filter: {
+              onlyChanged: Boolean(options.onlyChanged),
+              returnedContents: returnedContents.length,
+            },
+            entities: buildMergePlanEntities(endpoint, entityIds, targetNames),
+            contents: returnedContents,
             unknownEndpoints: scan.unknownEndpoints,
             warnings: scan.warnings,
           },
@@ -333,8 +353,9 @@ function parseCsv(value: string | undefined): string[] {
 }
 
 /**
- * Resolve display names for the target contents (one for references, two
- * for merge-plan) with as few extra requests as possible, in this order:
+ * Resolve display names for contents of one endpoint (the target of
+ * references, or every id a merge plan mentions) with as few extra
+ * requests as possible, in this order:
  * contents already fetched, the expanded relation values captured in the
  * index, and only then one live lookup by ids (plus the target schema
  * when --endpoints kept it out of the scan scope). A snapshot never
@@ -430,22 +451,31 @@ async function resolveTargetDisplayNames(
   }
 
   try {
-    const fetched = await listContent(ctx, endpoint, {
-      ids: pending.join(","),
-      limit: 100,
-      fields: displayNameField ? `id,${displayNameField}` : "id",
-    });
-    scan.requestId = fetched.requestId ?? scan.requestId;
-    const data = fetched.data;
-    const records: Record<string, unknown>[] =
-      typeof data === "object" && data !== null && !Array.isArray(data)
-        ? Array.isArray((data as Record<string, unknown>).contents)
-          ? ((data as Record<string, unknown>).contents as unknown[]).filter(
+    // One batched lookup by ids, chunked at the list limit, so resolving
+    // many entity names never degrades into one request per id.
+    const records: Record<string, unknown>[] = [];
+    for (let start = 0; start < pending.length; start += 100) {
+      const chunk = pending.slice(start, start + 100);
+      const fetched = await listContent(ctx, endpoint, {
+        ids: chunk.join(","),
+        limit: 100,
+        fields: displayNameField ? `id,${displayNameField}` : "id",
+      });
+      scan.requestId = fetched.requestId ?? scan.requestId;
+      const data = fetched.data;
+      if (typeof data === "object" && data !== null && !Array.isArray(data)) {
+        if (Array.isArray((data as Record<string, unknown>).contents)) {
+          records.push(
+            ...((data as Record<string, unknown>).contents as unknown[]).filter(
               (item): item is Record<string, unknown> =>
                 typeof item === "object" && item !== null && !Array.isArray(item),
-            )
-          : [data as Record<string, unknown>]
-        : [];
+            ),
+          );
+        } else {
+          records.push(data as Record<string, unknown>);
+        }
+      }
+    }
     for (const contentId of pending) {
       const record = records.find((item) => contentRecordId(item, endpoint) === contentId);
       if (record === undefined) {

@@ -346,12 +346,13 @@ const COMMANDS: CommandSpec[] = [
   {
     path: "content merge-plan",
     description:
-      "simulate merging one content into another (for example two categories) and report before/after reference values without writing, with display names for the from/to contents and each referencing content (fromDisplayNameStatus / toDisplayNameStatus distinguish resolved / none / not-found / unknown); --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --snapshot analyzes a saved content snapshot offline",
+      "simulate merging one content into another (for example two categories) and report before/after reference values without writing, with display names for the from/to contents and each referencing content (fromDisplayNameStatus / toDisplayNameStatus distinguish resolved / none / not-found / unknown) and an entities dictionary nested by endpoint (entities[endpoint][contentId]) labelling every id in the returned before/after lists; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --only-changed returns only contents that would change while summary still covers the whole plan, stated in filter {onlyChanged, returnedContents}; --snapshot analyzes a saved content snapshot offline",
     args: ["<endpoint>"],
     options: [
       "--from <contentId>",
       "--to <contentId>",
       "--exclude <list>",
+      "--only-changed",
       "--endpoints <list>",
       "--snapshot <path>",
     ],
