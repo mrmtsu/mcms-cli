@@ -27,8 +27,11 @@ const QUICK_START_COMMANDS = [
   "microcms api create --file api-schema.json --json",
   "microcms validate blogs --file payload.json --json",
   "microcms content doctor --json                                                   # read-only health checks over existing contents",
+  "microcms content snapshot --out snapshot.json --json                             # save contents+schemas for offline analysis (read-only)",
   "microcms content references categories <contentId> --json                        # who references this content (read-only)",
+  "microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot",
   "microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing",
+  "microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline",
   "microcms content create blogs --file payload.json --dry-run --json",
   "microcms content create blogs --file payload.json --json",
 ] as const;
@@ -181,6 +184,41 @@ export function renderMcmsCliSkill(): string {
     lines.push("");
   }
 
+  lines.push("## Visualizing investigation results");
+  lines.push("");
+  lines.push(
+    "mcms-cli returns structured JSON; presentation is up to you. When a user needs to understand or decide, propose or generate a visualization from the JSON instead of pasting raw output:",
+  );
+  lines.push("");
+  lines.push(
+    "- Understand API relationships: a reference diagram (`schema relations` / `schema diagram`).",
+  );
+  lines.push(
+    "- See where real contents are used: a reference graph or reverse-lookup list (`content references`).",
+  );
+  lines.push(
+    "- Check the impact of a change: a before/after comparison (`content merge-plan`, `content doctor`).",
+  );
+  lines.push(
+    "- Choose among candidates: an interactive UI. Recompute from a snapshot or already-fetched JSON as the selection changes; do not re-fetch on every toggle (`content snapshot`, then `--snapshot`).",
+  );
+  lines.push("- Share with a team: a single self-contained HTML file.");
+  lines.push("- Check continuously: a CI report.");
+  lines.push("");
+  lines.push(
+    "Choose the rendering technology from the runtime environment and the user's preference; do not depend on one specific UI library. Whatever you render:",
+  );
+  lines.push("");
+  lines.push(
+    "- Never present unchecked data as zero. Carry the investigation scope and uncertainty into the view: show what was checked, what was not, and why (`unknownEndpoints`, `scope`, `warnings`).",
+  );
+  lines.push(
+    "- Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.",
+  );
+  lines.push(
+    "- If the JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.",
+  );
+  lines.push("");
   lines.push("## Notes for this repository");
   lines.push("");
   lines.push(
