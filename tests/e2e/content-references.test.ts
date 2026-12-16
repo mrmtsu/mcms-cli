@@ -703,6 +703,83 @@ describe("content references and merge-plan", () => {
     expect(body.data.target.fromDisplayNameStatus).toBe("unknown");
   });
 
+  it("diffs two snapshots offline and honours --exit-code", () => {
+    const path = mockStorePath();
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-diff-"));
+    const beforePath = join(dir, "before.json");
+    const afterPath = join(dir, "after.json");
+    expect(runCli(["content", "snapshot", "--out", beforePath, "--json"], env(path)).code).toBe(0);
+
+    // Edit the copy: rename A, drop p3, add p4 referencing B.
+    const after = JSON.parse(readFileSync(beforePath, "utf8"));
+    after.pulledAt = new Date(Date.parse(after.pulledAt) + 86_400_000).toISOString();
+    const categories = after.contents.find(
+      (entry: { endpoint: string }) => entry.endpoint === "categories",
+    );
+    categories.records[0].name = "Category A renamed";
+    const posts = after.contents.find((entry: { endpoint: string }) => entry.endpoint === "posts");
+    posts.records = posts.records.filter((record: { id: string }) => record.id !== "p3");
+    posts.records.push({ id: "p4", title: "Fourth post", categories: [{ id: "B" }] });
+    after.scope.endpoints.find(
+      (entry: { endpoint: string }) => entry.endpoint === "posts",
+    ).recordCount = posts.records.length;
+    writeFileSync(afterPath, JSON.stringify(after), "utf8");
+
+    const offline = { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" };
+    const same = runCli(
+      ["content", "snapshot", "diff", beforePath, beforePath, "--exit-code", "--json"],
+      offline,
+    );
+    expect(same.code).toBe(0);
+    expect(JSON.parse(same.stdout).data.hasDiff).toBe(false);
+
+    const result = runCli(
+      ["content", "snapshot", "diff", beforePath, afterPath, "--json"],
+      offline,
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout).data;
+    expect(body.operation).toBe("content.snapshot.diff");
+    expect(body.hasDiff).toBe(true);
+    expect(body.before.path).toBe(beforePath);
+    expect(body.after.scope.full).toBe(false);
+    expect(body.comparedEndpoints).toEqual(["categories", "posts"]);
+    expect(body.notComparedEndpoints).toEqual([
+      {
+        endpoint: "news",
+        before: "unknown (schema: mock schema error)",
+        after: "unknown (schema: mock schema error)",
+      },
+    ]);
+    expect(body.addedContents).toEqual([
+      { endpoint: "posts", contentId: "p4", displayName: "Fourth post" },
+    ]);
+    expect(body.removedContents).toEqual([
+      { endpoint: "posts", contentId: "p3", displayName: null },
+    ]);
+    expect(body.renamedContents).toEqual([
+      {
+        endpoint: "categories",
+        contentId: "A",
+        beforeDisplayName: "A",
+        afterDisplayName: "Category A renamed",
+      },
+    ]);
+    expect(body.summary).toMatchObject({
+      addedContents: 1,
+      removedContents: 1,
+      renamedContents: 1,
+    });
+    expect(body.warnings.join(" ")).toContain("not detected");
+
+    const withExitCode = runCli(
+      ["content", "snapshot", "diff", beforePath, afterPath, "--exit-code", "--json"],
+      offline,
+    );
+    expect(withExitCode.code).toBe(1);
+    expect(JSON.parse(withExitCode.stdout).data.hasDiff).toBe(true);
+  });
+
   it("rejects merging a content into itself", () => {
     const result = runCli(
       ["content", "merge-plan", "categories", "--from", "A", "--to", "A", "--json"],

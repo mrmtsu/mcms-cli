@@ -326,7 +326,22 @@ const COMMANDS: CommandSpec[] = [
     args: [],
     options: ["--out <path>", "--endpoints <list>", "--full"],
     readOnly: true,
-    relatedCommands: ["content references", "content merge-plan", "content graph", "schema pull"],
+    relatedCommands: [
+      "content snapshot diff",
+      "content references",
+      "content merge-plan",
+      "content graph",
+      "schema pull",
+    ],
+  },
+  {
+    path: "content snapshot diff",
+    description:
+      "compare two saved content snapshots offline and report what changed as JSON: contents added or removed per endpoint with display names, display name changes, reference places added or removed, relation fields added or removed, and per-endpoint and total aggregates; only endpoints scanned in both snapshots are compared, endpoints outside one scope or unreadable in one snapshot are listed as not compared with the state on each side instead of counting as added or removed; snapshots from different services are rejected; reduced snapshots cannot detect body or other field edits and say so in warnings, while two --full snapshots also report changed top-level field names per content (never values); --exit-code returns exit code 1 when differences are found, like schema diff",
+    args: ["<before>", "<after>"],
+    options: ["--exit-code"],
+    readOnly: true,
+    relatedCommands: ["content snapshot", "content graph", "schema diff"],
   },
   {
     path: "content references",
