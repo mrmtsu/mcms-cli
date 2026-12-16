@@ -313,7 +313,7 @@ describe("content merge-plan", () => {
 });
 
 describe("display names", () => {
-  it("picks a title-like text field, else the first text field", () => {
+  it("picks only a title-like text field, never an arbitrary text field", () => {
     expect(
       displayNameFieldId([
         { fieldId: "slug", kind: "text" },
@@ -323,10 +323,10 @@ describe("display names", () => {
     ).toBe("name");
     expect(
       displayNameFieldId([
-        { fieldId: "body", kind: "richEditor" },
+        { fieldId: "body", kind: "text" },
         { fieldId: "slug", kind: "text" },
       ]),
-    ).toBe("slug");
+    ).toBeNull();
     expect(displayNameFieldId([{ fieldId: "body", kind: "richEditor" }])).toBeNull();
   });
 

@@ -30,8 +30,10 @@ export type ContentDisplayName = {
 const DISPLAY_NAME_FIELD_IDS = ["title", "name", "label", "headline"];
 
 /**
- * The field whose value can label a content in a list: a text field named
- * like a title when there is one, otherwise the first text field. This is
+ * The field whose value can label a content in a list: only a text field
+ * named like a title. There is deliberately no fallback to the first text
+ * field: when the only text field is the body, adopting it would store
+ * the body in a default snapshot and report it as a display name. This is
  * the one heuristic shared by snapshot capture (which stores that field)
  * and every analysis that reports display names, so a name resolved live
  * and the same name resolved from a snapshot come from the same field.
@@ -41,7 +43,7 @@ export function displayNameFieldId(fields: { fieldId: string; kind: string }[]):
   for (const candidate of DISPLAY_NAME_FIELD_IDS) {
     if (textFields.some((field) => field.fieldId === candidate)) return candidate;
   }
-  return textFields[0]?.fieldId ?? null;
+  return null;
 }
 
 /** Display name of one record, or null when it has no usable label value. */
