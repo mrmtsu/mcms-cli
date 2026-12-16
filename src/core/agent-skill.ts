@@ -27,8 +27,11 @@ const QUICK_START_COMMANDS = [
   "microcms api create --file api-schema.json --json",
   "microcms validate blogs --file payload.json --json",
   "microcms content doctor --json                                                   # read-only health checks over existing contents",
+  "microcms content snapshot --out snapshot.json --json                             # save contents+schemas for offline analysis (read-only)",
   "microcms content references categories <contentId> --json                        # who references this content (read-only)",
+  "microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot",
   "microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing",
+  "microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline",
   "microcms content create blogs --file payload.json --dry-run --json",
   "microcms content create blogs --file payload.json --json",
 ] as const;

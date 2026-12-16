@@ -29,6 +29,42 @@ export type ScannedEndpoint = {
   records: Record<string, unknown>[];
 };
 
+/** One concrete reference field inside one content, as stored in the index. */
+export type ReferenceIndexField = {
+  /** Endpoint the referenced contents belong to. */
+  to: string;
+  /** Concrete field path, with repeater indexes filled in. */
+  fieldPath: string;
+  /** Whether the field holds several references. */
+  multiple: boolean;
+  /** Referenced ids in order; a single relation yields at most one. */
+  ids: string[];
+};
+
+export type ReferenceIndexContent = {
+  endpoint: string;
+  contentId: string;
+  fields: ReferenceIndexField[];
+};
+
+/**
+ * Every reference place found in the scanned contents, built once and then
+ * shared by the reverse lookup and the merge simulation. The same index is
+ * built from live contents and from a saved snapshot, so both paths run
+ * exactly the same analysis. Endpoint record counts are kept so summaries
+ * can state how much was scanned even for contents with no reference field
+ * instance (for example an absent custom field).
+ */
+export type ReferenceIndex = {
+  endpoints: {
+    endpoint: string;
+    recordCount: number;
+    /** Endpoints this endpoint's schema can reference, per the relations. */
+    targetEndpoints: string[];
+  }[];
+  contents: ReferenceIndexContent[];
+};
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -110,39 +146,88 @@ function recordId(record: Record<string, unknown>, endpoint: string): string {
 }
 
 /**
- * All places where scanned contents reference one of the target ids through
- * the given reference fields. Contents and places are counted separately by
+ * Index every reference place in the scanned contents. Relations decide
+ * which fields to read; contents of endpoints without a given relation
+ * still count as scanned.
+ */
+export function buildReferenceIndex(
+  scanned: ScannedEndpoint[],
+  relations: DiagramRelation[],
+): ReferenceIndex {
+  const contents: ReferenceIndexContent[] = [];
+  for (const { endpoint, records } of scanned) {
+    const fields = relations.filter((relation) => relation.from === endpoint);
+    for (const record of records) {
+      const indexed: ReferenceIndexField[] = [];
+      for (const relation of fields) {
+        for (const instance of fieldInstances(record, relation)) {
+          indexed.push({
+            to: relation.to,
+            fieldPath: instance.fieldPath,
+            multiple: instance.multiple,
+            ids: instance.ids,
+          });
+        }
+      }
+      contents.push({ endpoint, contentId: recordId(record, endpoint), fields: indexed });
+    }
+  }
+  return {
+    endpoints: scanned.map(({ endpoint, records }) => ({
+      endpoint,
+      recordCount: records.length,
+      targetEndpoints: [
+        ...new Set(
+          relations.filter((relation) => relation.from === endpoint).map((relation) => relation.to),
+        ),
+      ].sort(),
+    })),
+    contents,
+  };
+}
+
+/**
+ * All places where indexed contents reference one of the target ids.
+ * When targetEndpoint is given, only fields pointing at that endpoint are
+ * considered, so an id that also exists in another endpoint is not
+ * confused with the target. Contents and places are counted separately by
  * the caller: one content can reference the target from two fields.
+ */
+export function collectReferencesFromIndex(
+  index: ReferenceIndex,
+  targetIds: ReadonlySet<string>,
+  targetEndpoint?: string,
+): (ReferenceOccurrence & { targetId: string })[] {
+  const occurrences: (ReferenceOccurrence & { targetId: string })[] = [];
+  for (const content of index.contents) {
+    for (const field of content.fields) {
+      if (targetEndpoint !== undefined && field.to !== targetEndpoint) continue;
+      field.ids.forEach((id, position) => {
+        if (!targetIds.has(id)) return;
+        occurrences.push({
+          endpoint: content.endpoint,
+          contentId: content.contentId,
+          fieldPath: field.fieldPath,
+          index: field.multiple ? position : null,
+          multiple: field.multiple,
+          targetId: id,
+        });
+      });
+    }
+  }
+  return occurrences;
+}
+
+/**
+ * All places where scanned contents reference one of the target ids through
+ * the given reference fields.
  */
 export function collectContentReferences(
   scanned: ScannedEndpoint[],
   relations: DiagramRelation[],
   targetIds: ReadonlySet<string>,
 ): (ReferenceOccurrence & { targetId: string })[] {
-  const occurrences: (ReferenceOccurrence & { targetId: string })[] = [];
-  for (const { endpoint, records } of scanned) {
-    const fields = relations.filter((relation) => relation.from === endpoint);
-    if (fields.length === 0) continue;
-    for (const record of records) {
-      const contentId = recordId(record, endpoint);
-      for (const relation of fields) {
-        for (const instance of fieldInstances(record, relation)) {
-          instance.ids.forEach((id, position) => {
-            if (!targetIds.has(id)) return;
-            occurrences.push({
-              endpoint,
-              contentId,
-              fieldPath: instance.fieldPath,
-              index: instance.multiple ? position : null,
-              multiple: instance.multiple,
-              targetId: id,
-            });
-          });
-        }
-      }
-    }
-  }
-  return occurrences;
+  return collectReferencesFromIndex(buildReferenceIndex(scanned, relations), targetIds);
 }
 
 export type MergeFieldChange = {
@@ -185,23 +270,27 @@ export type MergePlan = {
 };
 
 /**
- * Simulate merging sourceId into targetId across the scanned contents.
+ * Simulate merging sourceId into targetId across the indexed contents.
  * Nothing is written; excluded contents keep their current values.
  * In a relationList the source id is replaced by the target id and the
  * resulting list keeps each id once, at its first position.
  *
+ * When targetEndpoint is given, only fields pointing at that endpoint are
+ * considered, and scannedContents counts only the endpoints that have such
+ * a field. That keeps a snapshot-wide index equivalent to a live scan,
+ * which fetches only the endpoints that can reference the target.
+ *
  * Exclusions are "endpoint:contentId" entries, or a bare content id,
  * which matches that id in every endpoint.
  */
-export function planContentMerge(
-  scanned: ScannedEndpoint[],
-  relations: DiagramRelation[],
+export function planMergeFromIndex(
+  index: ReferenceIndex,
   sourceId: string,
   targetId: string,
   excludedIds: ReadonlySet<string> = new Set(),
+  targetEndpoint?: string,
 ): MergePlan {
   const contents: MergeContentPlan[] = [];
-  let scannedContents = 0;
   let referencingContents = 0;
   let changedContents = 0;
   let duplicatesRemoved = 0;
@@ -209,56 +298,64 @@ export function planContentMerge(
   let targetContentsBefore = 0;
   let targetContentsAfter = 0;
 
-  for (const { endpoint, records } of scanned) {
-    const fields = relations.filter((relation) => relation.from === endpoint);
-    for (const record of records) {
-      scannedContents += 1;
-      const contentId = recordId(record, endpoint);
-      const excluded = excludedIds.has(`${endpoint}:${contentId}`) || excludedIds.has(contentId);
-      const changes: MergeFieldChange[] = [];
-      let referencesSource = false;
-      let referencesTargetBefore = false;
-      let referencesTargetAfter = false;
-      let referencesSourceAfter = false;
+  const candidateEndpoints =
+    targetEndpoint === undefined
+      ? null
+      : new Set(
+          index.endpoints
+            .filter((entry) => entry.targetEndpoints.includes(targetEndpoint))
+            .map((entry) => entry.endpoint),
+        );
+  const scannedContents = index.endpoints
+    .filter((entry) => candidateEndpoints === null || candidateEndpoints.has(entry.endpoint))
+    .reduce((sum, entry) => sum + entry.recordCount, 0);
 
-      for (const relation of fields) {
-        for (const instance of fieldInstances(record, relation)) {
-          const before = instance.ids;
-          if (before.includes(sourceId)) referencesSource = true;
-          if (before.includes(targetId)) referencesTargetBefore = true;
-          let after = before;
-          let removed = 0;
-          if (!excluded && before.includes(sourceId)) {
-            const replaced = before.map((id) => (id === sourceId ? targetId : id));
-            after = [...new Set(replaced)];
-            removed = before.length - after.length;
-          }
-          if (after.includes(targetId)) referencesTargetAfter = true;
-          if (after.includes(sourceId)) referencesSourceAfter = true;
-          if (before.includes(sourceId) || before.includes(targetId)) {
-            changes.push({
-              fieldPath: instance.fieldPath,
-              multiple: instance.multiple,
-              before,
-              after,
-              duplicatesRemoved: removed,
-            });
-            duplicatesRemoved += removed;
-          }
-        }
-      }
+  for (const content of index.contents) {
+    const { endpoint, contentId } = content;
+    if (candidateEndpoints !== null && !candidateEndpoints.has(endpoint)) continue;
+    const excluded = excludedIds.has(`${endpoint}:${contentId}`) || excludedIds.has(contentId);
+    const changes: MergeFieldChange[] = [];
+    let referencesSource = false;
+    let referencesTargetBefore = false;
+    let referencesTargetAfter = false;
+    let referencesSourceAfter = false;
 
-      if (referencesSource) referencingContents += 1;
-      if (referencesTargetBefore) targetContentsBefore += 1;
-      if (referencesTargetAfter) targetContentsAfter += 1;
-      if (referencesSourceAfter) remainingSourceContents += 1;
-      const changed = changes.some(
-        (change) => JSON.stringify(change.before) !== JSON.stringify(change.after),
-      );
-      if (changed) changedContents += 1;
-      if (referencesSource || referencesTargetBefore) {
-        contents.push({ endpoint, contentId, excluded, changed, fields: changes });
+    for (const field of content.fields) {
+      if (targetEndpoint !== undefined && field.to !== targetEndpoint) continue;
+      const before = field.ids;
+      if (before.includes(sourceId)) referencesSource = true;
+      if (before.includes(targetId)) referencesTargetBefore = true;
+      let after = before;
+      let removed = 0;
+      if (!excluded && before.includes(sourceId)) {
+        const replaced = before.map((id) => (id === sourceId ? targetId : id));
+        after = [...new Set(replaced)];
+        removed = before.length - after.length;
       }
+      if (after.includes(targetId)) referencesTargetAfter = true;
+      if (after.includes(sourceId)) referencesSourceAfter = true;
+      if (before.includes(sourceId) || before.includes(targetId)) {
+        changes.push({
+          fieldPath: field.fieldPath,
+          multiple: field.multiple,
+          before,
+          after,
+          duplicatesRemoved: removed,
+        });
+        duplicatesRemoved += removed;
+      }
+    }
+
+    if (referencesSource) referencingContents += 1;
+    if (referencesTargetBefore) targetContentsBefore += 1;
+    if (referencesTargetAfter) targetContentsAfter += 1;
+    if (referencesSourceAfter) remainingSourceContents += 1;
+    const changed = changes.some(
+      (change) => JSON.stringify(change.before) !== JSON.stringify(change.after),
+    );
+    if (changed) changedContents += 1;
+    if (referencesSource || referencesTargetBefore) {
+      contents.push({ endpoint, contentId, excluded, changed, fields: changes });
     }
   }
 
@@ -274,4 +371,23 @@ export function planContentMerge(
       targetContentsAfter,
     },
   };
+}
+
+/**
+ * Simulate merging sourceId into targetId across the scanned contents.
+ * See planMergeFromIndex for the rules.
+ */
+export function planContentMerge(
+  scanned: ScannedEndpoint[],
+  relations: DiagramRelation[],
+  sourceId: string,
+  targetId: string,
+  excludedIds: ReadonlySet<string> = new Set(),
+): MergePlan {
+  return planMergeFromIndex(
+    buildReferenceIndex(scanned, relations),
+    sourceId,
+    targetId,
+    excludedIds,
+  );
 }

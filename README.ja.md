@@ -145,6 +145,9 @@ microcms content doctor --json
 microcms content doctor <endpoint> --rules doctor-rules.json --json
 microcms content references categories <contentId> --json
 microcms content merge-plan categories --from <id> --to <id> --json
+microcms content snapshot --out snapshot.json --json
+microcms content references categories <contentId> --snapshot snapshot.json --json
+microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json
 ```
 
 - `content export --all` は list API を対象にエクスポートし、object API はスキップします。
@@ -153,6 +156,7 @@ microcms content merge-plan categories --from <id> --to <id> --json
 - `content push` はデフォルトで verify のみ行い、remote 書き込みは `--execute` 指定時だけ行います。
 - `content doctor` は既存コンテンツの健全性を読み取り専用でチェックします（必須フィールドの空、スキーマ選択肢にないセレクト値、参照切れ、ユニークフィールドの重複、どこからも参照されていないコンテンツ）。チェックは各 API のスキーマから自動導出され、サービス固有のルール（追加の必須フィールド、ユニークキー、状態の滞留検出）は `--rules` の JSON ファイルで渡せます。参照されることが前提ではないエンドポイントでは、ルールファイルでそのエンドポイントに `"orphan": false` を書くと、未参照チェックだけを止められます。
 - `content references <endpoint> <contentId>` は、あるコンテンツを参照している公開中コンテンツを、カスタムフィールド・繰り返しフィールド内も含めた具体的なフィールドパスと配列位置付きで一覧します。参照元コンテンツ数と参照箇所数は分けて数え、読めなかったエンドポイントは0件ではなく未確認として報告します。`content merge-plan <endpoint> --from <id> --to <id>` は、カテゴリー同士のような統合を書き込みなしで試算します。コンテンツごとの統合前後の参照ID、重複の解消、`--exclude endpoint:contentId` による例外指定に対応します（IDだけの指定は全エンドポイントに一致します）。
+- `content snapshot --out <file>` は、全API（または `--endpoints` 指定）のスキーマと公開中コンテンツを1つのJSONファイル（`content-snapshot/v1`、`schema pull` のバンドル形式に準拠）に保存します。`content references` と `content merge-plan` に `--snapshot <file>` を付けると、選択を変えるたびにサービスへ取得し直さず、オフラインで同じ分析を再現できます。ファイルにはサービスドメイン、取得時刻、調査範囲（対象エンドポイント、エンドポイントごとの件数、読めなかったエンドポイントとその理由）を記録するため、未確認と0件は区別されます。既定では各レコードをID、表示名に使えるフィールド1つ、IDに縮めた参照フィールドの値だけに絞るため、本文はファイルに残りません。`--full` を付けると本文を含む取得結果そのままを保存します。ファイルは所有者のみ読み書きできる権限（`0600`）で書きますが、コンテンツデータとして扱い、コミットしないでください。オフライン分析のJSONはオンラインと同じ形で、`source: {kind: "snapshot", path, pulledAt, full}` が付き、`checkedAt` は取得時刻になるため、いつの状態を分析しているかが分かります。`--endpoints` でスナップショットの範囲の一部に絞ることもできます。
 - managed-json の delete は明示 tombstone 方式です。record file を消しただけでは remote delete されません。
 - `content create/update --dry-run` は取得できる場合に API schema で検証し、元の `payload` と書き込み時の `normalizedPayload` を出力します。
 - `content bulk --dry-run` は API 呼び出しなしで操作定義ファイルの構造のみ検証します。
