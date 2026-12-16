@@ -170,8 +170,9 @@ export function registerContentReferenceCommands(content: Command): void {
     .argument("<after>", "later snapshot JSON file")
     .option("--exit-code", "return exit code 1 when differences are found")
     .description(
-      "Compare two saved snapshots: contents and references added or removed, " +
-        "display name changes, and relation field changes (read-only, offline)",
+      "Compare two saved snapshots: contents and references added, removed or moved " +
+        "by repeater reordering, display name changes, and relation field changes " +
+        "(read-only, offline)",
     )
     .action(
       withCommandContext(
@@ -208,6 +209,7 @@ export function registerContentReferenceCommands(content: Command): void {
               changedContents: diff.changedContents,
               addedReferences: diff.addedReferences,
               removedReferences: diff.removedReferences,
+              movedReferences: diff.movedReferences,
               schemaChanges: diff.schemaChanges,
               warnings: diff.warnings,
             },
