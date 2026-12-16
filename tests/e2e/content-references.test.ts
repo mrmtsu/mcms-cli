@@ -1,4 +1,4 @@
-import { mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -16,7 +16,7 @@ function mockStorePath(): string {
       endpoints: {
         categories: { A: { name: "A" }, B: { name: "B" } },
         posts: {
-          p1: { categories: [{ id: "A" }, { id: "B" }] },
+          p1: { title: "First post", body: "secret body", categories: [{ id: "A" }, { id: "B" }] },
           p2: { categories: [{ id: "A" }] },
           p3: { categories: [{ id: "B" }] },
         },
@@ -26,6 +26,8 @@ function mockStorePath(): string {
         categories: { apiFields: [{ fieldId: "name", kind: "text" }] },
         posts: {
           apiFields: [
+            { fieldId: "title", kind: "text" },
+            { fieldId: "body", kind: "richEditor" },
             { fieldId: "categories", kind: "relationList", referencedApiEndpoint: "categories" },
           ],
         },
@@ -120,6 +122,196 @@ describe("content references and merge-plan", () => {
       remainingSourceContents: 1,
     });
     expect(body.data.excluded).toEqual(["p1"]);
+  });
+
+  it("saves a snapshot and reproduces the live analysis offline", () => {
+    const path = mockStorePath();
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const snapshotPath = join(dir, "snapshot.json");
+
+    const liveReferences = JSON.parse(
+      runCli(["content", "references", "categories", "A", "--json"], env(path)).stdout,
+    ).data;
+    const livePlan = JSON.parse(
+      runCli(
+        ["content", "merge-plan", "categories", "--from", "A", "--to", "B", "--json"],
+        env(path),
+      ).stdout,
+    ).data;
+    expect(liveReferences.source).toEqual({ kind: "live" });
+
+    const saved = runCli(["content", "snapshot", "--out", snapshotPath, "--json"], env(path));
+    expect(saved.code).toBe(0);
+    const savedBody = JSON.parse(saved.stdout);
+    expect(savedBody.data.operation).toBe("content.snapshot");
+    expect(savedBody.data.summary).toEqual({ endpoints: 3, records: 5, unknownEndpoints: 1 });
+    expect(savedBody.data.scope).toMatchObject({
+      publishedOnly: true,
+      full: false,
+      complete: false,
+      endpoints: [
+        { endpoint: "categories", recordCount: 2 },
+        { endpoint: "news", recordCount: null },
+        { endpoint: "posts", recordCount: 3 },
+      ],
+      unknownEndpoints: [{ endpoint: "news" }],
+    });
+
+    const snapshot = JSON.parse(readFileSync(snapshotPath, "utf8"));
+    expect(snapshot.version).toBe("content-snapshot/v1");
+    expect(snapshot.serviceDomain).toBe("mock");
+    expect(snapshot.pulledAt).toBe(savedBody.data.pulledAt);
+    // Reduced by default: label and reference ids, no body.
+    expect(readFileSync(snapshotPath, "utf8")).not.toContain("secret body");
+    const posts = snapshot.contents.find(
+      (entry: { endpoint: string }) => entry.endpoint === "posts",
+    );
+    expect(posts.records[0]).toEqual({
+      id: "p1",
+      title: "First post",
+      categories: [{ id: "A" }, { id: "B" }],
+    });
+    if (process.platform !== "win32") {
+      expect(statSync(snapshotPath).mode & 0o777).toBe(0o600);
+    }
+
+    // Offline: no service domain, no API key, no mock store.
+    const offline = {
+      MICROCMS_SERVICE_DOMAIN: "",
+      MICROCMS_API_KEY: "",
+      MICROCMS_CONTENT_MOCK_FILE: join(dir, "missing.json"),
+    };
+    const referencesResult = runCli(
+      ["content", "references", "categories", "A", "--snapshot", snapshotPath, "--json"],
+      offline,
+    );
+    expect(referencesResult.code).toBe(0);
+    const references = JSON.parse(referencesResult.stdout).data;
+    expect(references.summary).toEqual(liveReferences.summary);
+    expect(references.references).toEqual(liveReferences.references);
+    expect(references.scope).toEqual(liveReferences.scope);
+    expect(references.unknownEndpoints).toEqual(liveReferences.unknownEndpoints);
+    expect(references.target).toEqual(liveReferences.target);
+    expect(references.serviceDomain).toBe("mock");
+    expect(references.checkedAt).toBe(snapshot.pulledAt);
+    expect(references.source).toEqual({
+      kind: "snapshot",
+      path: snapshotPath,
+      pulledAt: snapshot.pulledAt,
+      full: false,
+    });
+    expect(references.warnings[0]).toContain("snapshot pulled at");
+    expect(references.warnings.slice(1)).toEqual(liveReferences.warnings);
+
+    const planResult = runCli(
+      [
+        "content",
+        "merge-plan",
+        "categories",
+        "--from",
+        "A",
+        "--to",
+        "B",
+        "--snapshot",
+        snapshotPath,
+        "--json",
+      ],
+      offline,
+    );
+    expect(planResult.code).toBe(0);
+    const plan = JSON.parse(planResult.stdout).data;
+    expect(plan.summary).toEqual(livePlan.summary);
+    expect(plan.contents).toEqual(livePlan.contents);
+    expect(plan.scope).toEqual(livePlan.scope);
+    expect(plan.unknownEndpoints).toEqual(livePlan.unknownEndpoints);
+    expect(plan.checkedAt).toBe(snapshot.pulledAt);
+  });
+
+  it("stores full records with --full and limits capture with --endpoints", () => {
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const fullPath = join(dir, "full.json");
+    const saved = runCli(
+      ["content", "snapshot", "--out", fullPath, "--full", "--json"],
+      env(mockStorePath()),
+    );
+    expect(saved.code).toBe(0);
+    expect(JSON.parse(saved.stdout).data.scope.full).toBe(true);
+    expect(readFileSync(fullPath, "utf8")).toContain("secret body");
+
+    const limitedPath = join(dir, "limited.json");
+    const limited = runCli(
+      ["content", "snapshot", "--out", limitedPath, "--endpoints", "posts,categories", "--json"],
+      env(mockStorePath()),
+    );
+    expect(limited.code).toBe(0);
+    expect(JSON.parse(limited.stdout).data.scope).toMatchObject({
+      complete: true,
+      unknownEndpoints: [],
+    });
+    const references = runCli(
+      ["content", "references", "categories", "A", "--snapshot", limitedPath, "--json"],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(references.code).toBe(0);
+    expect(JSON.parse(references.stdout).data.summary).toEqual({
+      referencingContents: 2,
+      referencePlaces: 2,
+      unknownEndpoints: 0,
+    });
+
+    const outside = runCli(
+      [
+        "content",
+        "references",
+        "categories",
+        "A",
+        "--snapshot",
+        limitedPath,
+        "--endpoints",
+        "news",
+        "--json",
+      ],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(outside.code).toBe(2);
+    expect(JSON.parse(outside.stderr).error.message).toContain("is not in snapshot");
+  });
+
+  it("rejects broken and unsupported snapshot files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const brokenPath = join(dir, "broken.json");
+    writeFileSync(brokenPath, '{"version":"content-snapshot/v1"}', "utf8");
+    const broken = runCli(
+      ["content", "references", "categories", "A", "--snapshot", brokenPath, "--json"],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(broken.code).toBe(2);
+    expect(JSON.parse(broken.stderr).error.message).toContain("Invalid content snapshot");
+
+    const futurePath = join(dir, "future.json");
+    writeFileSync(futurePath, '{"version":"content-snapshot/v99"}', "utf8");
+    const future = runCli(
+      [
+        "content",
+        "merge-plan",
+        "categories",
+        "--from",
+        "A",
+        "--to",
+        "B",
+        "--snapshot",
+        futurePath,
+        "--json",
+      ],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(future.code).toBe(2);
+    expect(JSON.parse(future.stderr).error.message).toContain(
+      "Unsupported content snapshot version",
+    );
+
+    const missingOut = runCli(["content", "snapshot", "--json"], env(mockStorePath()));
+    expect(missingOut.code).not.toBe(0);
   });
 
   it("rejects merging a content into itself", () => {

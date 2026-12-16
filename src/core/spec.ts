@@ -320,22 +320,42 @@ const COMMANDS: CommandSpec[] = [
     readOnly: true,
   },
   {
+    path: "content snapshot",
+    description:
+      "save published contents and schemas to a snapshot file for offline reference analysis; by default records are reduced to id, label and reference values, --full stores them as fetched; unreadable endpoints are recorded as unknown, not zero",
+    args: [],
+    options: ["--out <path>", "--endpoints <list>", "--full"],
+    readOnly: true,
+    relatedCommands: ["content references", "content merge-plan", "schema pull"],
+  },
+  {
     path: "content references",
     description:
-      "list contents that reference one content, with field paths; unreadable endpoints are reported as unknown, not zero",
+      "list contents that reference one content, with field paths; unreadable endpoints are reported as unknown, not zero; --snapshot analyzes a saved content snapshot offline",
     args: ["<endpoint>", "<contentId>"],
-    options: ["--endpoints <list>"],
+    options: ["--endpoints <list>", "--snapshot <path>"],
     readOnly: true,
-    relatedCommands: ["schema relations", "content merge-plan", "content doctor"],
+    relatedCommands: [
+      "schema relations",
+      "content merge-plan",
+      "content snapshot",
+      "content doctor",
+    ],
   },
   {
     path: "content merge-plan",
     description:
-      "simulate merging one content into another (for example two categories) and report before/after reference values without writing; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint)",
+      "simulate merging one content into another (for example two categories) and report before/after reference values without writing; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --snapshot analyzes a saved content snapshot offline",
     args: ["<endpoint>"],
-    options: ["--from <contentId>", "--to <contentId>", "--exclude <list>", "--endpoints <list>"],
+    options: [
+      "--from <contentId>",
+      "--to <contentId>",
+      "--exclude <list>",
+      "--endpoints <list>",
+      "--snapshot <path>",
+    ],
     readOnly: true,
-    relatedCommands: ["content references", "schema relations"],
+    relatedCommands: ["content references", "content snapshot", "schema relations"],
   },
   {
     path: "content push",

@@ -35,8 +35,11 @@ microcms api create --file api-schema.json --dry-run --json
 microcms api create --file api-schema.json --json
 microcms validate blogs --file payload.json --json
 microcms content doctor --json                                                   # read-only health checks over existing contents
+microcms content snapshot --out snapshot.json --json                             # save contents+schemas for offline analysis (read-only)
 microcms content references categories <contentId> --json                        # who references this content (read-only)
+microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot
 microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing
+microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline
 microcms content create blogs --file payload.json --dry-run --json
 microcms content create blogs --file payload.json --json
 ```
@@ -256,6 +259,23 @@ Requires confirmation: `yes`
 3. `microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json`
    Risk: `medium`, confirmation: `yes`
    Reason: Changes published/draft state and can affect public visibility immediately.
+
+## Visualizing investigation results
+
+mcms-cli returns structured JSON; presentation is up to you. When a user needs to understand or decide, propose or generate a visualization from the JSON instead of pasting raw output:
+
+- Understand API relationships: a reference diagram (`schema relations` / `schema diagram`).
+- See where real contents are used: a reference graph or reverse-lookup list (`content references`).
+- Check the impact of a change: a before/after comparison (`content merge-plan`, `content doctor`).
+- Choose among candidates: an interactive UI. Recompute from a snapshot or already-fetched JSON as the selection changes; do not re-fetch on every toggle (`content snapshot`, then `--snapshot`).
+- Share with a team: a single self-contained HTML file.
+- Check continuously: a CI report.
+
+Choose the rendering technology from the runtime environment and the user's preference; do not depend on one specific UI library. Whatever you render:
+
+- Never present unchecked data as zero. Carry the investigation scope and uncertainty into the view: show what was checked, what was not, and why (`unknownEndpoints`, `scope`, `warnings`).
+- Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.
+- If the JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.
 
 ## Notes for this repository
 
