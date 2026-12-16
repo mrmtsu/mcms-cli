@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Added `content references <endpoint> <contentId>` to list the contents that reference one content, with concrete field paths (including custom and repeater fields, for example `blocks[0].author`) and list positions. Referencing contents and reference places are counted separately, the scanned scope is stated, and endpoints whose schema or contents cannot be read are reported as unknown instead of zero. `--endpoints` limits the scan; by default every API is checked.
+- Added `content merge-plan <endpoint> --from <id> --to <id>` to simulate merging one content into another, for example two categories, without writing anything. Each referencing content shows before/after reference ids with duplicates removed keeping first position; the summary counts changed contents, duplicates removed, contents still referencing the source, and how many contents reference the target before and after. `--exclude` leaves named contents unchanged in the simulation.
+
 ## [0.11.0] - 2026-12-15
 
 ### Fixed

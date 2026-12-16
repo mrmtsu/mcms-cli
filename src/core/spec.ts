@@ -320,6 +320,24 @@ const COMMANDS: CommandSpec[] = [
     readOnly: true,
   },
   {
+    path: "content references",
+    description:
+      "list contents that reference one content, with field paths; unreadable endpoints are reported as unknown, not zero",
+    args: ["<endpoint>", "<contentId>"],
+    options: ["--endpoints <list>"],
+    readOnly: true,
+    relatedCommands: ["schema relations", "content merge-plan", "content doctor"],
+  },
+  {
+    path: "content merge-plan",
+    description:
+      "simulate merging one content into another (for example two categories) and report before/after reference values without writing",
+    args: ["<endpoint>"],
+    options: ["--from <contentId>", "--to <contentId>", "--exclude <list>", "--endpoints <list>"],
+    readOnly: true,
+    relatedCommands: ["content references", "schema relations"],
+  },
+  {
     path: "content push",
     description: "verify and optionally execute managed-json changes against microCMS",
     args: ["[endpoint]"],

@@ -58,6 +58,7 @@ import { extractApiEndpoints } from "../core/schema.js";
 import { parseBulkOperations, type BulkOperation } from "../validation/bulk-operations.js";
 import { validatePayload, type ValidationIssue } from "../validation/payload.js";
 import { parseIntegerOption, parseIntervalOption, sleepMs, withCommandContext } from "./utils.js";
+import { registerContentReferenceCommands } from "./content-references.js";
 
 type ListOptions = {
   limit?: string;
@@ -765,6 +766,8 @@ export function registerContentCommands(program: Command): void {
         printSuccess(ctx, result.payload, result.requestId);
       }),
     );
+
+  registerContentReferenceCommands(content);
 
   content
     .command("diff")

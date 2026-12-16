@@ -143,6 +143,8 @@ microcms media delete --url <media-url> --json
 microcms validate <endpoint> --file payload.json --json
 microcms content doctor --json
 microcms content doctor <endpoint> --rules doctor-rules.json --json
+microcms content references categories <contentId> --json
+microcms content merge-plan categories --from <id> --to <id> --json
 ```
 
 - `content export --all` exports list APIs. Object APIs are skipped.
@@ -150,6 +152,7 @@ microcms content doctor <endpoint> --rules doctor-rules.json --json
 - managed-json v1 supports list APIs only. Object APIs, media sync, hooks/revalidate, and auto-merge are out of scope.
 - `content push` is verify-first by default and only performs remote writes when `--execute` is set.
 - `content doctor` runs read-only health checks over existing contents: required fields left empty, select values outside the schema options, broken relations, duplicate values in unique fields, and unreferenced contents. Checks are derived from each API schema; service-specific rules (extra required fields, unique keys, stale status detection) can be supplied with a `--rules` JSON file. For an endpoint whose contents are not expected to be referenced, set `"orphan": false` for that endpoint in the rules file to skip the unreferenced check there.
+- `content references <endpoint> <contentId>` lists the published contents that reference one content, with concrete field paths (custom and repeater fields included) and list positions. Referencing contents and reference places are counted separately; endpoints that cannot be read are reported as unknown, not zero. `content merge-plan <endpoint> --from <id> --to <id>` simulates merging one content into another (for example two categories) without writing: before/after reference ids per content, duplicates removed, and `--exclude` for contents to leave unchanged.
 - delete is explicit-only in managed-json workflows. Removing a record file does not delete remote content; use `deletions/<id>.json` tombstones.
 - `content create/update --dry-run` validates against the API schema when it can be fetched and includes both the original `payload` and the write-time `normalizedPayload`.
 - `content bulk --dry-run` checks operation-file structure without API calls.
