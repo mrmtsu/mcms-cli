@@ -145,6 +145,9 @@ microcms content doctor --json
 microcms content doctor <endpoint> --rules doctor-rules.json --json
 microcms content references categories <contentId> --json
 microcms content merge-plan categories --from <id> --to <id> --json
+microcms content snapshot --out snapshot.json --json
+microcms content references categories <contentId> --snapshot snapshot.json --json
+microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json
 ```
 
 - `content export --all` exports list APIs. Object APIs are skipped.
@@ -153,6 +156,7 @@ microcms content merge-plan categories --from <id> --to <id> --json
 - `content push` is verify-first by default and only performs remote writes when `--execute` is set.
 - `content doctor` runs read-only health checks over existing contents: required fields left empty, select values outside the schema options, broken relations, duplicate values in unique fields, and unreferenced contents. Checks are derived from each API schema; service-specific rules (extra required fields, unique keys, stale status detection) can be supplied with a `--rules` JSON file. For an endpoint whose contents are not expected to be referenced, set `"orphan": false` for that endpoint in the rules file to skip the unreferenced check there.
 - `content references <endpoint> <contentId>` lists the published contents that reference one content, with concrete field paths (custom and repeater fields included) and list positions. Referencing contents and reference places are counted separately; endpoints that cannot be read are reported as unknown, not zero. `content merge-plan <endpoint> --from <id> --to <id>` simulates merging one content into another (for example two categories) without writing: before/after reference ids per content, duplicates removed, and `--exclude endpoint:contentId` for contents to leave unchanged (a bare content id matches every endpoint).
+- `content snapshot --out <file>` saves the schemas and published contents of every API (or `--endpoints`) to one JSON file (`content-snapshot/v1`, following the `schema pull` bundle shape), so `content references` and `content merge-plan` can be re-run offline with `--snapshot <file>` instead of fetching the service for every selection. The file records the service domain, capture time, and scope: endpoints in scope, per-endpoint record counts, and endpoints that could not be read with their reason, so unknown stays distinct from zero. By default each record is reduced to its id, one display label field, and its reference field values reduced to ids, so bodies do not linger in the file; `--full` stores records as fetched, including bodies. The file is written with owner-only permissions (`0600`); still treat it as content data and do not commit it. Offline results keep the live JSON shape, with `source: {kind: "snapshot", path, pulledAt, full}` and `checkedAt` set to the capture time, so the state being analyzed is explicit. `--endpoints` can narrow an offline run to part of the snapshot scope.
 - delete is explicit-only in managed-json workflows. Removing a record file does not delete remote content; use `deletions/<id>.json` tombstones.
 - `content create/update --dry-run` validates against the API schema when it can be fetched and includes both the original `payload` and the write-time `normalizedPayload`.
 - `content bulk --dry-run` checks operation-file structure without API calls.
