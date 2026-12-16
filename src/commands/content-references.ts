@@ -78,7 +78,10 @@ export function registerContentReferenceCommands(content: Command): void {
     .argument("<endpoint>", "API endpoint of the contents being merged")
     .requiredOption("--from <contentId>", "content id that would be merged away")
     .requiredOption("--to <contentId>", "content id that references would point to instead")
-    .option("--exclude <list>", "comma-separated referencing content ids to leave unchanged")
+    .option(
+      "--exclude <list>",
+      "comma-separated referencing contents to leave unchanged, as endpoint:contentId (a bare content id matches every endpoint)",
+    )
     .option("--endpoints <list>", "comma-separated endpoints to scan (default: all APIs)")
     .description("Simulate merging one content into another without writing anything")
     .action(
@@ -99,6 +102,20 @@ export function registerContentReferenceCommands(content: Command): void {
           options.to,
           new Set(excluded),
         );
+        for (const entry of excluded) {
+          if (entry.includes(":")) continue;
+          const endpoints = [
+            ...new Set(
+              plan.contents.filter((item) => item.contentId === entry).map((item) => item.endpoint),
+            ),
+          ];
+          if (endpoints.length > 1) {
+            scan.warnings.push(
+              `--exclude "${entry}" has no endpoint and matched contents in ` +
+                `${endpoints.join(", ")}. Use endpoint:contentId to exclude only one.`,
+            );
+          }
+        }
         printSuccess(
           ctx,
           {

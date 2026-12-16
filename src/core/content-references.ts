@@ -49,9 +49,12 @@ type FieldInstance = {
 
 /**
  * Every concrete location of one reference field inside a record.
- * Custom fields nest as objects; repeater items are arrays, and a repeater
- * item carries its custom field definition id in "fieldId", which is not a
- * reference and is never followed.
+ * Custom fields nest as objects; repeater items are arrays. Both carry
+ * their custom field definition id in "fieldId". When a segment enters a
+ * custom or repeater field, the value's fieldId must match the definition
+ * the relation came from: two definitions in one repeater can share a
+ * field id while pointing at different endpoints. A value without a
+ * fieldId cannot be checked and is accepted.
  */
 function fieldInstances(
   record: Record<string, unknown>,
@@ -80,10 +83,20 @@ function fieldInstances(
     const key = repeater ? segment.slice(0, -2) : segment;
     const child = isRecord(value) ? value[key] : undefined;
     const childPath = path ? `${path}.${key}` : key;
+    const definitionId = relation.definitionPath[segmentIndex] ?? null;
+    const belongsToDefinition = (candidate: unknown): boolean =>
+      definitionId === null ||
+      !isRecord(candidate) ||
+      typeof candidate.fieldId !== "string" ||
+      candidate.fieldId === definitionId;
     if (repeater) {
       const items = Array.isArray(child) ? child : [];
-      items.forEach((item, index) => visit(item, segmentIndex + 1, `${childPath}[${index}]`));
-    } else {
+      items.forEach((item, index) => {
+        if (belongsToDefinition(item)) {
+          visit(item, segmentIndex + 1, `${childPath}[${index}]`);
+        }
+      });
+    } else if (belongsToDefinition(child)) {
       visit(child, segmentIndex + 1, childPath);
     }
   }
@@ -176,6 +189,9 @@ export type MergePlan = {
  * Nothing is written; excluded contents keep their current values.
  * In a relationList the source id is replaced by the target id and the
  * resulting list keeps each id once, at its first position.
+ *
+ * Exclusions are "endpoint:contentId" entries, or a bare content id,
+ * which matches that id in every endpoint.
  */
 export function planContentMerge(
   scanned: ScannedEndpoint[],
@@ -198,7 +214,7 @@ export function planContentMerge(
     for (const record of records) {
       scannedContents += 1;
       const contentId = recordId(record, endpoint);
-      const excluded = excludedIds.has(contentId);
+      const excluded = excludedIds.has(`${endpoint}:${contentId}`) || excludedIds.has(contentId);
       const changes: MergeFieldChange[] = [];
       let referencesSource = false;
       let referencesTargetBefore = false;

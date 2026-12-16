@@ -116,6 +116,67 @@ describe("content references", () => {
     expect(found.length).toBe(3);
   });
 
+  it("distinguishes repeater items by their custom field definition", () => {
+    // Two definitions in one repeater share the field id "category" but
+    // point at different endpoints. Only the product block references
+    // categories; the event block references tags.
+    const model = buildSchemaDiagramModel([
+      {
+        endpoint: "posts",
+        api: {
+          apiFields: [
+            {
+              fieldId: "blocks",
+              kind: "repeater",
+              customFieldIds: ["productBlock", "eventBlock"],
+            },
+          ],
+          customFields: [
+            {
+              fieldId: "productBlock",
+              fields: [
+                { fieldId: "category", kind: "relation", referencedApiEndpoint: "categories" },
+              ],
+            },
+            {
+              fieldId: "eventBlock",
+              fields: [{ fieldId: "category", kind: "relation", referencedApiEndpoint: "tags" }],
+            },
+          ],
+        },
+      },
+    ]);
+    const scanned: ScannedEndpoint[] = [
+      {
+        endpoint: "posts",
+        records: [
+          {
+            id: "p1",
+            blocks: [
+              { fieldId: "productBlock", category: { id: "X" } },
+              { fieldId: "eventBlock", category: { id: "X" } },
+            ],
+          },
+        ],
+      },
+    ];
+    const categoryRelations = model.relations.filter((relation) => relation.to === "categories");
+    const found = collectContentReferences(scanned, categoryRelations, new Set(["X"]));
+    expect(found.map((item) => item.fieldPath)).toEqual(["blocks[0].category"]);
+
+    const plan = planContentMerge(scanned, categoryRelations, "X", "Y");
+    expect(plan.summary.changedContents).toBe(1);
+    expect(plan.contents[0].fields).toEqual([
+      {
+        fieldPath: "blocks[0].category",
+        multiple: false,
+        before: ["X"],
+        after: ["Y"],
+        duplicatesRemoved: 0,
+      },
+    ]);
+  });
+
   it("accepts bare ids as relation values", () => {
     const scanned: ScannedEndpoint[] = [
       { endpoint: "posts", records: [{ id: "p1", categories: ["A", "B"] }] },
@@ -160,6 +221,45 @@ describe("content merge-plan", () => {
     const p1 = plan.contents.find((item) => item.contentId === "p1");
     expect(p1).toMatchObject({ excluded: true, changed: false });
     expect(p1?.fields[0]).toMatchObject({ before: ["A", "B"], after: ["A", "B"] });
+  });
+
+  it("excludes by endpoint:contentId, and a bare id excludes every endpoint", () => {
+    const model = buildSchemaDiagramModel([
+      {
+        endpoint: "blogs",
+        api: {
+          apiFields: [
+            { fieldId: "categories", kind: "relationList", referencedApiEndpoint: "categories" },
+          ],
+          customFields: [],
+        },
+      },
+      {
+        endpoint: "news",
+        api: {
+          apiFields: [
+            { fieldId: "categories", kind: "relationList", referencedApiEndpoint: "categories" },
+          ],
+          customFields: [],
+        },
+      },
+    ]);
+    const scanned: ScannedEndpoint[] = [
+      { endpoint: "blogs", records: [{ id: "p1", categories: [{ id: "A" }] }] },
+      { endpoint: "news", records: [{ id: "p1", categories: [{ id: "A" }] }] },
+    ];
+
+    const scoped = planContentMerge(scanned, model.relations, "A", "B", new Set(["blogs:p1"]));
+    expect(scoped.contents.map((item) => [item.endpoint, item.excluded, item.changed])).toEqual([
+      ["blogs", true, false],
+      ["news", false, true],
+    ]);
+    expect(scoped.summary.changedContents).toBe(1);
+    expect(scoped.summary.remainingSourceContents).toBe(1);
+
+    const bare = planContentMerge(scanned, model.relations, "A", "B", new Set(["p1"]));
+    expect(bare.contents.every((item) => item.excluded)).toBe(true);
+    expect(bare.summary.changedContents).toBe(0);
   });
 
   it("replaces a single relation and keeps first position in lists", () => {

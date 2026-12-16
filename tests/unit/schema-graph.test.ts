@@ -4,7 +4,14 @@ import { buildSchemaDiagramModel } from "../../src/core/schema-diagram.js";
 import { renderSchemaDiagramHtml } from "../../src/core/schema-html.js";
 
 function link(from: string, fieldPath: string, to: string) {
-  return { from, fieldPath, to, multiple: false, required: false };
+  return {
+    from,
+    fieldPath,
+    definitionPath: fieldPath.split(".").map(() => null),
+    to,
+    multiple: false,
+    required: false,
+  };
 }
 
 describe("schema reference graph", () => {

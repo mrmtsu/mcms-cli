@@ -331,7 +331,7 @@ const COMMANDS: CommandSpec[] = [
   {
     path: "content merge-plan",
     description:
-      "simulate merging one content into another (for example two categories) and report before/after reference values without writing",
+      "simulate merging one content into another (for example two categories) and report before/after reference values without writing; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint)",
     args: ["<endpoint>"],
     options: ["--from <contentId>", "--to <contentId>", "--exclude <list>", "--endpoints <list>"],
     readOnly: true,

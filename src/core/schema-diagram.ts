@@ -31,6 +31,14 @@ export type DiagramEndpoint = {
 export type DiagramRelation = {
   from: string;
   fieldPath: string;
+  /**
+   * Custom field definition id for each segment of fieldPath, aligned by
+   * position. A segment that enters a custom or repeater field carries the
+   * definition its value belongs to; the relation field itself is null.
+   * Two definitions in one repeater can share a field id while pointing at
+   * different endpoints, so the path alone does not identify a relation.
+   */
+  definitionPath: (string | null)[];
   to: string;
   multiple: boolean;
   required: boolean;
@@ -143,13 +151,14 @@ export function buildSchemaDiagramModel(apis: DiagramApiInput[]): SchemaDiagramM
     const byId = new Map(customFields.map((def) => [def.fieldId, def]));
     // Track only the current path. A definition reused by two fields contributes two paths.
     const active = new Set<string>();
-    function visit(items: DiagramField[], prefix: string) {
+    function visit(items: DiagramField[], prefix: string, definitionPath: (string | null)[]) {
       for (const field of items) {
         const fieldPath = prefix + field.fieldId;
         if (field.referencedApiEndpoint) {
           relations.push({
             from: input.endpoint,
             fieldPath,
+            definitionPath: [...definitionPath, null],
             to: field.referencedApiEndpoint,
             multiple: field.kind === "relationList",
             required: field.required,
@@ -159,12 +168,15 @@ export function buildSchemaDiagramModel(apis: DiagramApiInput[]): SchemaDiagramM
           const def = byId.get(definitionId);
           if (!def || active.has(def.fieldId)) continue;
           active.add(def.fieldId);
-          visit(def.fields, fieldPath + (field.kind === "repeater" ? "[]." : "."));
+          visit(def.fields, fieldPath + (field.kind === "repeater" ? "[]." : "."), [
+            ...definitionPath,
+            def.fieldId,
+          ]);
           active.delete(def.fieldId);
         }
       }
     }
-    visit(fields, "");
+    visit(fields, "", []);
   }
   return { endpoints, relations };
 }

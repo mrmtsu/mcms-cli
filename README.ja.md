@@ -152,7 +152,7 @@ microcms content merge-plan categories --from <id> --to <id> --json
 - managed-json v1 は list API のみ対応です。object API、media 同期、hooks/revalidate、自動マージは対象外です。
 - `content push` はデフォルトで verify のみ行い、remote 書き込みは `--execute` 指定時だけ行います。
 - `content doctor` は既存コンテンツの健全性を読み取り専用でチェックします（必須フィールドの空、スキーマ選択肢にないセレクト値、参照切れ、ユニークフィールドの重複、どこからも参照されていないコンテンツ）。チェックは各 API のスキーマから自動導出され、サービス固有のルール（追加の必須フィールド、ユニークキー、状態の滞留検出）は `--rules` の JSON ファイルで渡せます。参照されることが前提ではないエンドポイントでは、ルールファイルでそのエンドポイントに `"orphan": false` を書くと、未参照チェックだけを止められます。
-- `content references <endpoint> <contentId>` は、あるコンテンツを参照している公開中コンテンツを、カスタムフィールド・繰り返しフィールド内も含めた具体的なフィールドパスと配列位置付きで一覧します。参照元コンテンツ数と参照箇所数は分けて数え、読めなかったエンドポイントは0件ではなく未確認として報告します。`content merge-plan <endpoint> --from <id> --to <id>` は、カテゴリー同士のような統合を書き込みなしで試算します。コンテンツごとの統合前後の参照ID、重複の解消、`--exclude` による例外指定に対応します。
+- `content references <endpoint> <contentId>` は、あるコンテンツを参照している公開中コンテンツを、カスタムフィールド・繰り返しフィールド内も含めた具体的なフィールドパスと配列位置付きで一覧します。参照元コンテンツ数と参照箇所数は分けて数え、読めなかったエンドポイントは0件ではなく未確認として報告します。`content merge-plan <endpoint> --from <id> --to <id>` は、カテゴリー同士のような統合を書き込みなしで試算します。コンテンツごとの統合前後の参照ID、重複の解消、`--exclude endpoint:contentId` による例外指定に対応します（IDだけの指定は全エンドポイントに一致します）。
 - managed-json の delete は明示 tombstone 方式です。record file を消しただけでは remote delete されません。
 - `content create/update --dry-run` は取得できる場合に API schema で検証し、元の `payload` と書き込み時の `normalizedPayload` を出力します。
 - `content bulk --dry-run` は API 呼び出しなしで操作定義ファイルの構造のみ検証します。
