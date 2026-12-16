@@ -1,6 +1,6 @@
 import { CliError } from "./errors.js";
 import { EXIT_CODE } from "./exit-codes.js";
-import { relationValueId } from "./content-references.js";
+import { displayNameFieldId, relationValueId } from "./content-references.js";
 import {
   buildSchemaDiagramModel,
   type DiagramApiInput,
@@ -74,7 +74,7 @@ export function buildContentSnapshot(params: {
     .map((entry) => ({ endpoint: entry.endpoint, api: entry.api }));
   const model = buildSchemaDiagramModel(apis as DiagramApiInput[]);
   const labelFieldByEndpoint = new Map(
-    model.endpoints.map((api) => [api.endpoint, labelFieldId(api.fields)]),
+    model.endpoints.map((api) => [api.endpoint, displayNameFieldId(api.fields)]),
   );
 
   const contents: ContentSnapshot["contents"] = [];
@@ -108,20 +108,6 @@ export function buildContentSnapshot(params: {
     apis,
     contents,
   };
-}
-
-const LABEL_FIELD_IDS = ["title", "name", "label", "headline"];
-
-/**
- * The field whose value can label a content in a list: a text field named
- * like a title when there is one, otherwise the first text field.
- */
-function labelFieldId(fields: { fieldId: string; kind: string }[]): string | null {
-  const textFields = fields.filter((field) => field.kind === "text");
-  for (const candidate of LABEL_FIELD_IDS) {
-    if (textFields.some((field) => field.fieldId === candidate)) return candidate;
-  }
-  return textFields[0]?.fieldId ?? null;
 }
 
 /**

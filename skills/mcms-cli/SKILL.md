@@ -40,6 +40,8 @@ microcms content references categories <contentId> --json                       
 microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot
 microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing
 microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline
+microcms content graph --json                                                   # real-data reference graph: nodes, edges, aggregates (read-only)
+microcms content graph --snapshot snapshot.json --json                          # same, offline from a snapshot
 microcms content create blogs --file payload.json --dry-run --json
 microcms content create blogs --file payload.json --json
 ```
@@ -265,7 +267,7 @@ Requires confirmation: `yes`
 mcms-cli returns structured JSON; presentation is up to you. When a user needs to understand or decide, propose or generate a visualization from the JSON instead of pasting raw output:
 
 - Understand API relationships: a reference diagram (`schema relations` / `schema diagram`).
-- See where real contents are used: a reference graph or reverse-lookup list (`content references`).
+- See where real contents are used: a reference graph (`content graph`) or reverse-lookup list (`content references`).
 - Check the impact of a change: a before/after comparison (`content merge-plan`, `content doctor`).
 - Choose among candidates: an interactive UI. Recompute from a snapshot or already-fetched JSON as the selection changes; do not re-fetch on every toggle (`content snapshot`, then `--snapshot`).
 - Share with a team: a single self-contained HTML file.
@@ -275,7 +277,7 @@ Choose the rendering technology from the runtime environment and the user's pref
 
 - Never present unchecked data as zero. Carry the investigation scope and uncertainty into the view: show what was checked, what was not, and why (`unknownEndpoints`, `scope`, `warnings`).
 - Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.
-- If the JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.
+- Show display names, not IDs alone. `content references`, `content merge-plan` and `content graph` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; if other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.
 
 ## Notes for this repository
 

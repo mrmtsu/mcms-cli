@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   buildReferenceIndex,
   collectReferencesFromIndex,
+  displayNameFieldsByEndpoint,
   planMergeFromIndex,
 } from "../../src/core/content-references.js";
 import {
@@ -107,13 +108,20 @@ describe("content snapshot", () => {
 
   it("reproduces the live analysis from the reduced records", () => {
     const snapshot = parseContentSnapshot(buildSnapshot());
-    const relations = buildSchemaDiagramModel(snapshot.apis).relations;
-    const index = buildReferenceIndex(snapshot.contents, relations);
+    const model = buildSchemaDiagramModel(snapshot.apis);
+    const index = buildReferenceIndex(
+      snapshot.contents,
+      model.relations,
+      displayNameFieldsByEndpoint(model.endpoints),
+    );
     const found = collectReferencesFromIndex(index, new Set(["A"]), "categories");
     expect(found.map((item) => [item.contentId, item.fieldPath, item.index])).toEqual([
       ["p1", "categories", 0],
       ["p2", "categories", 0],
     ]);
+    // The reduced records keep the label field, so display names resolve
+    // offline exactly as they do live.
+    expect(found.map((item) => item.displayName)).toEqual(["First post", "Second post"]);
     const plan = planMergeFromIndex(index, "A", "B", new Set(), "categories");
     expect(plan.summary).toEqual({
       scannedContents: 3,

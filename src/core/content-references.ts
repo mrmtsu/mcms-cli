@@ -11,11 +11,67 @@ import type { DiagramRelation } from "./schema-diagram.js";
  * as "blocks[0].author".
  */
 
+/**
+ * How a display name lookup ended. "resolved" carries a name; "none" means
+ * the content was checked and has no usable label field value; "not-found"
+ * means the checked published contents do not include it; "unknown" means
+ * it could not be checked (unreadable endpoint, outside the investigated
+ * scope, or a failed lookup). The last three all carry a null displayName,
+ * so the status is what keeps "checked, nothing there" apart from
+ * "not checked".
+ */
+export type DisplayNameStatus = "resolved" | "none" | "not-found" | "unknown";
+
+export type ContentDisplayName = {
+  displayName: string | null;
+  displayNameStatus: DisplayNameStatus;
+};
+
+const DISPLAY_NAME_FIELD_IDS = ["title", "name", "label", "headline"];
+
+/**
+ * The field whose value can label a content in a list: a text field named
+ * like a title when there is one, otherwise the first text field. This is
+ * the one heuristic shared by snapshot capture (which stores that field)
+ * and every analysis that reports display names, so a name resolved live
+ * and the same name resolved from a snapshot come from the same field.
+ */
+export function displayNameFieldId(fields: { fieldId: string; kind: string }[]): string | null {
+  const textFields = fields.filter((field) => field.kind === "text");
+  for (const candidate of DISPLAY_NAME_FIELD_IDS) {
+    if (textFields.some((field) => field.fieldId === candidate)) return candidate;
+  }
+  return textFields[0]?.fieldId ?? null;
+}
+
+/** Display name of one record, or null when it has no usable label value. */
+export function displayNameFromRecord(
+  record: Record<string, unknown>,
+  fieldId: string | null,
+): string | null {
+  if (fieldId === null || fieldId === "id") return null;
+  const value = record[fieldId];
+  return typeof value === "string" && value.trim().length > 0 ? value.trim() : null;
+}
+
+/** Display name fields per endpoint, from the schemas that could be read. */
+export function displayNameFieldsByEndpoint(
+  endpoints: { endpoint: string; fields: { fieldId: string; kind: string }[] }[],
+): Map<string, string | null> {
+  return new Map(endpoints.map((api) => [api.endpoint, displayNameFieldId(api.fields)]));
+}
+
 export type ReferenceOccurrence = {
   /** Endpoint of the referencing content. */
   endpoint: string;
   /** Id of the referencing content. */
   contentId: string;
+  /**
+   * Display name of the referencing content; null when it was checked and
+   * has no usable label value. Referencing contents are always scanned,
+   * so null here never means "not checked".
+   */
+  displayName: string | null;
   /** Concrete field path, with repeater indexes filled in. */
   fieldPath: string;
   /** Position inside a relationList value; null for a single relation. */
@@ -39,11 +95,22 @@ export type ReferenceIndexField = {
   multiple: boolean;
   /** Referenced ids in order; a single relation yields at most one. */
   ids: string[];
+  /**
+   * Display name of each referenced content, aligned with ids, when the
+   * relation value carried the expanded content (depth 1) and the target
+   * endpoint's schema is known: a string when resolved, null when the
+   * expanded content has no usable label value. Undefined means the value
+   * was a bare id or the target schema is unknown, so the name still has
+   * to be looked up elsewhere.
+   */
+  targetDisplayNames: (string | null | undefined)[];
 };
 
 export type ReferenceIndexContent = {
   endpoint: string;
   contentId: string;
+  /** Display name of this content; null when checked and none is usable. */
+  displayName: string | null;
   fields: ReferenceIndexField[];
 };
 
@@ -81,6 +148,8 @@ type FieldInstance = {
   multiple: boolean;
   /** Referenced ids in order; a single relation yields at most one. */
   ids: string[];
+  /** Expanded display names aligned with ids; see ReferenceIndexField. */
+  targetDisplayNames: (string | null | undefined)[];
 };
 
 /**
@@ -95,22 +164,48 @@ type FieldInstance = {
 function fieldInstances(
   record: Record<string, unknown>,
   relation: DiagramRelation,
+  targetDisplayNameField: string | null | undefined,
 ): FieldInstance[] {
   const segments = relation.fieldPath.split(".");
   const instances: FieldInstance[] = [];
+
+  // An expanded relation value is the referenced content itself, so its
+  // label can be read without another request when the target schema is
+  // known. A bare id proves nothing about the label, not even its
+  // absence; an id-only object is a bare id in object form (that is how
+  // a reduced snapshot stores relation values), so only an object
+  // carrying more than the id counts as a checked expansion.
+  function targetDisplayName(value: unknown): string | null | undefined {
+    if (!isRecord(value) || targetDisplayNameField === undefined) return undefined;
+    const displayName = displayNameFromRecord(value, targetDisplayNameField);
+    if (displayName !== null) return displayName;
+    return Object.keys(value).some((key) => key !== "id") ? null : undefined;
+  }
 
   function visit(value: unknown, segmentIndex: number, path: string): void {
     if (segmentIndex === segments.length) {
       if (relation.multiple) {
         const items = Array.isArray(value) ? value : value == null ? [] : [value];
+        const entries = items
+          .map((item) => ({ id: relationValueId(item), displayName: targetDisplayName(item) }))
+          .filter(
+            (entry): entry is { id: string; displayName: string | null | undefined } =>
+              entry.id !== null,
+          );
         instances.push({
           fieldPath: path,
           multiple: true,
-          ids: items.map(relationValueId).filter((id): id is string => id !== null),
+          ids: entries.map((entry) => entry.id),
+          targetDisplayNames: entries.map((entry) => entry.displayName),
         });
       } else {
         const id = relationValueId(value);
-        instances.push({ fieldPath: path, multiple: false, ids: id ? [id] : [] });
+        instances.push({
+          fieldPath: path,
+          multiple: false,
+          ids: id ? [id] : [],
+          targetDisplayNames: id ? [targetDisplayName(value)] : [],
+        });
       }
       return;
     }
@@ -141,7 +236,11 @@ function fieldInstances(
   return instances;
 }
 
-function recordId(record: Record<string, unknown>, endpoint: string): string {
+/**
+ * Id of one record. Object-format APIs return a single content without an
+ * id, so the endpoint name stands in for it.
+ */
+export function contentRecordId(record: Record<string, unknown>, endpoint: string): string {
   return typeof record.id === "string" && record.id.length > 0 ? record.id : endpoint;
 }
 
@@ -149,10 +248,16 @@ function recordId(record: Record<string, unknown>, endpoint: string): string {
  * Index every reference place in the scanned contents. Relations decide
  * which fields to read; contents of endpoints without a given relation
  * still count as scanned.
+ *
+ * displayNameFields maps endpoints whose schema could be read to their
+ * display name field (null when the schema has no text field). An endpoint
+ * absent from the map has an unknown schema, so expanded relation values
+ * pointing at it cannot be labelled from the expansion alone.
  */
 export function buildReferenceIndex(
   scanned: ScannedEndpoint[],
   relations: DiagramRelation[],
+  displayNameFields: ReadonlyMap<string, string | null> = new Map(),
 ): ReferenceIndex {
   const contents: ReferenceIndexContent[] = [];
   for (const { endpoint, records } of scanned) {
@@ -160,16 +265,25 @@ export function buildReferenceIndex(
     for (const record of records) {
       const indexed: ReferenceIndexField[] = [];
       for (const relation of fields) {
-        for (const instance of fieldInstances(record, relation)) {
+        const targetField = displayNameFields.has(relation.to)
+          ? (displayNameFields.get(relation.to) ?? null)
+          : undefined;
+        for (const instance of fieldInstances(record, relation, targetField)) {
           indexed.push({
             to: relation.to,
             fieldPath: instance.fieldPath,
             multiple: instance.multiple,
             ids: instance.ids,
+            targetDisplayNames: instance.targetDisplayNames,
           });
         }
       }
-      contents.push({ endpoint, contentId: recordId(record, endpoint), fields: indexed });
+      contents.push({
+        endpoint,
+        contentId: contentRecordId(record, endpoint),
+        displayName: displayNameFromRecord(record, displayNameFields.get(endpoint) ?? null),
+        fields: indexed,
+      });
     }
   }
   return {
@@ -207,6 +321,7 @@ export function collectReferencesFromIndex(
         occurrences.push({
           endpoint: content.endpoint,
           contentId: content.contentId,
+          displayName: content.displayName,
           fieldPath: field.fieldPath,
           index: field.multiple ? position : null,
           multiple: field.multiple,
@@ -226,8 +341,40 @@ export function collectContentReferences(
   scanned: ScannedEndpoint[],
   relations: DiagramRelation[],
   targetIds: ReadonlySet<string>,
+  displayNameFields?: ReadonlyMap<string, string | null>,
 ): (ReferenceOccurrence & { targetId: string })[] {
-  return collectReferencesFromIndex(buildReferenceIndex(scanned, relations), targetIds);
+  return collectReferencesFromIndex(
+    buildReferenceIndex(scanned, relations, displayNameFields),
+    targetIds,
+  );
+}
+
+/**
+ * Display name of one referenced content as captured from an expanded
+ * relation value in the index, or null when no scanned reference carried
+ * the expansion (bare ids, or a snapshot that reduced values to ids).
+ * A captured null label is a checked "none", not a missing lookup.
+ */
+export function expandedTargetDisplayName(
+  index: ReferenceIndex,
+  targetEndpoint: string,
+  targetId: string,
+): ContentDisplayName | null {
+  for (const content of index.contents) {
+    for (const field of content.fields) {
+      if (field.to !== targetEndpoint) continue;
+      const position = field.ids.indexOf(targetId);
+      if (position === -1) continue;
+      const displayName = field.targetDisplayNames[position];
+      if (displayName !== undefined) {
+        return {
+          displayName,
+          displayNameStatus: displayName === null ? "none" : "resolved",
+        };
+      }
+    }
+  }
+  return null;
 }
 
 export type MergeFieldChange = {
@@ -243,6 +390,8 @@ export type MergeFieldChange = {
 export type MergeContentPlan = {
   endpoint: string;
   contentId: string;
+  /** Display name of this content; null when checked and none is usable. */
+  displayName: string | null;
   /** True when the caller excluded this content from the merge. */
   excluded: boolean;
   /** True when applying the merge would change this content. */
@@ -355,7 +504,14 @@ export function planMergeFromIndex(
     );
     if (changed) changedContents += 1;
     if (referencesSource || referencesTargetBefore) {
-      contents.push({ endpoint, contentId, excluded, changed, fields: changes });
+      contents.push({
+        endpoint,
+        contentId,
+        displayName: content.displayName,
+        excluded,
+        changed,
+        fields: changes,
+      });
     }
   }
 
@@ -383,9 +539,10 @@ export function planContentMerge(
   sourceId: string,
   targetId: string,
   excludedIds: ReadonlySet<string> = new Set(),
+  displayNameFields?: ReadonlyMap<string, string | null>,
 ): MergePlan {
   return planMergeFromIndex(
-    buildReferenceIndex(scanned, relations),
+    buildReferenceIndex(scanned, relations, displayNameFields),
     sourceId,
     targetId,
     excludedIds,
