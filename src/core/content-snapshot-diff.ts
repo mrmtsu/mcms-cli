@@ -47,6 +47,31 @@ export type SnapshotDiffReference = {
   toDisplayNameStatus: DisplayNameStatus;
 };
 
+/**
+ * A reference that stayed in the same field of the same content but
+ * changed position, because repeater items were reordered (or an item
+ * was inserted or removed before it). The target set is unchanged, so
+ * it is neither added nor removed; the order change itself is still a
+ * difference, so it counts toward hasDiff like the added/removed pair
+ * it replaces.
+ */
+export type SnapshotDiffMovedReference = {
+  fromEndpoint: string;
+  fromContentId: string;
+  fromDisplayName: string | null;
+  /** Field path with repeater indexes removed, e.g. "blocks[].link". */
+  fieldPath: string;
+  beforeFieldPath: string;
+  afterFieldPath: string;
+  beforeIndex: number | null;
+  afterIndex: number | null;
+  multiple: boolean;
+  toEndpoint: string;
+  toContentId: string;
+  toDisplayName: string | null;
+  toDisplayNameStatus: DisplayNameStatus;
+};
+
 export type SnapshotDiff = {
   hasDiff: boolean;
   /** Endpoints scanned in both snapshots; only these were compared. */
@@ -70,6 +95,7 @@ export type SnapshotDiff = {
     referencesAfter: number;
     addedReferences: number;
     removedReferences: number;
+    movedReferences: number;
     addedRelationFields: number;
     removedRelationFields: number;
   };
@@ -83,6 +109,7 @@ export type SnapshotDiff = {
     changedContents: number;
     addedReferences: number;
     removedReferences: number;
+    movedReferences: number;
   }[];
   addedContents: SnapshotDiffContent[];
   removedContents: SnapshotDiffContent[];
@@ -101,6 +128,7 @@ export type SnapshotDiff = {
   }[];
   addedReferences: SnapshotDiffReference[];
   removedReferences: SnapshotDiffReference[];
+  movedReferences: SnapshotDiffMovedReference[];
   schemaChanges: {
     addedRelationFields: RelationFieldChange[];
     removedRelationFields: RelationFieldChange[];
@@ -166,13 +194,17 @@ function displayName(side: Side, endpoint: string, contentId: string): string | 
   return displayNameFromRecord(record, side.displayNameFields.get(endpoint) ?? null);
 }
 
-function referencesOf(side: Side, compared: Set<string>): SnapshotDiffReference[] {
+type IndexedReference = SnapshotDiffReference & {
+  definitionPath: (string | null)[];
+};
+
+function referencesOf(side: Side, compared: Set<string>): IndexedReference[] {
   const scanned = [...compared].sort(compareText).map((endpoint) => ({
     endpoint,
     records: [...(side.contents.get(endpoint)?.values() ?? [])],
   }));
   const index = buildReferenceIndex(scanned, side.relations, side.displayNameFields);
-  const references: SnapshotDiffReference[] = [];
+  const references: IndexedReference[] = [];
   for (const content of index.contents) {
     for (const field of content.fields) {
       field.ids.forEach((targetId, position) => {
@@ -203,6 +235,7 @@ function referencesOf(side: Side, compared: Set<string>): SnapshotDiffReference[
           toContentId: targetId,
           toDisplayName,
           toDisplayNameStatus,
+          definitionPath: field.definitionPath,
         });
       });
     }
@@ -217,7 +250,7 @@ function referencesOf(side: Side, compared: Set<string>): SnapshotDiffReference[
  * references to the same target from the same field are counted as a
  * multiset, so adding a second identical reference still shows up.
  */
-function referenceKey(reference: SnapshotDiffReference): string {
+function referenceKey(reference: IndexedReference): string {
   return [
     reference.fromEndpoint,
     reference.fromContentId,
@@ -227,12 +260,43 @@ function referenceKey(reference: SnapshotDiffReference): string {
   ].join("\n");
 }
 
+/** Field path with concrete repeater indexes removed: blocks[0].link -> blocks[].link. */
+function normalizedFieldPath(fieldPath: string): string {
+  return fieldPath.replace(/\[\d+\]/g, "[]");
+}
+
+/**
+ * Identity of a reference ignoring where inside a repeater it sits.
+ * The definition path is part of it: two custom field definitions in
+ * one repeater can share a field id while pointing at different
+ * endpoints, and a reference that switches definition is not a move.
+ */
+function movedKey(reference: IndexedReference): string {
+  return [
+    reference.fromEndpoint,
+    reference.fromContentId,
+    normalizedFieldPath(reference.fieldPath),
+    JSON.stringify(reference.definitionPath),
+    reference.toEndpoint,
+    reference.toContentId,
+  ].join("\n");
+}
+
+function publicReference(reference: IndexedReference): SnapshotDiffReference {
+  const { definitionPath: _definitionPath, ...rest } = reference;
+  return rest;
+}
+
 function diffReferences(
-  before: SnapshotDiffReference[],
-  after: SnapshotDiffReference[],
-): { added: SnapshotDiffReference[]; removed: SnapshotDiffReference[] } {
-  const count = (list: SnapshotDiffReference[]) => {
-    const map = new Map<string, SnapshotDiffReference[]>();
+  before: IndexedReference[],
+  after: IndexedReference[],
+): {
+  added: SnapshotDiffReference[];
+  removed: SnapshotDiffReference[];
+  moved: SnapshotDiffMovedReference[];
+} {
+  const count = (list: IndexedReference[]) => {
+    const map = new Map<string, IndexedReference[]>();
     for (const item of list) {
       const key = referenceKey(item);
       map.set(key, [...(map.get(key) ?? []), item]);
@@ -241,16 +305,65 @@ function diffReferences(
   };
   const beforeByKey = count(before);
   const afterByKey = count(after);
-  const added: SnapshotDiffReference[] = [];
-  const removed: SnapshotDiffReference[] = [];
+  const addedCandidates: IndexedReference[] = [];
+  const removedCandidates: IndexedReference[] = [];
   for (const [key, items] of afterByKey) {
     const surplus = items.length - (beforeByKey.get(key)?.length ?? 0);
-    if (surplus > 0) added.push(...items.slice(items.length - surplus));
+    if (surplus > 0) addedCandidates.push(...items.slice(items.length - surplus));
   }
   for (const [key, items] of beforeByKey) {
     const surplus = items.length - (afterByKey.get(key)?.length ?? 0);
-    if (surplus > 0) removed.push(...items.slice(items.length - surplus));
+    if (surplus > 0) removedCandidates.push(...items.slice(items.length - surplus));
   }
+
+  // A removed and an added reference with the same moved identity are
+  // one reference that changed position inside a repeater, not a
+  // removal plus an addition. Pair them deterministically; whatever
+  // cannot be paired stays added or removed.
+  const byMovedKey = (list: IndexedReference[]) => {
+    const map = new Map<string, IndexedReference[]>();
+    for (const item of list) {
+      const key = movedKey(item);
+      map.set(key, [...(map.get(key) ?? []), item]);
+    }
+    for (const items of map.values()) {
+      items.sort(
+        (a, b) => compareText(a.fieldPath, b.fieldPath) || (a.index ?? -1) - (b.index ?? -1),
+      );
+    }
+    return map;
+  };
+  const removedByMovedKey = byMovedKey(removedCandidates);
+  const addedByMovedKey = byMovedKey(addedCandidates);
+  const moved: SnapshotDiffMovedReference[] = [];
+  const pairedRemoved = new Set<IndexedReference>();
+  const pairedAdded = new Set<IndexedReference>();
+  for (const [key, removedItems] of removedByMovedKey) {
+    const addedItems = addedByMovedKey.get(key) ?? [];
+    const pairs = Math.min(removedItems.length, addedItems.length);
+    for (let i = 0; i < pairs; i += 1) {
+      const from = removedItems[i] as IndexedReference;
+      const to = addedItems[i] as IndexedReference;
+      pairedRemoved.add(from);
+      pairedAdded.add(to);
+      moved.push({
+        fromEndpoint: to.fromEndpoint,
+        fromContentId: to.fromContentId,
+        fromDisplayName: to.fromDisplayName,
+        fieldPath: normalizedFieldPath(to.fieldPath),
+        beforeFieldPath: from.fieldPath,
+        afterFieldPath: to.fieldPath,
+        beforeIndex: from.index,
+        afterIndex: to.index,
+        multiple: to.multiple,
+        toEndpoint: to.toEndpoint,
+        toContentId: to.toContentId,
+        toDisplayName: to.toDisplayName,
+        toDisplayNameStatus: to.toDisplayNameStatus,
+      });
+    }
+  }
+
   const sort = (list: SnapshotDiffReference[]) =>
     list.sort(
       (a, b) =>
@@ -261,7 +374,23 @@ function diffReferences(
         compareText(a.toEndpoint, b.toEndpoint) ||
         compareText(a.toContentId, b.toContentId),
     );
-  return { added: sort(added), removed: sort(removed) };
+  moved.sort(
+    (a, b) =>
+      compareText(a.fromEndpoint, b.fromEndpoint) ||
+      compareText(a.fromContentId, b.fromContentId) ||
+      compareText(a.fieldPath, b.fieldPath) ||
+      compareText(a.beforeFieldPath, b.beforeFieldPath) ||
+      compareText(a.afterFieldPath, b.afterFieldPath) ||
+      compareText(a.toEndpoint, b.toEndpoint) ||
+      compareText(a.toContentId, b.toContentId),
+  );
+  return {
+    added: sort(addedCandidates.filter((item) => !pairedAdded.has(item)).map(publicReference)),
+    removed: sort(
+      removedCandidates.filter((item) => !pairedRemoved.has(item)).map(publicReference),
+    ),
+    moved,
+  };
 }
 
 function relationKey(relation: DiagramRelation): string {
@@ -368,10 +497,11 @@ export function diffContentSnapshots(
 
   const beforeReferences = referencesOf(before, compared);
   const afterReferences = referencesOf(after, compared);
-  const { added: addedReferences, removed: removedReferences } = diffReferences(
-    beforeReferences,
-    afterReferences,
-  );
+  const {
+    added: addedReferences,
+    removed: removedReferences,
+    moved: movedReferences,
+  } = diffReferences(beforeReferences, afterReferences);
 
   for (const endpoint of comparedEndpoints) {
     const beforeRecords = before.contents.get(endpoint) ?? new Map();
@@ -441,6 +571,7 @@ export function diffContentSnapshots(
       changedContents: changed,
       addedReferences: addedReferences.filter((item) => item.fromEndpoint === endpoint).length,
       removedReferences: removedReferences.filter((item) => item.fromEndpoint === endpoint).length,
+      movedReferences: movedReferences.filter((item) => item.fromEndpoint === endpoint).length,
     });
   }
 
@@ -492,6 +623,7 @@ export function diffContentSnapshots(
     referencesAfter: afterReferences.length,
     addedReferences: addedReferences.length,
     removedReferences: removedReferences.length,
+    movedReferences: movedReferences.length,
     addedRelationFields: addedRelationFields.length,
     removedRelationFields: removedRelationFields.length,
   };
@@ -502,6 +634,7 @@ export function diffContentSnapshots(
     summary.changedContents > 0 ||
     summary.addedReferences > 0 ||
     summary.removedReferences > 0 ||
+    summary.movedReferences > 0 ||
     summary.addedRelationFields > 0 ||
     summary.removedRelationFields > 0;
 
@@ -517,6 +650,7 @@ export function diffContentSnapshots(
     changedContents,
     addedReferences,
     removedReferences,
+    movedReferences,
     schemaChanges: { addedRelationFields, removedRelationFields },
     warnings,
   };

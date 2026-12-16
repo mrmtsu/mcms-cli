@@ -135,6 +135,140 @@ describe("content snapshot diff", () => {
     });
   });
 
+  const BLOCKS_API = {
+    apiFields: [
+      { fieldId: "title", kind: "text" },
+      { fieldId: "categories", kind: "relationList", referencedApiEndpoint: "categories" },
+      { fieldId: "blocks", kind: "repeater", customFieldIds: ["block"] },
+    ],
+    customFields: [
+      {
+        fieldId: "block",
+        fields: [{ fieldId: "link", kind: "relation", referencedApiEndpoint: "categories" }],
+      },
+    ],
+  };
+  const blocksPost = (links: string[], categories: string[] = ["A", "B"]) => [
+    {
+      id: "p1",
+      title: "First post",
+      categories: categories.map((id) => ({ id })),
+      blocks: links.map((id) => ({ fieldId: "block", link: { id } })),
+    },
+  ];
+
+  it("reports repeater reordering as moved references, not added and removed", () => {
+    const diff = diffContentSnapshots(
+      snapshot({ pulledAt: BEFORE, postsApi: BLOCKS_API, posts: blocksPost(["A", "B"]) }),
+      // Repeater items swapped, and the relationList reordered too.
+      snapshot({
+        pulledAt: AFTER,
+        postsApi: BLOCKS_API,
+        posts: blocksPost(["B", "A"], ["B", "A"]),
+      }),
+    );
+    expect(diff.addedReferences).toEqual([]);
+    expect(diff.removedReferences).toEqual([]);
+    expect(
+      diff.movedReferences.map((item) => [
+        item.toContentId,
+        item.fieldPath,
+        item.beforeFieldPath,
+        item.afterFieldPath,
+      ]),
+    ).toEqual([
+      ["A", "blocks[].link", "blocks[0].link", "blocks[1].link"],
+      ["B", "blocks[].link", "blocks[1].link", "blocks[0].link"],
+    ]);
+    expect(diff.movedReferences[0]).toMatchObject({
+      fromDisplayName: "First post",
+      toDisplayName: "Category A",
+      toDisplayNameStatus: "resolved",
+    });
+    // The order change is still a difference.
+    expect(diff.hasDiff).toBe(true);
+    expect(diff.summary).toMatchObject({
+      addedReferences: 0,
+      removedReferences: 0,
+      movedReferences: 2,
+    });
+    expect(diff.endpointSummary.find((entry) => entry.endpoint === "posts")).toMatchObject({
+      movedReferences: 2,
+    });
+  });
+
+  it("keeps relationList reordering a non-change, as before", () => {
+    const diff = diffContentSnapshots(
+      snapshot({ pulledAt: BEFORE, postsApi: BLOCKS_API, posts: blocksPost(["A"], ["A", "B"]) }),
+      snapshot({ pulledAt: AFTER, postsApi: BLOCKS_API, posts: blocksPost(["A"], ["B", "A"]) }),
+    );
+    expect(diff.hasDiff).toBe(false);
+    expect(diff.movedReferences).toEqual([]);
+    expect(diff.addedReferences).toEqual([]);
+    expect(diff.removedReferences).toEqual([]);
+  });
+
+  it("separates moved references from real additions and removals", () => {
+    const categories = [
+      { id: "A", name: "Category A" },
+      { id: "B", name: "Category B" },
+      { id: "C", name: "Category C" },
+    ];
+    const diff = diffContentSnapshots(
+      snapshot({
+        pulledAt: BEFORE,
+        categories,
+        postsApi: BLOCKS_API,
+        posts: blocksPost(["A", "B"], []),
+      }),
+      snapshot({
+        pulledAt: AFTER,
+        categories,
+        postsApi: BLOCKS_API,
+        posts: blocksPost(["B", "C"], []),
+      }),
+    );
+    expect(diff.movedReferences.map((item) => item.toContentId)).toEqual(["B"]);
+    expect(diff.removedReferences.map((item) => item.toContentId)).toEqual(["A"]);
+    expect(diff.addedReferences.map((item) => item.toContentId)).toEqual(["C"]);
+  });
+
+  it("does not call a target swap between repeater definitions a move", () => {
+    const api = {
+      apiFields: [
+        { fieldId: "title", kind: "text" },
+        { fieldId: "blocks", kind: "repeater", customFieldIds: ["product", "event"] },
+      ],
+      customFields: [
+        {
+          fieldId: "product",
+          fields: [{ fieldId: "category", kind: "relation", referencedApiEndpoint: "categories" }],
+        },
+        {
+          fieldId: "event",
+          fields: [{ fieldId: "category", kind: "relation", referencedApiEndpoint: "categories" }],
+        },
+      ],
+    };
+    const post = (product: string, event: string) => [
+      {
+        id: "p1",
+        title: "First post",
+        blocks: [
+          { fieldId: "product", category: { id: product } },
+          { fieldId: "event", category: { id: event } },
+        ],
+      },
+    ];
+    const diff = diffContentSnapshots(
+      snapshot({ pulledAt: BEFORE, postsApi: api, posts: post("A", "B") }),
+      snapshot({ pulledAt: AFTER, postsApi: api, posts: post("B", "A") }),
+    );
+    expect(diff.movedReferences).toEqual([]);
+    expect(diff.addedReferences).toHaveLength(2);
+    expect(diff.removedReferences).toHaveLength(2);
+  });
+
   it("does not report contents of an endpoint outside one scope as removed", () => {
     const diff = diffContentSnapshots(
       snapshot({ pulledAt: BEFORE, news: "scanned" }),

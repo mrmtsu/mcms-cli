@@ -95,6 +95,13 @@ export type ReferenceIndexField = {
   fieldPath: string;
   /** Whether the field holds several references. */
   multiple: boolean;
+  /**
+   * Custom field definition ids along the path, as in DiagramRelation.
+   * Two definitions in one repeater can share a field id, so the
+   * concrete path alone does not identify which definition a place
+   * belongs to.
+   */
+  definitionPath: (string | null)[];
   /** Referenced ids in order; a single relation yields at most one. */
   ids: string[];
   /**
@@ -275,6 +282,7 @@ export function buildReferenceIndex(
             to: relation.to,
             fieldPath: instance.fieldPath,
             multiple: instance.multiple,
+            definitionPath: relation.definitionPath,
             ids: instance.ids,
             targetDisplayNames: instance.targetDisplayNames,
           });
