@@ -277,7 +277,8 @@ Choose the rendering technology from the runtime environment and the user's pref
 
 - Never present unchecked data as zero. Carry the investigation scope and uncertainty into the view: show what was checked, what was not, and why (`unknownEndpoints`, `scope`, `warnings`).
 - Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.
-- Show display names, not IDs alone. `content references`, `content merge-plan` and `content graph` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; if other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.
+- Show display names, not IDs alone. `content references`, `content merge-plan` and `content graph` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; merge-plan also carries an `entities` dictionary nested by endpoint (`entities[endpoint][contentId]`) labelling every id in its before/after lists, so labels never need a second lookup. If other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.
+- To offer merge candidates (for example which categories to consolidate), take them from `content graph` nodes filtered to the endpoint, using each node's `displayName`, `referencingContents` and `incomingEdges` to rank them; then simulate the chosen pair with `content merge-plan --from <id> --to <id>` (add `--only-changed` when only the affected contents matter, and read `filter.returnedContents` against the unfiltered `summary`). Both steps work offline from one snapshot.
 
 ## Notes for this repository
 
