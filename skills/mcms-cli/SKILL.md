@@ -35,6 +35,8 @@ microcms api create --file api-schema.json --dry-run --json
 microcms api create --file api-schema.json --json
 microcms validate blogs --file payload.json --json
 microcms content doctor --json                                                   # read-only health checks over existing contents
+microcms content references categories <contentId> --json                        # who references this content (read-only)
+microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing
 microcms content create blogs --file payload.json --dry-run --json
 microcms content create blogs --file payload.json --json
 ```
