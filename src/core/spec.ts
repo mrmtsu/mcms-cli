@@ -326,7 +326,7 @@ const COMMANDS: CommandSpec[] = [
     args: [],
     options: ["--out <path>", "--endpoints <list>", "--full"],
     readOnly: true,
-    relatedCommands: ["content references", "content merge-plan", "schema pull"],
+    relatedCommands: ["content references", "content merge-plan", "content graph", "schema pull"],
   },
   {
     path: "content references",
@@ -338,6 +338,7 @@ const COMMANDS: CommandSpec[] = [
     relatedCommands: [
       "schema relations",
       "content merge-plan",
+      "content graph",
       "content snapshot",
       "content doctor",
     ],
@@ -355,7 +356,26 @@ const COMMANDS: CommandSpec[] = [
       "--snapshot <path>",
     ],
     readOnly: true,
-    relatedCommands: ["content references", "content snapshot", "schema relations"],
+    relatedCommands: [
+      "content references",
+      "content graph",
+      "content snapshot",
+      "schema relations",
+    ],
+  },
+  {
+    path: "content graph",
+    description:
+      "list the real-data reference graph of the service as JSON: scanned contents as nodes (endpoint, contentId, displayName, incoming/outgoing edge counts), concrete reference places as edges (field path with repeater indexes, list position, single/multiple, target display name and status), per-endpoint aggregates and a summary; default scope is every API with no record cap, --endpoints narrows it; unreadable endpoints keep null counts and are reported as unknown, not zero; targets in scanned endpoints but absent from published contents are not-found, targets in unscanned endpoints are unknown unless an expanded value carried the name; --snapshot analyzes a saved content snapshot offline",
+    args: [],
+    options: ["--endpoints <list>", "--snapshot <path>"],
+    readOnly: true,
+    relatedCommands: [
+      "content references",
+      "content merge-plan",
+      "content snapshot",
+      "schema relations",
+    ],
   },
   {
     path: "content push",

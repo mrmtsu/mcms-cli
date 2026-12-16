@@ -21,6 +21,7 @@ import {
   type ContentSnapshot,
   type SnapshotEndpointInput,
 } from "../core/content-snapshot.js";
+import { buildContentGraph } from "../core/content-graph.js";
 import { CliError } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { readJsonFile } from "../core/io.js";
@@ -38,6 +39,7 @@ type MergePlanOptions = {
   snapshot?: string;
 };
 type SnapshotOptions = { endpoints?: string; out: string; full?: boolean };
+type GraphOptions = { endpoints?: string; snapshot?: string };
 
 type UnknownEndpoint = { endpoint: string; reason: string };
 
@@ -79,6 +81,22 @@ type ScanResult = {
   requestId: string | null;
   warnings: string[];
   targetLookup: TargetLookup;
+};
+
+/** Everything one graph run needs, from the live service or a snapshot. */
+type GraphScan = {
+  index: ReferenceIndex;
+  /** Every endpoint in scope, including unreadable ones. */
+  scopeEndpoints: string[];
+  scannedEndpoints: string[];
+  unknownEndpoints: UnknownEndpoint[];
+  recordsScanned: number;
+  publishedOnly: boolean;
+  serviceDomain: string | null;
+  checkedAt: string;
+  source: ScanResult["source"];
+  requestId: string | null;
+  warnings: string[];
 };
 
 export function registerContentReferenceCommands(content: Command): void {
@@ -244,6 +262,46 @@ export function registerContentReferenceCommands(content: Command): void {
             scope: scopeOf(scan),
             summary: { ...plan.summary, unknownEndpoints: scan.unknownEndpoints.length },
             contents: plan.contents,
+            unknownEndpoints: scan.unknownEndpoints,
+            warnings: scan.warnings,
+          },
+          scan.requestId,
+        );
+      }),
+    );
+
+  content
+    .command("graph")
+    .option("--endpoints <list>", "comma-separated endpoints to scan (default: all APIs)")
+    .option("--snapshot <path>", "analyze a saved content snapshot instead of the live service")
+    .description(
+      "List the real-data reference graph: contents as nodes, reference places as edges (read-only)",
+    )
+    .action(
+      withCommandContext(async (ctx, options: GraphOptions) => {
+        const scan = await scanGraph(ctx, options);
+        const graph = buildContentGraph(scan.index, {
+          endpoints: scan.scopeEndpoints,
+          unknownEndpoints: scan.unknownEndpoints,
+        });
+        printSuccess(
+          ctx,
+          {
+            operation: "content.graph",
+            serviceDomain: scan.serviceDomain,
+            checkedAt: scan.checkedAt,
+            source: scan.source,
+            scope: {
+              endpoints: scan.scopeEndpoints,
+              scannedEndpoints: scan.scannedEndpoints,
+              recordsScanned: scan.recordsScanned,
+              publishedOnly: scan.publishedOnly,
+              complete: scan.unknownEndpoints.length === 0,
+            },
+            summary: graph.summary,
+            endpointSummary: graph.endpointSummary,
+            nodes: graph.nodes,
+            edges: graph.edges,
             unknownEndpoints: scan.unknownEndpoints,
             warnings: scan.warnings,
           },
@@ -421,18 +479,22 @@ const PUBLISHED_ONLY_WARNING =
   "Only published contents returned by the Content API were scanned. " +
   "References from drafts are not included.";
 
-function unknownWarning(unknown: UnknownEndpoint): string {
+function unknownWarning(unknown: UnknownEndpoint, purpose: "target" | "graph" = "target"): string {
   if (unknown.reason.startsWith("schema: ")) {
     const reason = unknown.reason.slice("schema: ".length);
     return (
       `Could not fetch the schema for "${unknown.endpoint}" (${reason}); ` +
-      "whether it references the target is unknown."
+      (purpose === "graph"
+        ? "its contents and references are unknown, not zero."
+        : "whether it references the target is unknown.")
     );
   }
   const reason = unknown.reason.startsWith("contents: ")
     ? unknown.reason.slice("contents: ".length)
     : unknown.reason;
-  return `Could not scan "${unknown.endpoint}" (${reason}); references from it are unknown, not zero.`;
+  return purpose === "graph"
+    ? `Could not scan "${unknown.endpoint}" (${reason}); its contents and references are unknown, not zero.`
+    : `Could not scan "${unknown.endpoint}" (${reason}); references from it are unknown, not zero.`;
 }
 
 /**
@@ -483,7 +545,7 @@ function buildScan(params: {
     .sort((a, b) => a.endpoint.localeCompare(b.endpoint));
   const warnings = [...(params.leadingWarnings ?? [])];
   if (params.publishedOnly) warnings.push(PUBLISHED_ONLY_WARNING);
-  warnings.push(...unknownEndpoints.map(unknownWarning));
+  warnings.push(...unknownEndpoints.map((unknown) => unknownWarning(unknown)));
   return {
     index: buildReferenceIndex(scanned, relations, displayNameFieldsByEndpoint(model.endpoints)),
     candidateEndpoints,
@@ -628,6 +690,175 @@ async function scanLive(
       unknownEndpoints,
       scopeEndpoints: discovered.endpoints,
     },
+  });
+}
+
+/**
+ * Build the graph scan from schemas, contents and the endpoints that
+ * could not be read. Unlike the target scan, every in-scope endpoint's
+ * contents are nodes, so all of them are scanned, not only endpoints
+ * that can reference something. The default scope is every API with no
+ * record cap: a graph that silently stopped partway would present
+ * unchecked contents as unreferenced. --endpoints narrows the scope
+ * explicitly, and the output states the scope either way.
+ */
+function buildGraphScan(params: {
+  apis: { endpoint: string; api: unknown }[];
+  contents: Map<string, Record<string, unknown>[]>;
+  unknownEndpoints: UnknownEndpoint[];
+  scopeEndpoints: string[];
+  narrowed: boolean;
+  publishedOnly: boolean;
+  serviceDomain: string | null;
+  checkedAt: string;
+  source: ScanResult["source"];
+  requestId: string | null;
+  leadingWarnings?: string[];
+}): GraphScan {
+  const model = buildSchemaDiagramModel(params.apis);
+  const scanned: ScannedEndpoint[] = [];
+  const scannedEndpoints: string[] = [];
+  let recordsScanned = 0;
+  for (const endpoint of params.scopeEndpoints) {
+    const records = params.contents.get(endpoint);
+    if (records === undefined) continue;
+    scanned.push({ endpoint, records });
+    scannedEndpoints.push(endpoint);
+    recordsScanned += records.length;
+  }
+  const unknownEndpoints = [...params.unknownEndpoints].sort((a, b) =>
+    a.endpoint.localeCompare(b.endpoint),
+  );
+  const warnings = [...(params.leadingWarnings ?? [])];
+  if (params.publishedOnly) warnings.push(PUBLISHED_ONLY_WARNING);
+  if (params.narrowed) {
+    warnings.push(
+      `The graph is limited to the endpoints in scope (${params.scopeEndpoints.join(", ")}); ` +
+        "contents outside that scope appear only as edge targets, without nodes.",
+    );
+  }
+  warnings.push(...unknownEndpoints.map((unknown) => unknownWarning(unknown, "graph")));
+  if (unknownEndpoints.length > 0) {
+    warnings.push(
+      "Counts cover the scanned endpoints only; contents in unreadable endpoints " +
+        "may reference nodes counted as unreferenced here.",
+    );
+  }
+  return {
+    index: buildReferenceIndex(
+      scanned,
+      model.relations,
+      displayNameFieldsByEndpoint(model.endpoints),
+    ),
+    scopeEndpoints: params.scopeEndpoints,
+    scannedEndpoints,
+    unknownEndpoints,
+    recordsScanned,
+    publishedOnly: params.publishedOnly,
+    serviceDomain: params.serviceDomain,
+    checkedAt: params.checkedAt,
+    source: params.source,
+    requestId: params.requestId,
+    warnings,
+  };
+}
+
+async function scanGraph(ctx: RuntimeContext, options: GraphOptions): Promise<GraphScan> {
+  if (options.snapshot) {
+    const snapshot = parseContentSnapshot(await readJsonFile(options.snapshot), options.snapshot);
+    return graphFromSnapshot(snapshot, options.snapshot, options.endpoints);
+  }
+  return graphLive(ctx, options.endpoints);
+}
+
+function graphFromSnapshot(
+  snapshot: ContentSnapshot,
+  path: string,
+  endpointsOption: string | undefined,
+): GraphScan {
+  const selected = parseCsv(endpointsOption);
+  const scopeNames = snapshot.scope.endpoints.map((entry) => entry.endpoint);
+  for (const endpoint of selected) {
+    if (!scopeNames.includes(endpoint)) {
+      throw new CliError({
+        code: "INVALID_INPUT",
+        message:
+          `Endpoint "${endpoint}" is not in snapshot ${path}. ` +
+          `Snapshot scope: ${scopeNames.join(", ")}.`,
+        exitCode: EXIT_CODE.INVALID_INPUT,
+      });
+    }
+  }
+  const inScope = (endpoint: string) => selected.length === 0 || selected.includes(endpoint);
+  return buildGraphScan({
+    apis: snapshot.apis.filter((entry) => inScope(entry.endpoint)),
+    contents: new Map(
+      snapshot.contents
+        .filter((entry) => inScope(entry.endpoint))
+        .map((entry) => [entry.endpoint, entry.records]),
+    ),
+    unknownEndpoints: snapshot.scope.unknownEndpoints.filter((entry) => inScope(entry.endpoint)),
+    scopeEndpoints: selected.length === 0 ? scopeNames : selected,
+    narrowed: selected.length > 0,
+    publishedOnly: snapshot.scope.publishedOnly,
+    serviceDomain: snapshot.serviceDomain,
+    checkedAt: snapshot.pulledAt,
+    source: { kind: "snapshot", path, pulledAt: snapshot.pulledAt, full: snapshot.scope.full },
+    requestId: null,
+    leadingWarnings: [
+      `Analyzed the snapshot pulled at ${snapshot.pulledAt} (${path}); ` +
+        "the live service may have changed since.",
+    ],
+  });
+}
+
+/**
+ * Fetch every in-scope schema and the published contents of every
+ * endpoint whose schema could be read. Endpoints that cannot be read
+ * are reported as unknown with null counts, never as zero contents.
+ */
+async function graphLive(
+  ctx: RuntimeContext,
+  endpointsOption: string | undefined,
+): Promise<GraphScan> {
+  const discovered = await discoverEndpoints(ctx, endpointsOption);
+  let requestId = discovered.requestId;
+  const unknownEndpoints: UnknownEndpoint[] = [];
+  const apis: { endpoint: string; api: unknown }[] = [];
+  for (const endpoint of discovered.endpoints) {
+    try {
+      const info = await getApiInfo(ctx, endpoint);
+      requestId = info.requestId ?? requestId;
+      apis.push({ endpoint, api: info.data });
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      unknownEndpoints.push({ endpoint, reason: `schema: ${reason}` });
+    }
+  }
+
+  const contents = new Map<string, Record<string, unknown>[]>();
+  for (const { endpoint } of apis) {
+    try {
+      const fetched = await fetchAllContents(ctx, endpoint);
+      requestId = fetched.requestId ?? requestId;
+      contents.set(endpoint, fetched.records);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      unknownEndpoints.push({ endpoint, reason: `contents: ${reason}` });
+    }
+  }
+
+  return buildGraphScan({
+    apis,
+    contents,
+    unknownEndpoints,
+    scopeEndpoints: discovered.endpoints,
+    narrowed: parseCsv(endpointsOption).length > 0,
+    publishedOnly: true,
+    serviceDomain: ctx.serviceDomain ?? null,
+    checkedAt: new Date().toISOString(),
+    source: { kind: "live" },
+    requestId,
   });
 }
 

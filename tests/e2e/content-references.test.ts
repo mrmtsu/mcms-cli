@@ -395,6 +395,120 @@ describe("content references and merge-plan", () => {
     expect(body.data.warnings.join("\n")).toContain("not in the snapshot scope");
   });
 
+  it("lists the reference graph and keeps news unknown", () => {
+    const result = runCli(["content", "graph", "--json"], env(mockStorePath()));
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.operation).toBe("content.graph");
+    expect(body.data.source).toEqual({ kind: "live" });
+    expect(body.data.scope).toEqual({
+      endpoints: ["categories", "news", "posts"],
+      scannedEndpoints: ["categories", "posts"],
+      recordsScanned: 5,
+      publishedOnly: true,
+      complete: false,
+    });
+    expect(body.data.summary).toEqual({
+      nodes: 5,
+      edges: 4,
+      referencedNodes: 2,
+      unreferencedNodes: 3,
+      missingTargets: 0,
+      unscannedTargets: 0,
+      unknownEndpoints: 1,
+    });
+    expect(body.data.endpointSummary).toEqual([
+      {
+        endpoint: "categories",
+        nodes: 2,
+        outgoingEdges: 0,
+        incomingEdges: 4,
+        unreferencedNodes: 0,
+      },
+      {
+        endpoint: "news",
+        nodes: null,
+        outgoingEdges: null,
+        incomingEdges: null,
+        unreferencedNodes: null,
+      },
+      { endpoint: "posts", nodes: 3, outgoingEdges: 4, incomingEdges: 0, unreferencedNodes: 3 },
+    ]);
+    const a = body.data.nodes.find(
+      (node: { endpoint: string; contentId: string }) =>
+        node.endpoint === "categories" && node.contentId === "A",
+    );
+    expect(a).toMatchObject({ displayName: "A", incomingEdges: 2, referencingContents: 2 });
+    expect(body.data.edges[0]).toEqual({
+      fromEndpoint: "posts",
+      fromContentId: "p1",
+      fromDisplayName: "First post",
+      fieldPath: "categories",
+      index: 0,
+      multiple: true,
+      toEndpoint: "categories",
+      toContentId: "A",
+      toDisplayName: "A",
+      toDisplayNameStatus: "resolved",
+    });
+    expect(body.data.unknownEndpoints[0].endpoint).toBe("news");
+  });
+
+  it("reproduces the graph offline from a snapshot", () => {
+    const path = mockStorePath();
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-graph-"));
+    const snapshotPath = join(dir, "snapshot.json");
+    const live = JSON.parse(runCli(["content", "graph", "--json"], env(path)).stdout).data;
+    const saved = runCli(["content", "snapshot", "--out", snapshotPath, "--json"], env(path));
+    expect(saved.code).toBe(0);
+
+    const result = runCli(["content", "graph", "--snapshot", snapshotPath, "--json"], {
+      MICROCMS_SERVICE_DOMAIN: "",
+      MICROCMS_API_KEY: "",
+    });
+    expect(result.code).toBe(0);
+    const offline = JSON.parse(result.stdout).data;
+    expect(offline.nodes).toEqual(live.nodes);
+    expect(offline.edges).toEqual(live.edges);
+    expect(offline.summary).toEqual(live.summary);
+    expect(offline.endpointSummary).toEqual(live.endpointSummary);
+    expect(offline.scope).toEqual(live.scope);
+    expect(offline.unknownEndpoints).toEqual(live.unknownEndpoints);
+    expect(offline.source.kind).toBe("snapshot");
+    expect(offline.checkedAt).toBe(offline.source.pulledAt);
+  });
+
+  it("narrows the graph with --endpoints and leaves outside targets unknown", () => {
+    const result = runCli(
+      ["content", "graph", "--endpoints", "posts", "--json"],
+      env(mockStorePath()),
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.scope).toMatchObject({
+      endpoints: ["posts"],
+      scannedEndpoints: ["posts"],
+      recordsScanned: 3,
+      complete: true,
+    });
+    expect(body.data.summary).toMatchObject({
+      nodes: 3,
+      edges: 4,
+      unscannedTargets: 2,
+      missingTargets: 0,
+      unknownEndpoints: 0,
+    });
+    // The mock relation values carry no expanded label, and categories
+    // was not scanned, so the target names stay unknown.
+    expect(
+      body.data.edges.every(
+        (edge: { toDisplayName: string | null; toDisplayNameStatus: string }) =>
+          edge.toDisplayName === null && edge.toDisplayNameStatus === "unknown",
+      ),
+    ).toBe(true);
+    expect(body.data.warnings.join("\n")).toContain("limited to the endpoints in scope");
+  });
+
   it("rejects merging a content into itself", () => {
     const result = runCli(
       ["content", "merge-plan", "categories", "--from", "A", "--to", "A", "--json"],

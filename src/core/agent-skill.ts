@@ -32,6 +32,8 @@ const QUICK_START_COMMANDS = [
   "microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot",
   "microcms content merge-plan categories --from <id> --to <id> --json              # simulate a merge, writes nothing",
   "microcms content merge-plan categories --from <id> --to <id> --snapshot snapshot.json --json  # same, offline",
+  "microcms content graph --json                                                   # real-data reference graph: nodes, edges, aggregates (read-only)",
+  "microcms content graph --snapshot snapshot.json --json                          # same, offline from a snapshot",
   "microcms content create blogs --file payload.json --dry-run --json",
   "microcms content create blogs --file payload.json --json",
 ] as const;
@@ -194,7 +196,7 @@ export function renderMcmsCliSkill(): string {
     "- Understand API relationships: a reference diagram (`schema relations` / `schema diagram`).",
   );
   lines.push(
-    "- See where real contents are used: a reference graph or reverse-lookup list (`content references`).",
+    "- See where real contents are used: a reference graph (`content graph`) or reverse-lookup list (`content references`).",
   );
   lines.push(
     "- Check the impact of a change: a before/after comparison (`content merge-plan`, `content doctor`).",
@@ -216,7 +218,7 @@ export function renderMcmsCliSkill(): string {
     "- Keep selection separate from execution approval. A choice made in a generated UI is not permission to write; execution still goes through `--dry-run` and separate confirmation.",
   );
   lines.push(
-    "- Show display names, not IDs alone. `content references` and `content merge-plan` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; if other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.",
+    "- Show display names, not IDs alone. `content references`, `content merge-plan` and `content graph` include `displayName` for the target and each referencing content, with `displayNameStatus` (`resolved` / `none` / `not-found` / `unknown`) saying why a name is missing; if other JSON has IDs without display names, resolve names before showing candidates. Do not make the user judge by ID alone.",
   );
   lines.push("");
   lines.push("## Notes for this repository");
