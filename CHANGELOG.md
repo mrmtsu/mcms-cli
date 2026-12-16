@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-16
+
 ### Added
 
 - Added `content snapshot diff <before.json> <after.json>` to compare two saved snapshots offline and report what changed as JSON (read-only): contents added or removed per endpoint with display names, display name changes, reference places added, removed or moved by repeater reordering (`movedReferences`, with before/after field paths; relationList reordering alone is not a change, and a move still counts toward `hasDiff`), relation fields added or removed, and per-endpoint and total aggregates. Only endpoints scanned in both snapshots are compared; endpoints outside one scope or unreadable in one snapshot are listed as not compared with the state on each side, never as added or removed contents, and snapshots from different services are rejected. Reduced snapshots cannot detect body or other field edits and say so in `warnings`; two `--full` snapshots also report changed top-level field names per content, never values. `--exit-code` returns exit code 1 when differences are found, like `schema diff --exit-code`.
