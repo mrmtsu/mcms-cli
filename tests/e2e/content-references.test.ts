@@ -39,6 +39,44 @@ function mockStorePath(): string {
   return path;
 }
 
+// p1 = [A, C], p2 = [A], p3 = [B]: C is neither the merge source nor
+// the target, so its label can only come through the entities dictionary.
+function mockStoreWithThirdCategoryPath(): string {
+  const workDir = mkdtempSync(join(tmpdir(), "microcms-cli-references-"));
+  const path = join(workDir, "mock-content-store.json");
+  writeFileSync(
+    path,
+    JSON.stringify({
+      nextId: 10,
+      endpoints: {
+        categories: {
+          A: { name: "Category A" },
+          B: { name: "Category B" },
+          C: { name: "Category C" },
+        },
+        posts: {
+          p1: { title: "First post", categories: [{ id: "A" }, { id: "C" }] },
+          p2: { categories: [{ id: "A" }] },
+          p3: { categories: [{ id: "B" }] },
+        },
+        news: { n1: { categories: [{ id: "A" }] } },
+      },
+      schemas: {
+        categories: { apiFields: [{ fieldId: "name", kind: "text" }] },
+        posts: {
+          apiFields: [
+            { fieldId: "title", kind: "text" },
+            { fieldId: "categories", kind: "relationList", referencedApiEndpoint: "categories" },
+          ],
+        },
+        news: { __mockErrorStatus: 403 },
+      },
+    }),
+    "utf8",
+  );
+  return path;
+}
+
 function env(path: string) {
   return {
     MICROCMS_SERVICE_DOMAIN: "mock",
@@ -507,6 +545,162 @@ describe("content references and merge-plan", () => {
       ),
     ).toBe(true);
     expect(body.data.warnings.join("\n")).toContain("limited to the endpoints in scope");
+  });
+
+  it("labels every before/after id through entities, including other categories", () => {
+    const result = runCli(
+      ["content", "merge-plan", "categories", "--from", "A", "--to", "B", "--json"],
+      env(mockStoreWithThirdCategoryPath()),
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.filter).toEqual({ onlyChanged: false, returnedContents: 3 });
+    expect(body.data.entities).toEqual({
+      categories: {
+        A: { displayName: "Category A", displayNameStatus: "resolved" },
+        B: { displayName: "Category B", displayNameStatus: "resolved" },
+        C: { displayName: "Category C", displayNameStatus: "resolved" },
+      },
+    });
+    const p1 = body.data.contents.find((item: { contentId: string }) => item.contentId === "p1");
+    expect(p1.fields[0]).toMatchObject({ before: ["A", "C"], after: ["B", "C"] });
+  });
+
+  it("narrows contents with --only-changed and keeps the whole summary", () => {
+    const path = mockStoreWithThirdCategoryPath();
+    const result = runCli(
+      [
+        "content",
+        "merge-plan",
+        "categories",
+        "--from",
+        "A",
+        "--to",
+        "B",
+        "--only-changed",
+        "--json",
+      ],
+      env(path),
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.contents.map((item: { contentId: string }) => item.contentId)).toEqual([
+      "p1",
+      "p2",
+    ]);
+    expect(body.data.filter).toEqual({ onlyChanged: true, returnedContents: 2 });
+    // The summary still describes the whole plan, including p3.
+    expect(body.data.summary).toMatchObject({
+      scannedContents: 3,
+      changedContents: 2,
+      targetContentsBefore: 1,
+      targetContentsAfter: 3,
+      unknownEndpoints: 1,
+    });
+    expect(Object.keys(body.data.entities.categories)).toEqual(["A", "B", "C"]);
+
+    // Combined with --exclude: p1 stays, so only p2 is returned.
+    const excluded = runCli(
+      [
+        "content",
+        "merge-plan",
+        "categories",
+        "--from",
+        "A",
+        "--to",
+        "B",
+        "--only-changed",
+        "--exclude",
+        "posts:p1",
+        "--endpoints",
+        "posts",
+        "--json",
+      ],
+      env(path),
+    );
+    expect(excluded.code).toBe(0);
+    const excludedBody = JSON.parse(excluded.stdout);
+    expect(excludedBody.data.contents.map((item: { contentId: string }) => item.contentId)).toEqual(
+      ["p2"],
+    );
+    expect(excludedBody.data.filter).toEqual({ onlyChanged: true, returnedContents: 1 });
+    expect(excludedBody.data.summary).toMatchObject({
+      changedContents: 1,
+      remainingSourceContents: 1,
+      unknownEndpoints: 0,
+    });
+    expect(excludedBody.data.scope.scannedEndpoints).toEqual(["posts"]);
+  });
+
+  it("reproduces --only-changed and entities offline from a snapshot", () => {
+    const path = mockStoreWithThirdCategoryPath();
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const snapshotPath = join(dir, "snapshot.json");
+    const args = [
+      "content",
+      "merge-plan",
+      "categories",
+      "--from",
+      "A",
+      "--to",
+      "B",
+      "--only-changed",
+      "--json",
+    ];
+    const live = JSON.parse(runCli(args, env(path)).stdout).data;
+    const saved = runCli(["content", "snapshot", "--out", snapshotPath, "--json"], env(path));
+    expect(saved.code).toBe(0);
+
+    // Offline: no service domain, no API key, no mock store, so any
+    // external request would fail instead of silently succeeding.
+    const result = runCli([...args.slice(0, -1), "--snapshot", snapshotPath, "--json"], {
+      MICROCMS_SERVICE_DOMAIN: "",
+      MICROCMS_API_KEY: "",
+      MICROCMS_CONTENT_MOCK_FILE: join(dir, "missing.json"),
+    });
+    expect(result.code).toBe(0);
+    const offline = JSON.parse(result.stdout).data;
+    expect(offline.contents).toEqual(live.contents);
+    expect(offline.filter).toEqual(live.filter);
+    expect(offline.entities).toEqual(live.entities);
+    expect(offline.summary).toEqual(live.summary);
+    expect(offline.source.kind).toBe("snapshot");
+  });
+
+  it("keeps entity names unknown when the snapshot never captured their endpoint", () => {
+    const dir = mkdtempSync(join(tmpdir(), "microcms-cli-snapshot-"));
+    const snapshotPath = join(dir, "posts-only.json");
+    const saved = runCli(
+      ["content", "snapshot", "--out", snapshotPath, "--endpoints", "posts", "--json"],
+      env(mockStoreWithThirdCategoryPath()),
+    );
+    expect(saved.code).toBe(0);
+
+    const result = runCli(
+      [
+        "content",
+        "merge-plan",
+        "categories",
+        "--from",
+        "A",
+        "--to",
+        "B",
+        "--snapshot",
+        snapshotPath,
+        "--json",
+      ],
+      { MICROCMS_SERVICE_DOMAIN: "", MICROCMS_API_KEY: "" },
+    );
+    expect(result.code).toBe(0);
+    const body = JSON.parse(result.stdout);
+    expect(body.data.entities).toEqual({
+      categories: {
+        A: { displayName: null, displayNameStatus: "unknown" },
+        B: { displayName: null, displayNameStatus: "unknown" },
+        C: { displayName: null, displayNameStatus: "unknown" },
+      },
+    });
+    expect(body.data.target.fromDisplayNameStatus).toBe("unknown");
   });
 
   it("rejects merging a content into itself", () => {

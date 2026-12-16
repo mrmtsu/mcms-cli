@@ -532,6 +532,51 @@ export function planMergeFromIndex(
 }
 
 /**
+ * Display names for every id a merge plan mentions, nested by endpoint:
+ * entities[endpoint][contentId]. The before/after lists stay plain id
+ * arrays, so a view resolves a label through this dictionary instead of
+ * re-fetching or guessing from the id alone.
+ */
+export type MergePlanEntities = Record<string, Record<string, ContentDisplayName>>;
+
+/**
+ * Every referenced id appearing in the given plan contents' before/after
+ * lists, plus any extra ids the caller always wants labelled (the merge
+ * source and target). All of them belong to the merge target endpoint:
+ * the plan only considers fields pointing there.
+ */
+export function mergePlanEntityIds(
+  contents: MergeContentPlan[],
+  extraIds: string[] = [],
+): string[] {
+  const ids = new Set<string>(extraIds);
+  for (const content of contents) {
+    for (const field of content.fields) {
+      for (const id of field.before) ids.add(id);
+      for (const id of field.after) ids.add(id);
+    }
+  }
+  return [...ids].sort();
+}
+
+/**
+ * Assemble the entities dictionary for one endpoint from resolved display
+ * names. Ids without a resolution stay unknown rather than being dropped,
+ * so "not checked" is never mistaken for "no name".
+ */
+export function buildMergePlanEntities(
+  endpoint: string,
+  ids: string[],
+  resolved: ReadonlyMap<string, ContentDisplayName>,
+): MergePlanEntities {
+  const byId: Record<string, ContentDisplayName> = {};
+  for (const id of [...ids].sort()) {
+    byId[id] = resolved.get(id) ?? { displayName: null, displayNameStatus: "unknown" };
+  }
+  return { [endpoint]: byId };
+}
+
+/**
  * Simulate merging sourceId into targetId across the scanned contents.
  * See planMergeFromIndex for the rules.
  */

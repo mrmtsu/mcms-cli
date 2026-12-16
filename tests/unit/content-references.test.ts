@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildMergePlanEntities,
   buildReferenceIndex,
   collectContentReferences,
   displayNameFieldId,
   displayNameFromRecord,
   expandedTargetDisplayName,
+  mergePlanEntityIds,
   planContentMerge,
   type ScannedEndpoint,
 } from "../../src/core/content-references.js";
@@ -378,5 +380,45 @@ describe("display names", () => {
     ];
     const index = buildReferenceIndex(scanned, RELATIONS, new Map([["posts", "title"]]));
     expect(expandedTargetDisplayName(index, "categories", "A")).toBeNull();
+  });
+});
+
+describe("merge-plan entities", () => {
+  it("collects every id in before/after, not only the merge source and target", () => {
+    const scanned: ScannedEndpoint[] = [
+      {
+        endpoint: "posts",
+        records: [
+          { id: "p1", categories: [{ id: "A" }, { id: "C" }] },
+          { id: "p2", categories: [{ id: "A" }] },
+          { id: "p3", categories: [{ id: "B" }] },
+        ],
+      },
+    ];
+    const plan = planContentMerge(scanned, RELATIONS, "A", "B");
+    expect(mergePlanEntityIds(plan.contents, ["A", "B"])).toEqual(["A", "B", "C"]);
+    // Only-changed returns p1 and p2; B still appears through the extra ids.
+    const changed = plan.contents.filter((item) => item.changed);
+    expect(changed.map((item) => item.contentId)).toEqual(["p1", "p2"]);
+    expect(mergePlanEntityIds(changed, ["A", "B"])).toEqual(["A", "B", "C"]);
+  });
+
+  it("nests entities by endpoint and keeps unresolved ids unknown", () => {
+    const entities = buildMergePlanEntities(
+      "categories",
+      ["B", "A", "ZZZ"],
+      new Map([
+        ["A", { displayName: "Category A", displayNameStatus: "resolved" as const }],
+        ["B", { displayName: null, displayNameStatus: "none" as const }],
+      ]),
+    );
+    expect(entities).toEqual({
+      categories: {
+        A: { displayName: "Category A", displayNameStatus: "resolved" },
+        B: { displayName: null, displayNameStatus: "none" },
+        ZZZ: { displayName: null, displayNameStatus: "unknown" },
+      },
+    });
+    expect(Object.keys(entities.categories)).toEqual(["A", "B", "ZZZ"]);
   });
 });
