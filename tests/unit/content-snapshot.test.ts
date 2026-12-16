@@ -84,6 +84,21 @@ describe("content snapshot", () => {
     expect(parseContentSnapshot(JSON.parse(JSON.stringify(snapshot)))).toEqual(snapshot);
   });
 
+  it("does not store the body when it is the only text field", () => {
+    const api = { apiFields: [{ fieldId: "body", kind: "text" }] };
+    const records = [{ id: "n1", body: "the whole article body" }];
+    const snapshot = buildContentSnapshot({
+      endpoints: [{ endpoint: "notes", api, records }],
+    });
+    expect(snapshot.contents).toEqual([{ endpoint: "notes", records: [{ id: "n1" }] }]);
+    expect(JSON.stringify(snapshot)).not.toContain("the whole article body");
+    const full = buildContentSnapshot({
+      full: true,
+      endpoints: [{ endpoint: "notes", api, records }],
+    });
+    expect(full.contents).toEqual([{ endpoint: "notes", records }]);
+  });
+
   it("stores records as fetched with full", () => {
     const snapshot = buildSnapshot(true);
     expect(snapshot.scope.full).toBe(true);
