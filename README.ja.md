@@ -26,6 +26,68 @@ npm i -g @mrmtsu/mcms-cli
 npx @mrmtsu/mcms-cli --help
 ```
 
+## まず試す（読み取り専用）
+
+mcms-cli はコンテンツ運用の状態を JSON で返し、画面は利用者や AI が自由に作る、という考え方で作られています。最初は書き込みを一切せず、読み取り専用のチェック2件から試せます。前提は「インストール」に書いた対応バージョンの Node.js と、bash や zsh などのシェルです。
+
+1. インストールする（どちらか一方）
+
+```bash
+npm i -g @mrmtsu/mcms-cli
+```
+
+```bash
+# mise を使う場合はこちら
+mise use -g npm:@mrmtsu/mcms-cli
+```
+
+```bash
+microcms --version   # 例: 0.12.0 のようにバージョンが表示されれば成功です
+```
+
+2. プロファイルを設定する
+
+`<service-domain>` は、サービスの URL `https://<service-domain>.microcms.io` の `<service-domain>` 部分です。`my-service` は任意のプロファイル名です。API キーは microCMS の管理画面で発行し、書き込み権限のないものを推奨します。以下の2件には、コンテンツの取得（GET）と、マネジメント API の API 一覧・スキーマ取得・メディア一覧の権限が必要です。
+
+```bash
+microcms auth profile add my-service --service-domain <service-domain> --set-default --json
+# profile add は service domain のみ保存します。API キーは login で保存します（入力は表示されません）。
+microcms auth login --profile my-service --prompt --json
+microcms auth status --json
+```
+
+`auth status` の出力で `"apiKeyAvailable": true` になっていることを確認してください。`false` の場合（keychain のない環境では login がキーを保存できません）は、環境変数でキーを渡します。次のコマンドはキーを表示せずに読み取るため、シェル履歴にも残りません。
+
+```bash
+read -s MICROCMS_API_KEY && export MICROCMS_API_KEY
+microcms auth status --json   # apiKeyAvailable: true を再確認
+```
+
+3. 読み取り専用でチェックする
+
+```bash
+# 必須フィールドの空、参照切れ、未参照コンテンツなどの健全性チェック
+microcms content doctor --profile my-service --json > doctor.json
+# 公開中コンテンツから参照されていないメディアの候補
+microcms media unused --profile my-service --json > media-unused.json
+```
+
+どちらもサービスへ書き込みません。実行後は、2つのファイルが空でなく、先頭付近に `"ok": true` があることを確認してください。失敗した場合はエラーが画面（stderr）に表示され、ファイルは空のまま残ります。空のファイルを次の手順で AI に渡さないでください。
+
+結果の読み方はコマンドごとに違います。`content doctor` は `summary`（errors / warnings / infos の件数）と、エンドポイントごとの `checked` / `totalCount` で、どこまで確認できたかを見ます。`media unused` は `scope`（走査した範囲と `complete`）と `warnings`、`summary.unknown`（確認できなかった件数）を見ます。確認できなかったものは 0 件ではなく未確認として報告されます。また、`media unused` が走査するのは公開中コンテンツだけなので、下書きや microCMS 外からのみ参照されているメディアも候補に残ります。その旨の警告は常に出ますが、想定内のものです。
+
+4. 結果の JSON を AI に渡して運用画面を作らせる
+
+JSON にはコンテンツやメディアの情報が含まれます。AI やチームに渡す前に、共有してよい範囲か確認してください。そのうえで、2つのファイルがあるディレクトリで AI を起動し、例えば次のように頼みます。
+
+```text
+カレントディレクトリの doctor.json と media-unused.json を読んで、指摘と
+未参照メディア候補を確認できる画面を、単一の HTML ファイルとして作ってください。
+- どちらかが空、または ok が false の場合は、画面を作らずその旨を報告してください
+- warnings や unknown は 0 件として扱わず、確認できなかったものとして表示してください
+- 画面での選択は確認用です。削除や変更は実行しないでください
+```
+
 ## Agent Skill
 
 このリポジトリには、リポジトリ内の source から生成される Agent Skill `skills/mcms-cli/SKILL.md` を同梱しています。
@@ -140,6 +202,7 @@ microcms media list --token <token> --json
 microcms media upload <path> --json
 microcms media upload <path> --dry-run --json
 microcms media delete --url <media-url> --json
+microcms media unused --json
 microcms validate <endpoint> --file payload.json --json
 microcms content doctor --json
 microcms content doctor <endpoint> --rules doctor-rules.json --json
@@ -153,6 +216,7 @@ microcms content graph --snapshot snapshot.json --json
 microcms content snapshot diff before.json after.json --json
 ```
 
+- `media unused` は、公開中コンテンツから参照されていないメディアを候補として一覧します（読み取り専用）。走査できた範囲は `scope`、確認できなかったエンドポイントは未確認として `warnings` と `summary.unknown` に残ります。下書きや microCMS 外からのみ参照されているメディアも候補に残るため、削除の判断材料としてそのまま使わず、候補の確認に使ってください。
 - `content export --all` は list API を対象にエクスポートし、object API はスキップします。
 - `content pull` / `content verify` / `content push` / `content sync-status` は、file-based なコンテンツ運用向け managed-json first cut です。
 - managed-json v1 は list API のみ対応です。object API、media 同期、hooks/revalidate、自動マージは対象外です。

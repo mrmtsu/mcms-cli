@@ -26,6 +26,69 @@ npm i -g @mrmtsu/mcms-cli
 npx @mrmtsu/mcms-cli --help
 ```
 
+## Try it first (read-only)
+
+mcms-cli returns the state of your content operations as JSON; the screen is up to you or your AI to build. Start with two read-only checks that write nothing. You need a supported Node.js version (see Install) and a shell such as bash or zsh.
+
+1. Install (one of the two)
+
+```bash
+npm i -g @mrmtsu/mcms-cli
+```
+
+```bash
+# or with mise
+mise use -g npm:@mrmtsu/mcms-cli
+```
+
+```bash
+microcms --version   # success looks like a version number, e.g. 0.12.0
+```
+
+2. Set up a profile
+
+`<service-domain>` is the `<service-domain>` part of your service URL, `https://<service-domain>.microcms.io`. `my-service` is any profile name you like. Issue an API key in the microCMS admin console, preferably without write permissions. The two checks below need content reads (GET) plus Management API access to list APIs, read schemas, and list media.
+
+```bash
+microcms auth profile add my-service --service-domain <service-domain> --set-default --json
+# profile add only saves the service domain; login saves the API key (hidden input).
+microcms auth login --profile my-service --prompt --json
+microcms auth status --json
+```
+
+Check that `auth status` reports `"apiKeyAvailable": true`. If it is `false` (on systems without a keychain, login cannot store the key), pass the key through an environment variable instead. The command below reads it without echo, so it does not land in your shell history.
+
+```bash
+read -s MICROCMS_API_KEY && export MICROCMS_API_KEY
+microcms auth status --json   # confirm apiKeyAvailable: true
+```
+
+3. Run the read-only checks
+
+```bash
+# Health checks: empty required fields, broken references, unreferenced contents, and more
+microcms content doctor --profile my-service --json > doctor.json
+# Media candidates not referenced by any published content
+microcms media unused --profile my-service --json > media-unused.json
+```
+
+Neither command writes to your service. Afterwards, confirm both files are non-empty and contain `"ok": true` near the top. On failure the error is printed to stderr and the file stays empty; do not hand an empty file to an AI in the next step.
+
+Read the two results differently. For `content doctor`, `summary` (counts of errors / warnings / infos) and each endpoint's `checked` / `totalCount` show what was verified. For `media unused`, check `scope` (what was scanned, and `complete`), `warnings`, and `summary.unknown` (how much could not be checked). Anything that could not be checked is reported as unknown, not zero. Note that `media unused` scans published contents only, so media referenced only by drafts or from outside microCMS still appear as candidates; the warning saying so is expected and always present.
+
+4. Hand the JSON to an AI and ask for an operations screen
+
+The JSON contains information about your contents and media. Before sharing it with an AI or your team, check that the scope is safe to share. Then start your AI in the directory holding the two files and ask, for example:
+
+```text
+Read doctor.json and media-unused.json in the current directory, and build
+a screen for reviewing the findings and the unreferenced media candidates
+as a single HTML file.
+- If either file is empty or ok is false, do not build anything; report that instead.
+- Show warnings and unknown entries as "could not be checked", never as zero.
+- Selections in the screen are for review only. Do not delete or change anything.
+```
+
 ## Agent Skill
 
 This repository includes a generated Agent Skill at `skills/mcms-cli/SKILL.md`.
@@ -140,6 +203,7 @@ microcms media list --token <token> --json
 microcms media upload <path> --json
 microcms media upload <path> --dry-run --json
 microcms media delete --url <media-url> --json
+microcms media unused --json
 microcms validate <endpoint> --file payload.json --json
 microcms content doctor --json
 microcms content doctor <endpoint> --rules doctor-rules.json --json
@@ -153,6 +217,7 @@ microcms content graph --snapshot snapshot.json --json
 microcms content snapshot diff before.json after.json --json
 ```
 
+- `media unused` lists media not referenced by any published content as candidates (read-only). The scanned scope is in `scope`; endpoints that could not be checked stay unknown in `warnings` and `summary.unknown`. Media referenced only by drafts or from outside microCMS still appear as candidates, so use the result to review candidates, not as a deletion decision by itself.
 - `content export --all` exports list APIs. Object APIs are skipped.
 - `content pull` / `content verify` / `content push` / `content sync-status` are the managed-json first cut for file-based content workflows.
 - managed-json v1 supports list APIs only. Object APIs, media sync, hooks/revalidate, and auto-merge are out of scope.
