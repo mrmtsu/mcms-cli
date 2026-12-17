@@ -1,4 +1,4 @@
-English | [日本語](./README.ja.md) (the Japanese README is the source of truth)
+English | [日本語](./README.ja.md)
 
 # mcms-cli
 

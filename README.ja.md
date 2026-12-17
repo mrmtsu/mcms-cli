@@ -1,4 +1,4 @@
-[English](./README.md) | 日本語（この日本語版が正本です）
+[English](./README.md) | 日本語
 
 # mcms-cli
 
