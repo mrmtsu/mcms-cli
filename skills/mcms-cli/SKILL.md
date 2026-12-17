@@ -35,6 +35,7 @@ microcms api create --file api-schema.json --dry-run --json
 microcms api create --file api-schema.json --json
 microcms validate blogs --file payload.json --json
 microcms content doctor --json                                                   # read-only health checks over existing contents
+microcms media unused --json                                                     # media not referenced by published contents: candidates only (read-only)
 microcms content snapshot --out snapshot.json --json                             # save contents+schemas for offline analysis (read-only)
 microcms content references categories <contentId> --json                        # who references this content (read-only)
 microcms content references categories <contentId> --snapshot snapshot.json --json  # same, offline from a snapshot
@@ -270,6 +271,7 @@ mcms-cli returns structured JSON; presentation is up to you. When a user needs t
 - Understand API relationships: a reference diagram (`schema relations` / `schema diagram`).
 - See where real contents are used: a reference graph (`content graph`) or reverse-lookup list (`content references`).
 - Check the impact of a change: a before/after comparison (`content merge-plan`, `content doctor`).
+- Review cleanup candidates: a checklist of findings and unreferenced media candidates (`content doctor`, `media unused`). Candidates are for review only; media referenced only by drafts or from outside microCMS still appear, so never treat the list as a deletion decision.
 - Choose among candidates: an interactive UI. Recompute from a snapshot or already-fetched JSON as the selection changes; do not re-fetch on every toggle (`content snapshot`, then `--snapshot`).
 - Share with a team: a single self-contained HTML file.
 - Check continuously: a CI report.
