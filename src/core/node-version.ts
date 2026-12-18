@@ -1,7 +1,7 @@
 const MINIMUM_VERSIONS = new Map<number, readonly [minor: number, patch: number]>([
   [22, [24, 0]],
   [24, [24, 0]],
-  [26, [15, 0]],
+  [26, [15, 1]],
 ]);
 
 export function formatMinimumSupportedNodeVersions(): string {
