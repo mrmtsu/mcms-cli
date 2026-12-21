@@ -160,6 +160,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         operation: "api.create",
         note: "Use --name/--endpoint/--type when the file contains schema fields without the basic API settings. Add --allow-additional-charge only when the extra charge is intended.",
       },
+      {
+        title: "Verify the API exists with the intended schema",
+        command: "microcms schema pull --format api-export --endpoints <endpoint> --json",
+        note: "If creation timed out, check here first whether the API was created before retrying.",
+      },
     ],
   },
   {
@@ -181,6 +186,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         title: "Create content",
         command: "microcms content create <endpoint> --file <payload.json> --json",
         operation: "content.create",
+      },
+      {
+        title: "Read back the created content",
+        command: "microcms content get <endpoint> <createdId> --json",
+        note: "If creation timed out, list the endpoint first to check whether the content already exists; do not create it again blindly.",
       },
     ],
   },
@@ -204,6 +214,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms content update <endpoint> <id> --file <payload.json> --json",
         operation: "content.update",
       },
+      {
+        title: "Read back and confirm the update landed",
+        command: "microcms content get <endpoint> <id> --json",
+        note: "If the update timed out, read back first to see whether it was applied before retrying.",
+      },
     ],
   },
   {
@@ -217,6 +232,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms content get <endpoint> <id> --json",
       },
       {
+        title: "Check who references this content",
+        command: "microcms content references <endpoint> <id> --json",
+        note: "If other contents reference the target, decide how to handle them first. Unknown (unchecked) is not zero references.",
+      },
+      {
         title: "Dry-run delete request",
         command: "microcms content delete <endpoint> <id> --dry-run --json",
         operation: "content.delete",
@@ -225,6 +245,16 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         title: "Delete content",
         command: "microcms content delete <endpoint> <id> --json",
         operation: "content.delete",
+      },
+      {
+        title: "Verify the content itself is gone",
+        command: "microcms content meta get <endpoint> <id> --json",
+        note: "A not-found result confirms deletion. Do not treat permission or network errors as proof the content is gone. If deletion timed out, check here before retrying.",
+      },
+      {
+        title: "Verify references to the deleted content are resolved",
+        command: "microcms content references <endpoint> <id> --json",
+        note: "Zero referencing contents does not by itself prove the target was deleted; that is what the metadata check above is for.",
       },
     ],
   },
@@ -250,6 +280,16 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         operation: "content.import",
         note: "Add --upsert only when update-by-id behavior is required.",
       },
+      {
+        title: "Check the import result, then read back each record",
+        command: "microcms content get <endpoint> <id> --json",
+        note: "First inspect results/failed/skipped in the import output, then read back each target id and compare it with the intended record. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.",
+      },
+      {
+        title: "Optionally check overall health",
+        command: "microcms content doctor --json",
+        note: "Doctor checks content health only; it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed.",
+      },
     ],
   },
   {
@@ -269,6 +309,16 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms content bulk --file <operations.json> --stop-on-error --json",
         operation: "content.bulk",
       },
+      {
+        title: "Check the bulk result, then read back each target",
+        command: "microcms content get <endpoint> <id> --json",
+        note: "First inspect results/failed/skipped in the bulk output, then read back each target id and compare it with the intended change. Identify operations whose outcome is unknown; if execution timed out, check which operations landed before re-running the file.",
+      },
+      {
+        title: "Optionally check overall health",
+        command: "microcms content doctor --json",
+        note: "Doctor checks content health only; it cannot tell whether the intended changes were applied. Use it as a supplement, not as proof the bulk run landed.",
+      },
     ],
   },
   {
@@ -282,6 +332,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms content meta get <endpoint> <id> --json",
       },
       {
+        title: "Check who references this content before unpublishing",
+        command: "microcms content references <endpoint> <id> --json",
+        note: "Unpublishing removes the content from API responses, so referencing contents lose the relation value.",
+      },
+      {
         title: "Dry-run status change",
         command:
           "microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --dry-run --json",
@@ -291,6 +346,10 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         title: "Apply status change",
         command: "microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json",
         operation: "content.status.set",
+      },
+      {
+        title: "Verify the new status",
+        command: "microcms content meta get <endpoint> <id> --json",
       },
     ],
   },
@@ -311,6 +370,10 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms content created-by set <endpoint> <id> --member <memberId> --json",
         operation: "content.created-by.set",
       },
+      {
+        title: "Verify the creator metadata",
+        command: "microcms content meta get <endpoint> <id> --json",
+      },
     ],
   },
   {
@@ -329,6 +392,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms media upload <path> --json",
         operation: "media.upload",
       },
+      {
+        title: "Verify the uploaded asset",
+        command: "microcms media list --file-name <keyword> --json",
+        note: "If upload timed out, check whether the asset already exists before uploading again.",
+      },
     ],
   },
   {
@@ -342,6 +410,11 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         command: "microcms media list --file-name <keyword> --json",
       },
       {
+        title: "Check the media is not referenced by published contents",
+        command: "microcms media unused --json",
+        note: "Candidates only: media referenced by drafts or from outside microCMS still appear. Unknown is not zero references.",
+      },
+      {
         title: "Dry-run media delete",
         command: "microcms media delete --url <media-url> --dry-run --json",
         operation: "media.delete",
@@ -350,6 +423,10 @@ const TASK_TEMPLATES: TaskTemplate[] = [
         title: "Delete media",
         command: "microcms media delete --url <media-url> --json",
         operation: "media.delete",
+      },
+      {
+        title: "Verify the asset is gone",
+        command: "microcms media list --file-name <keyword> --json",
       },
     ],
   },

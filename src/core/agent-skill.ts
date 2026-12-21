@@ -52,10 +52,21 @@ const EXIT_CODES = [
   {
     code: "5",
     meaning: "Network/timeout",
-    action: "Retry with adjusted timeout/retry options",
+    action:
+      "Outcome may be unknown: for writes, verify state before retrying (list to check existence after create, read back after update/delete); retry reads with adjusted timeout/retry options",
   },
-  { code: "6", meaning: "Conflict", action: "Re-read content state, then retry" },
-  { code: "1", meaning: "Unknown error", action: "Re-run with --verbose and inspect details" },
+  {
+    code: "6",
+    meaning: "Conflict",
+    action:
+      "Re-read content state and resolve the conflict; retry only when repeating the write is safe",
+  },
+  {
+    code: "1",
+    meaning: "Unknown error",
+    action:
+      "Inspect error details and partial results (bulk/import may have partly succeeded). For writes, verify remote state before retrying; use --verbose only when safe to repeat",
+  },
 ] as const;
 
 const WORKFLOW_TASK_IDS = [
@@ -110,6 +121,12 @@ export function renderMcmsCliSkill(): string {
   lines.push("4. Prefer `--strict-warnings` for `content import` and `content bulk`.");
   lines.push("5. Decide success by both `.ok` and process exit code.");
   lines.push("6. Keep `meta.requestId` in logs for incident analysis.");
+  lines.push(
+    "7. If a write times out or its outcome is unknown, do not re-run it blindly: first verify the current state (list to check whether a create landed, read back after update/delete/status changes), then retry only what is still missing.",
+  );
+  lines.push(
+    "8. Before deleting or unpublishing, check who references the target (`content references` / `media unused`); after a write, read back and confirm the goal was reached, not just that the command succeeded.",
+  );
   lines.push("");
   lines.push("## Exit code policy");
   lines.push("");
