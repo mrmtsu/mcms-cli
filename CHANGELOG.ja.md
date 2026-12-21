@@ -7,6 +7,11 @@
 
 ## [Unreleased]
 
+### 変更
+
+- README（日英）を短縮し、読み取り専用で試せる入口を追加した（インストール、プロファイル設定、`content doctor` と `media unused` の実行、JSONをAIに渡す流れ）。詳細はドキュメントサイトと `--help` / `spec --json` へ寄せた。
+- 生成式のAgent Skillの入口に `media unused` を追加した。
+
 ### セキュリティ
 
 - CVE-2026-143945の修正版として、Node.js 26.xの最小対応バージョンを26.15.1に引き上げた。
