@@ -333,6 +333,7 @@ async function pullRemoteSchemas(
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
+        recovery: error.recovery,
       });
     }
   }
@@ -364,6 +365,7 @@ async function pullRemoteSchemas(
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
+        recovery: error.recovery,
       });
     }
     requestId = info.requestId ?? requestId;

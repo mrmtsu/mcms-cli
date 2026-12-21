@@ -323,4 +323,57 @@ describe("content managed-json workflow", () => {
       in_sync: 1,
     });
   });
+  it("reports partial recovery when read-back fails after a managed create lands", () => {
+    const workDir = mkdtempSync(join(tmpdir(), "microcms-cli-managed-create-readback-"));
+    const mockStorePath = join(workDir, "mock-store.json");
+    const outDir = join(workDir, "managed");
+    writeMockStore(mockStorePath);
+
+    const env = buildEnv(mockStorePath);
+    expect(runCli(["content", "pull", "notes", "--all", "--out", outDir, "--json"], env).code).toBe(
+      0,
+    );
+    writeJson(join(outDir, "notes", "records", "draft-local.json"), { title: "draft-new" });
+
+    // The create lands as mock-created-10; only its read-back fails.
+    const store = readJson(mockStorePath) as Record<string, unknown>;
+    store.failures = [
+      {
+        operation: "get",
+        endpoint: "notes",
+        contentId: "mock-created-10",
+        status: 500,
+        message: "mock read-back failure",
+      },
+    ];
+    writeFileSync(mockStorePath, JSON.stringify(store, null, 2), "utf8");
+
+    const push = runCli(["content", "push", "notes", "--dir", outDir, "--execute", "--json"], env);
+    expect(push.code).toBe(5);
+    const execution = JSON.parse(push.stdout).data.execution;
+    expect(execution).toMatchObject({
+      attempted: 1,
+      succeeded: 0,
+      failed: 1,
+      recovery: {
+        outcome: "partial",
+        safeToRepeat: false,
+        nextAction: { code: "verify-state" },
+      },
+    });
+    expect(execution.results[0].error).toMatchObject({
+      outcome: "partial",
+      safeToRepeat: false,
+      nextAction: { code: "verify-state" },
+      details: {
+        landedOperation: { action: "create", endpoint: "notes", id: "mock-created-10" },
+      },
+    });
+
+    const after = readJson(mockStorePath) as {
+      endpoints: Record<string, Record<string, { title?: string }>>;
+    };
+    expect(after.endpoints.notes["mock-created-10"]?.title).toBe("draft-new");
+    expect(existsSync(join(outDir, "notes", "records", "draft-local.json"))).toBe(true);
+  });
 });

@@ -63,3 +63,63 @@ describe("http status mapping", () => {
     });
   });
 });
+
+describe("error recovery info", () => {
+  it("marks invalid input as not-started and safe to repeat after fixing", () => {
+    const error = fromHttpStatus(400, "bad request", undefined, { operation: "write" });
+    expect(error.toJson()).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
+      nextAction: { code: "fix-input" },
+    });
+  });
+
+  it("marks auth and permission errors as not applied", () => {
+    expect(fromHttpStatus(401, "unauthorized").recovery).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
+      nextAction: { code: "fix-credentials" },
+    });
+    expect(fromHttpStatus(403, "forbidden").recovery).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
+      nextAction: { code: "fix-permissions" },
+    });
+  });
+
+  it("marks rate limiting as not applied and retryable", () => {
+    expect(
+      fromHttpStatus(429, "rate limited", undefined, { operation: "write" }).recovery,
+    ).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
+      nextAction: { code: "retry" },
+    });
+  });
+
+  it("marks a server error on a write as unknown and unsafe to repeat", () => {
+    expect(fromHttpStatus(500, "boom", undefined, { operation: "write" }).recovery).toMatchObject({
+      outcome: "unknown",
+      safeToRepeat: false,
+      nextAction: { code: "verify-state" },
+    });
+  });
+
+  it("marks a server error on a read as failed and safe to repeat", () => {
+    expect(fromHttpStatus(500, "boom", undefined, { operation: "read" }).recovery).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
+      nextAction: { code: "retry" },
+    });
+  });
+
+  it("marks conflict as unsafe to repeat until resolved", () => {
+    expect(
+      fromHttpStatus(409, "conflict", undefined, { operation: "write" }).recovery,
+    ).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: false,
+      nextAction: { code: "resolve-conflict" },
+    });
+  });
+});

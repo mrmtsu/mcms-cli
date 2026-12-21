@@ -296,4 +296,62 @@ describe("content import", () => {
     expect(result.stderr).toContain("[1/2] Created:");
     expect(result.stderr).toContain("[2/2] Created:");
   });
+  it("shows import progress without verbose-only API details", () => {
+    const runScenario = (extraArgs: string[]) => {
+      const workDir = mkdtempSync(join(tmpdir(), "microcms-cli-import-progress-details-"));
+      const mockStorePath = join(workDir, "mock-content-store.json");
+      const importPath = join(workDir, "contents.json");
+      writeFileSync(
+        mockStorePath,
+        JSON.stringify(
+          {
+            nextId: 1,
+            endpoints: { notes: {} },
+            failures: [
+              {
+                operation: "create",
+                endpoint: "notes",
+                skip: 1,
+                status: 500,
+                message: "mock create failure",
+                details: { marker: "verbose-only-marker" },
+              },
+            ],
+          },
+          null,
+          2,
+        ),
+        "utf8",
+      );
+      writeFileSync(
+        importPath,
+        JSON.stringify({ contents: [{ title: "note-a" }, { title: "note-b" }] }, null, 2),
+        "utf8",
+      );
+      return runCli(
+        ["content", "import", "notes", "--file", importPath, "--json", ...extraArgs],
+        buildEnv(mockStorePath),
+      );
+    };
+
+    const plain = runScenario([]);
+    expect(plain.code).toBe(5);
+    const plainError = JSON.parse(plain.stderr).error;
+    expect(plainError).toMatchObject({
+      outcome: "partial",
+      safeToRepeat: false,
+      nextAction: { code: "verify-state" },
+    });
+    expect(Object.keys(plainError.details)).toEqual(["importProgress"]);
+    expect(plainError.details.importProgress).toMatchObject({ completed: 1, total: 2 });
+    expect(plain.stderr).not.toContain("verbose-only-marker");
+
+    const verbose = runScenario(["--verbose"]);
+    expect(verbose.code).toBe(5);
+    const verboseError = JSON.parse(verbose.stderr).error;
+    expect(verboseError.details).toMatchObject({
+      marker: "verbose-only-marker",
+      importProgress: { completed: 1, total: 2 },
+    });
+  });
 });

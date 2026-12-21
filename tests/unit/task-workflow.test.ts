@@ -100,7 +100,11 @@ describe("task workflow core", () => {
       const doctorIndex = commands.findIndex((command) => command.includes("content doctor"));
       expect(readBackIndex).toBeGreaterThanOrEqual(0);
       expect(doctorIndex).toBeGreaterThan(readBackIndex);
-      expect(guide?.steps[readBackIndex]?.note).toContain("results/failed/skipped");
+      // Bulk reports failed/skipped counts; import reports created/updated
+      // counts and results (and importProgress on a partway failure).
+      expect(guide?.steps[readBackIndex]?.note).toContain(
+        taskId === "content-bulk" ? "results/failed/skipped" : "created/updated counts and results",
+      );
     }
 
     const create = buildTaskGuide("content-create");

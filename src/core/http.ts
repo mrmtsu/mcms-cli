@@ -1,4 +1,4 @@
-import { CliError, fromHttpStatus, normalizeError } from "./errors.js";
+import { CliError, fromHttpStatus, normalizeError, withRecovery } from "./errors.js";
 import { EXIT_CODE } from "./exit-codes.js";
 
 type RequestBaseParams = {
@@ -87,7 +87,7 @@ async function requestWithRetry<T>(
     try {
       response = await withTimeout(params.timeoutMs, sender);
     } catch (error) {
-      const normalized = normalizeNetworkError(error, params.timeoutMs);
+      const normalized = normalizeNetworkError(error, params.timeoutMs, params.method);
       if (shouldRetry(normalized, attempt, maxAttempts)) {
         const delayMs = computeRetryDelay(attempt, undefined, params.retryMaxDelayMs);
         emitRetryLog(params, normalized, attempt, maxAttempts, delayMs);
@@ -120,6 +120,7 @@ async function requestWithRetry<T>(
       response.status,
       `microCMS API request failed with status ${response.status}`,
       errorDetails,
+      { operation: params.method === "GET" ? "read" : "write" },
     );
 
     if (shouldRetry(normalized, attempt, maxAttempts)) {
@@ -189,17 +190,23 @@ function resolveRetryPolicy(
   };
 }
 
-function normalizeNetworkError(error: unknown, timeoutMs: number): CliError {
+function normalizeNetworkError(
+  error: unknown,
+  timeoutMs: number,
+  method: RequestBaseParams["method"],
+): CliError {
+  const operation = method === "GET" ? "read" : "write";
   if (error instanceof Error && error.name === "AbortError") {
     return new CliError({
       code: "NETWORK_ERROR",
       message: `Request timed out after ${timeoutMs}ms`,
       exitCode: EXIT_CODE.NETWORK,
       retryable: true,
+      operation,
     });
   }
 
-  return normalizeError(error);
+  return normalizeError(error, { operation });
 }
 
 function shouldRetry(error: CliError, attempt: number, maxAttempts: number): boolean {
@@ -310,13 +317,26 @@ function withRetryDiagnostics(
     },
   });
 
-  return new CliError({
-    code: error.code,
-    message: error.message,
-    exitCode: error.exitCode,
-    retryable: error.retryable,
-    details,
-  });
+  const diagnosed = withRecovery(error, error.recovery, { details });
+  if (
+    retryPolicy.reason === "idempotency_key" &&
+    diagnosed.recovery.outcome === "unknown" &&
+    !diagnosed.recovery.safeToRepeat
+  ) {
+    // An idempotency key makes repeating the write safe when the outcome
+    // of the previous attempt is unknown. It does not resolve a definitive
+    // rejection such as a conflict, which keeps its own recovery.
+    return withRecovery(diagnosed, {
+      ...diagnosed.recovery,
+      safeToRepeat: true,
+      nextAction: {
+        code: "retry",
+        message:
+          "The outcome is unknown, but the idempotency key makes repeating this write safe. Retry with the same key.",
+      },
+    });
+  }
+  return diagnosed;
 }
 
 function safeJsonParse(text: string): unknown {

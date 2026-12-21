@@ -119,6 +119,11 @@ describe("content bulk", () => {
       skipped: 1,
       succeeded: 0,
       stopOnError: true,
+      recovery: {
+        outcome: "failed",
+        safeToRepeat: true,
+        nextAction: { code: "inspect-details" },
+      },
     });
 
     const listResult = runCli(["content", "list", "notes", "--all", "--json"], env);
@@ -171,6 +176,15 @@ describe("content bulk", () => {
       skipped: 0,
       succeeded: 1,
       stopOnError: false,
+      recovery: {
+        outcome: "partial",
+        safeToRepeat: false,
+        nextAction: { code: "verify-state" },
+      },
+    });
+    expect(body.data.results[0].error).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
     });
 
     const listResult = runCli(["content", "list", "notes", "--all", "--json"], env);
@@ -365,5 +379,59 @@ describe("content bulk", () => {
     );
     expect(result.code).toBe(2);
     expect(JSON.parse(result.stderr).error.code).toBe("INVALID_INPUT");
+  });
+  it("aggregates all-conflict failures as failed, not unknown", () => {
+    const workDir = mkdtempSync(join(tmpdir(), "microcms-cli-bulk-conflicts-"));
+    const mockStorePath = join(workDir, "mock-content-store.json");
+    const filePath = join(workDir, "operations.json");
+
+    writeFileSync(
+      mockStorePath,
+      JSON.stringify(
+        {
+          nextId: 1,
+          endpoints: { notes: {} },
+          failures: [{ operation: "create", endpoint: "notes", status: 409, times: 2 }],
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+    writeFileSync(
+      filePath,
+      JSON.stringify(
+        {
+          operations: [
+            { action: "create", endpoint: "notes", payload: { title: "a" } },
+            { action: "create", endpoint: "notes", payload: { title: "b" } },
+          ],
+        },
+        null,
+        2,
+      ),
+      "utf8",
+    );
+
+    const result = runCli(
+      ["content", "bulk", "--file", filePath, "--continue-on-error", "--json"],
+      buildEnv(mockStorePath),
+    );
+    expect(result.code).toBe(1);
+    const body = JSON.parse(result.stdout);
+    expect(body.data).toMatchObject({
+      succeeded: 0,
+      failed: 2,
+      recovery: {
+        outcome: "failed",
+        safeToRepeat: false,
+        nextAction: { code: "resolve-conflict" },
+      },
+    });
+    expect(body.data.results[0].error).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: false,
+      nextAction: { code: "resolve-conflict" },
+    });
   });
 });

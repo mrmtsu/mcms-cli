@@ -48,7 +48,7 @@ import {
   type DoctorEndpointRules,
   type DoctorRules,
 } from "../core/doctor.js";
-import { CliError, normalizeError } from "../core/errors.js";
+import { CliError, normalizeError, withRecovery, type ErrorRecovery } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { assertObjectPayload, readJsonFile } from "../core/io.js";
 import { withOperationConfirmation } from "../core/operation-risk.js";
@@ -419,30 +419,46 @@ export function registerContentCommands(program: Command): void {
         }> = [];
         let requestId: string | null = validationRequestId;
 
-        for (let index = 0; index < items.length; index += 1) {
-          const item = items[index];
-          const { id, payload } = splitImportItem(item);
-          const schema = await loadEndpointSchema(ctx, endpoint, schemaCache, {
-            requestId: validationRequestId,
-          });
-          const normalizedPayload = normalizePayloadForWrite(payload, schema);
+        try {
+          for (let index = 0; index < items.length; index += 1) {
+            const item = items[index];
+            const { id, payload } = splitImportItem(item);
+            const schema = await loadEndpointSchema(ctx, endpoint, schemaCache, {
+              requestId: validationRequestId,
+            });
+            const normalizedPayload = normalizePayloadForWrite(payload, schema);
 
-          if (options.upsert && id) {
-            try {
-              const updated = await updateContent(ctx, endpoint, id, normalizedPayload);
-              requestId = updated.requestId ?? requestId;
-              results.push({
-                index: index + 1,
-                action: "update",
-                id,
-                sourceId: id,
-              });
-              emitProgress(ctx, `[${index + 1}/${items.length}] Updated: ${id}`);
-            } catch (error) {
-              if (!(error instanceof CliError) || error.code !== "NOT_FOUND") {
-                throw error;
+            if (options.upsert && id) {
+              try {
+                const updated = await updateContent(ctx, endpoint, id, normalizedPayload);
+                requestId = updated.requestId ?? requestId;
+                results.push({
+                  index: index + 1,
+                  action: "update",
+                  id,
+                  sourceId: id,
+                });
+                emitProgress(ctx, `[${index + 1}/${items.length}] Updated: ${id}`);
+              } catch (error) {
+                if (!(error instanceof CliError) || error.code !== "NOT_FOUND") {
+                  throw error;
+                }
+
+                const created = await createContent(ctx, endpoint, normalizedPayload);
+                requestId = created.requestId ?? requestId;
+                const createdId = extractIdFromResponse(created.data);
+                results.push({
+                  index: index + 1,
+                  action: "create",
+                  id: createdId,
+                  sourceId: id,
+                });
+                emitProgress(
+                  ctx,
+                  `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
+                );
               }
-
+            } else {
               const created = await createContent(ctx, endpoint, normalizedPayload);
               requestId = created.requestId ?? requestId;
               const createdId = extractIdFromResponse(created.data);
@@ -450,32 +466,43 @@ export function registerContentCommands(program: Command): void {
                 index: index + 1,
                 action: "create",
                 id: createdId,
-                sourceId: id,
+                sourceId: id ?? null,
               });
               emitProgress(
                 ctx,
                 `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
               );
             }
-          } else {
-            const created = await createContent(ctx, endpoint, normalizedPayload);
-            requestId = created.requestId ?? requestId;
-            const createdId = extractIdFromResponse(created.data);
-            results.push({
-              index: index + 1,
-              action: "create",
-              id: createdId,
-              sourceId: id ?? null,
-            });
-            emitProgress(
-              ctx,
-              `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
-            );
-          }
 
-          if (intervalMs > 0 && index < items.length - 1) {
-            await sleepMs(intervalMs);
+            if (intervalMs > 0 && index < items.length - 1) {
+              await sleepMs(intervalMs);
+            }
           }
+        } catch (error) {
+          const normalized = normalizeError(error, { operation: "write" });
+          const completed = results.length;
+          throw withRecovery(
+            normalized,
+            completed > 0
+              ? {
+                  outcome: "partial",
+                  safeToRepeat: false,
+                  nextAction: {
+                    code: "verify-state",
+                    message: `Import stopped after ${completed} of ${items.length} records. Inspect details.importProgress, verify which records landed, and resume only with the missing ones; re-running the whole file may duplicate records.`,
+                  },
+                }
+              : normalized.recovery,
+            {
+              // Progress is always shown; the underlying API error details
+              // stay verbose-only unless they were already always shown.
+              detailsVisibility:
+                normalized.detailsVisibility === "always" ? "always" : "verbose-only",
+              alwaysDetails: {
+                importProgress: { completed, total: items.length, results },
+              },
+            },
+          );
         }
 
         const createdCount = results.filter((entry) => entry.action === "create").length;
@@ -615,6 +642,7 @@ export function registerContentCommands(program: Command): void {
         }
 
         const results: BulkResultItem[] = [];
+        const failureRecoveries: ErrorRecovery[] = [];
         let succeeded = 0;
         let failed = 0;
         let skipped = 0;
@@ -638,7 +666,8 @@ export function registerContentCommands(program: Command): void {
             });
             emitProgress(ctx, `[${index + 1}/${operations.length}] Succeeded: ${operationLabel}`);
           } catch (error) {
-            const normalized = normalizeError(error);
+            const normalized = normalizeError(error, { operation: "write" });
+            failureRecoveries.push(normalized.recovery);
             failed += 1;
             emitProgress(
               ctx,
@@ -650,7 +679,7 @@ export function registerContentCommands(program: Command): void {
               endpoint: target.endpoint,
               id: "id" in target ? target.id : null,
               status: "failed",
-              error: normalized.toJson({ includeDetails: ctx.verbose }),
+              error: normalized.toJson({ includeDetails: ctx.verbose, verbose: ctx.verbose }),
             });
 
             if (stopOnError) {
@@ -692,6 +721,7 @@ export function registerContentCommands(program: Command): void {
             succeeded,
             failed,
             skipped,
+            ...(failed > 0 ? { recovery: aggregateRecovery(succeeded, failureRecoveries) } : {}),
             results,
           }),
           requestId,
@@ -1605,7 +1635,7 @@ async function executeManagedPlan(
         succeeded += 1;
         results.push(result);
       } catch (error) {
-        const normalized = normalizeError(error);
+        const normalized = normalizeError(error, { operation: "write" });
         failed += 1;
         results.push({
           endpoint: item.endpoint,
@@ -1613,13 +1643,14 @@ async function executeManagedPlan(
           id: item.id,
           file: item.file,
           status: "failed",
-          error: normalized.toJson({ includeDetails: ctx.verbose }),
+          error: normalized.toJson({ includeDetails: ctx.verbose, verbose: ctx.verbose }),
         });
         return {
           data: {
             attempted,
             succeeded,
             failed,
+            recovery: aggregateRecovery(succeeded, [normalized.recovery]),
             results,
           },
           requestId: requestState.requestId,
@@ -1641,6 +1672,34 @@ async function executeManagedPlan(
   };
 }
 
+/**
+ * Run the steps that follow a landed remote write (read-back, local file
+ * and manifest sync). Recovery is judged by the side effects of the whole
+ * command, not by the last HTTP request: once the write has landed, a
+ * later failure is "partial" and repeating the command may duplicate the
+ * change, so it is never safe to repeat as-is.
+ */
+async function withLandedWriteRecovery<T>(
+  landed: { action: ManagedPlanAction; endpoint: string; id: string | null },
+  message: string,
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (error) {
+    const normalized = normalizeError(error, { operation: "write" });
+    throw withRecovery(
+      normalized,
+      {
+        outcome: "partial",
+        safeToRepeat: false,
+        nextAction: { code: "verify-state", message },
+      },
+      { alwaysDetails: { landedOperation: landed } },
+    );
+  }
+}
+
 async function executeManagedCreate(
   ctx: RuntimeContext,
   plan: ManagedPlanResult,
@@ -1655,6 +1714,7 @@ async function executeManagedCreate(
     });
   }
 
+  const localRecord = item.localRecord;
   const schemaForWrite = plan.schemas.get(item.endpoint);
   const created = await createContent(
     ctx,
@@ -1663,44 +1723,50 @@ async function executeManagedCreate(
   );
   requestState.requestId = created.requestId ?? requestState.requestId;
   const createdId = extractIdFromResponse(created.data);
-  if (!createdId) {
-    throw new CliError({
-      code: "API_ERROR",
-      message: `Create response did not include an id for endpoint: ${item.endpoint}`,
-      exitCode: EXIT_CODE.UNKNOWN,
-    });
-  }
+  return withLandedWriteRecovery(
+    { action: "create", endpoint: item.endpoint, id: createdId },
+    "Content was created, but subsequent verification or local synchronization failed. Verify the created content (see details.landedOperation) and reconcile the local files before re-running; repeating may duplicate the content.",
+    async () => {
+      if (!createdId) {
+        throw new CliError({
+          code: "API_ERROR",
+          message: `Create response did not include an id for endpoint: ${item.endpoint}`,
+          exitCode: EXIT_CODE.UNKNOWN,
+        });
+      }
 
-  const fresh = await getContent(ctx, item.endpoint, createdId);
-  requestState.requestId = fresh.requestId ?? requestState.requestId;
-  const state = getManagedState(plan.states, item.endpoint);
-  const freshRecord = parseManagedContentObject(fresh.data, item.endpoint, createdId);
-  const normalized = normalizeManagedPayload(schemaForWrite, freshRecord);
-  await replaceManagedRecordFile(
-    state.paths,
-    item.localRecord.fileName,
-    `${createdId}.json`,
-    normalized,
+      const fresh = await getContent(ctx, item.endpoint, createdId);
+      requestState.requestId = fresh.requestId ?? requestState.requestId;
+      const state = getManagedState(plan.states, item.endpoint);
+      const freshRecord = parseManagedContentObject(fresh.data, item.endpoint, createdId);
+      const normalized = normalizeManagedPayload(schemaForWrite, freshRecord);
+      await replaceManagedRecordFile(
+        state.paths,
+        localRecord.fileName,
+        `${createdId}.json`,
+        normalized,
+      );
+
+      const manifestRecord = createManagedManifestRecord({
+        id: createdId,
+        fileName: `${createdId}.json`,
+        payload: normalized,
+        remoteUpdatedAt: extractRemoteTimestamp(freshRecord, "updatedAt"),
+        remotePublishedAt: extractRemoteTimestamp(freshRecord, "publishedAt"),
+      });
+      state.manifest = upsertManagedManifestRecord(state.manifest, manifestRecord);
+      state.manifest.pulledAt = new Date().toISOString();
+      await writeManagedManifest(state.paths, state.manifest);
+
+      return {
+        endpoint: item.endpoint,
+        action: "create",
+        id: createdId,
+        source: localRecord.relativePath,
+        status: "succeeded",
+      };
+    },
   );
-
-  const manifestRecord = createManagedManifestRecord({
-    id: createdId,
-    fileName: `${createdId}.json`,
-    payload: normalized,
-    remoteUpdatedAt: extractRemoteTimestamp(freshRecord, "updatedAt"),
-    remotePublishedAt: extractRemoteTimestamp(freshRecord, "publishedAt"),
-  });
-  state.manifest = upsertManagedManifestRecord(state.manifest, manifestRecord);
-  state.manifest.pulledAt = new Date().toISOString();
-  await writeManagedManifest(state.paths, state.manifest);
-
-  return {
-    endpoint: item.endpoint,
-    action: "create",
-    id: createdId,
-    source: item.localRecord.relativePath,
-    status: "succeeded",
-  };
 }
 
 async function executeManagedUpdate(
@@ -1717,44 +1783,56 @@ async function executeManagedUpdate(
     });
   }
 
+  const localRecord = item.localRecord;
+  const existingManifestRecord = item.manifestRecord;
   const schemaForWrite = plan.schemas.get(item.endpoint);
   const updated = await updateContent(
     ctx,
     item.endpoint,
-    item.manifestRecord.id,
+    existingManifestRecord.id,
     normalizePayloadForWrite(item.payload, schemaForWrite),
   );
   requestState.requestId = updated.requestId ?? requestState.requestId;
-  const fresh = await getContent(ctx, item.endpoint, item.manifestRecord.id);
-  requestState.requestId = fresh.requestId ?? requestState.requestId;
-  const state = getManagedState(plan.states, item.endpoint);
-  const freshRecord = parseManagedContentObject(fresh.data, item.endpoint, item.manifestRecord.id);
-  const normalized = normalizeManagedPayload(schemaForWrite, freshRecord);
-  await replaceManagedRecordFile(
-    state.paths,
-    item.localRecord.fileName,
-    `${item.manifestRecord.id}.json`,
-    normalized,
+  return withLandedWriteRecovery(
+    { action: "update", endpoint: item.endpoint, id: existingManifestRecord.id },
+    "Content was updated, but subsequent verification or local synchronization failed. Verify the updated content (see details.landedOperation) and reconcile the local files before re-running.",
+    async () => {
+      const fresh = await getContent(ctx, item.endpoint, existingManifestRecord.id);
+      requestState.requestId = fresh.requestId ?? requestState.requestId;
+      const state = getManagedState(plan.states, item.endpoint);
+      const freshRecord = parseManagedContentObject(
+        fresh.data,
+        item.endpoint,
+        existingManifestRecord.id,
+      );
+      const normalized = normalizeManagedPayload(schemaForWrite, freshRecord);
+      await replaceManagedRecordFile(
+        state.paths,
+        localRecord.fileName,
+        `${existingManifestRecord.id}.json`,
+        normalized,
+      );
+
+      const manifestRecord = createManagedManifestRecord({
+        id: existingManifestRecord.id,
+        fileName: `${existingManifestRecord.id}.json`,
+        payload: normalized,
+        remoteUpdatedAt: extractRemoteTimestamp(freshRecord, "updatedAt"),
+        remotePublishedAt: extractRemoteTimestamp(freshRecord, "publishedAt"),
+      });
+      state.manifest = upsertManagedManifestRecord(state.manifest, manifestRecord);
+      state.manifest.pulledAt = new Date().toISOString();
+      await writeManagedManifest(state.paths, state.manifest);
+
+      return {
+        endpoint: item.endpoint,
+        action: "update",
+        id: existingManifestRecord.id,
+        source: localRecord.relativePath,
+        status: "succeeded",
+      };
+    },
   );
-
-  const manifestRecord = createManagedManifestRecord({
-    id: item.manifestRecord.id,
-    fileName: `${item.manifestRecord.id}.json`,
-    payload: normalized,
-    remoteUpdatedAt: extractRemoteTimestamp(freshRecord, "updatedAt"),
-    remotePublishedAt: extractRemoteTimestamp(freshRecord, "publishedAt"),
-  });
-  state.manifest = upsertManagedManifestRecord(state.manifest, manifestRecord);
-  state.manifest.pulledAt = new Date().toISOString();
-  await writeManagedManifest(state.paths, state.manifest);
-
-  return {
-    endpoint: item.endpoint,
-    action: "update",
-    id: item.manifestRecord.id,
-    source: item.localRecord.relativePath,
-    status: "succeeded",
-  };
 }
 
 async function executeManagedDelete(
@@ -1771,21 +1849,29 @@ async function executeManagedDelete(
     });
   }
 
-  const deleted = await deleteContent(ctx, item.endpoint, item.manifestRecord.id);
+  const tombstone = item.tombstone;
+  const existingManifestRecord = item.manifestRecord;
+  const deleted = await deleteContent(ctx, item.endpoint, existingManifestRecord.id);
   requestState.requestId = deleted.requestId ?? requestState.requestId;
-  const state = getManagedState(plan.states, item.endpoint);
-  state.manifest = removeManagedManifestRecord(state.manifest, item.manifestRecord.id);
-  state.manifest.pulledAt = new Date().toISOString();
-  await writeManagedManifest(state.paths, state.manifest);
-  await deleteManagedTombstone(state.paths, item.tombstone.fileName);
+  return withLandedWriteRecovery(
+    { action: "delete", endpoint: item.endpoint, id: existingManifestRecord.id },
+    "Content was deleted, but local synchronization failed. Verify the deletion (see details.landedOperation) and reconcile the local files before re-running.",
+    async () => {
+      const state = getManagedState(plan.states, item.endpoint);
+      state.manifest = removeManagedManifestRecord(state.manifest, existingManifestRecord.id);
+      state.manifest.pulledAt = new Date().toISOString();
+      await writeManagedManifest(state.paths, state.manifest);
+      await deleteManagedTombstone(state.paths, tombstone.fileName);
 
-  return {
-    endpoint: item.endpoint,
-    action: "delete",
-    id: item.manifestRecord.id,
-    source: item.tombstone.relativePath,
-    status: "succeeded",
-  };
+      return {
+        endpoint: item.endpoint,
+        action: "delete",
+        id: existingManifestRecord.id,
+        source: tombstone.relativePath,
+        status: "succeeded",
+      };
+    },
+  );
 }
 
 function renderManagedVerifyPayload(
@@ -2349,6 +2435,7 @@ async function runContentDoctor(
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
+        recovery: error.recovery,
       });
     }
     requestId = apis.requestId ?? requestId;
@@ -3194,4 +3281,66 @@ function collectValidationReasons(
   includeWarnings: boolean,
 ): string[] {
   return includeWarnings ? [...entry.errors, ...entry.warnings] : entry.errors;
+}
+
+/**
+ * Aggregate per-operation recovery into one verdict for a batch run.
+ * `outcome` and `safeToRepeat` are aggregated independently: any landed
+ * operation (including a partially landed one) makes the outcome partial,
+ * otherwise an unknown outcome dominates, and a definitively rejected
+ * batch (e.g. every operation conflicted) stays "failed" even when it is
+ * not safe to repeat as-is.
+ */
+function aggregateRecovery(succeeded: number, failures: ErrorRecovery[]): ErrorRecovery {
+  if (succeeded > 0 || failures.some((failure) => failure.outcome === "partial")) {
+    return {
+      outcome: "partial",
+      safeToRepeat: false,
+      nextAction: {
+        code: "verify-state",
+        message:
+          "Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes.",
+      },
+    };
+  }
+  if (failures.some((failure) => failure.outcome === "unknown")) {
+    return {
+      outcome: "unknown",
+      safeToRepeat: false,
+      nextAction: {
+        code: "verify-state",
+        message:
+          "No operation is confirmed to have landed, but at least one outcome is unknown. Verify the current state before repeating the batch.",
+      },
+    };
+  }
+  if (failures.some((failure) => !failure.safeToRepeat)) {
+    const conflict = failures.some((failure) => failure.nextAction.code === "resolve-conflict");
+    return {
+      outcome: "failed",
+      safeToRepeat: false,
+      nextAction: conflict
+        ? {
+            code: "resolve-conflict",
+            message:
+              "No operation landed, but at least one was rejected with a conflict. Re-read the current state and resolve the conflict before re-running the batch.",
+          }
+        : {
+            code: "inspect-details",
+            message:
+              "No operation landed, but repeating the batch unchanged is not safe. Inspect the per-operation errors before re-running.",
+          },
+    };
+  }
+  return {
+    outcome: failures.every((failure) => failure.outcome === "not-started")
+      ? "not-started"
+      : "failed",
+    safeToRepeat: true,
+    nextAction: {
+      code: "inspect-details",
+      message:
+        "No operation landed. Fix the cause shown in the per-operation errors, then re-run the batch.",
+    },
+  };
 }
