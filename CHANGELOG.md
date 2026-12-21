@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Shortened the README (English and Japanese) and added a read-only "try it first" entry point: install, set up a profile, run `content doctor` and `media unused`, then hand the JSON to an AI. Details moved to the documentation site and `--help` / `spec --json`.
+- Added `media unused` to the generated Agent Skill entry points.
+
+### Security
+
+- Require Node.js 26.15.1 or newer on the 26.x line to address CVE-2026-143945.
+- Update transitive `cross-spawn` and `semver` dependencies to patched versions for GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, and GHSA-rfgr-cjwv-66j6.
+
+
 ## [0.12.0] - 2026-12-16
 
 ### Added

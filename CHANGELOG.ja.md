@@ -7,6 +7,17 @@
 
 ## [Unreleased]
 
+### 変更
+
+- README（日英）を短縮し、読み取り専用で試せる入口を追加した（インストール、プロファイル設定、`content doctor` と `media unused` の実行、JSONをAIに渡す流れ）。詳細はドキュメントサイトと `--help` / `spec --json` へ寄せた。
+- 生成式のAgent Skillの入口に `media unused` を追加した。
+
+### セキュリティ
+
+- CVE-2026-143945の修正版として、Node.js 26.xの最小対応バージョンを26.15.1に引き上げた。
+- 間接依存の `cross-spawn` と `semver` を、GHSA-ghv9-86vm-4v8m、GHSA-m6qr-m48x-3xhh、GHSA-w3gc-668g-rf8f、GHSA-rfgr-cjwv-66j6 の修正版に更新した。
+
+
 ## [0.12.0] - 2026-12-16
 
 ### 追加

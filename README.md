@@ -17,7 +17,9 @@ mcms-cli returns the state of your microCMS content operations as JSON. The scre
 
 ## Try it first (read-only)
 
-You need Node.js 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.0 or newer 26.x, and a shell such as bash or zsh.
+You need Node.js 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.1 or newer 26.x, and a shell such as bash or zsh.
+
+Update Node.js itself to receive its security fixes; updating this CLI does not update the runtime.
 
 1. Install (one of the two)
 
@@ -63,7 +65,7 @@ Read doctor.json and media-unused.json in the current directory, and build
 a screen for reviewing the findings and the unreferenced media candidates
 as a single HTML file.
 - If either file is empty or ok is false, do not build anything; report that instead.
-- Show warnings and unknown entries as "could not be checked", never as zero.
+- Read and show the warnings. Show unknown entries separately as "could not be checked", never as zero.
 - Selections in the screen are for review only. Do not delete or change anything.
 ```
 
