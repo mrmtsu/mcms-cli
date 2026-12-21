@@ -68,7 +68,10 @@ export function printError(
 ): void {
   const payload: ErrorEnvelope = {
     ok: false,
-    error: error.toJson({ includeDetails: shouldIncludeErrorDetails(ctx, error) }),
+    error: error.toJson({
+      includeDetails: shouldIncludeErrorDetails(ctx, error),
+      verbose: ctx.verbose,
+    }),
     meta: {
       requestId,
       version: OUTPUT_VERSION,

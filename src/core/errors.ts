@@ -58,7 +58,12 @@ export type JsonErrorShape = {
   nextAction: ErrorRecovery["nextAction"];
 };
 
-export type ErrorDetailsVisibility = "verbose" | "always";
+/**
+ * - "verbose": shown with --verbose (and for API_ERROR in JSON mode)
+ * - "always": always shown
+ * - "verbose-only": shown only with --verbose, even for API_ERROR in JSON mode
+ */
+export type ErrorDetailsVisibility = "verbose" | "always" | "verbose-only";
 
 export class CliError extends Error {
   readonly code: ErrorCode;
@@ -66,6 +71,8 @@ export class CliError extends Error {
   readonly details?: unknown;
   readonly retryable: boolean;
   readonly detailsVisibility: ErrorDetailsVisibility;
+  /** Detail fields that are always safe to show, merged into `details`. */
+  readonly alwaysDetails?: Record<string, unknown>;
   readonly recovery: ErrorRecovery;
 
   constructor(params: {
@@ -75,6 +82,12 @@ export class CliError extends Error {
     details?: unknown;
     retryable?: boolean;
     detailsVisibility?: ErrorDetailsVisibility;
+    /**
+     * Detail fields shown even without --verbose (e.g. import progress,
+     * the id of a content that was created before a later step failed).
+     * The main `details` keep their own visibility.
+     */
+    alwaysDetails?: Record<string, unknown>;
     /** Whether the failing operation reads or writes; sharpens recovery. */
     operation?: OperationKind;
     /** HTTP status behind the error, when the server answered. */
@@ -89,6 +102,7 @@ export class CliError extends Error {
     this.details = params.details;
     this.retryable = Boolean(params.retryable);
     this.detailsVisibility = params.detailsVisibility ?? "verbose";
+    this.alwaysDetails = params.alwaysDetails;
     this.recovery =
       params.recovery ??
       deriveRecovery({
@@ -98,7 +112,7 @@ export class CliError extends Error {
       });
   }
 
-  toJson(options?: { includeDetails?: boolean }): JsonErrorShape {
+  toJson(options?: { includeDetails?: boolean; verbose?: boolean }): JsonErrorShape {
     const payload: JsonErrorShape = {
       code: this.code,
       message: this.message,
@@ -108,11 +122,20 @@ export class CliError extends Error {
       nextAction: this.recovery.nextAction,
     };
 
-    if (
-      (options?.includeDetails || this.detailsVisibility === "always") &&
-      this.details !== undefined
-    ) {
+    const includeMainDetails =
+      this.details !== undefined &&
+      (this.detailsVisibility === "always" ||
+        (this.detailsVisibility === "verbose" && Boolean(options?.includeDetails)) ||
+        (this.detailsVisibility === "verbose-only" && Boolean(options?.verbose)));
+    if (includeMainDetails && this.alwaysDetails) {
+      payload.details =
+        typeof this.details === "object" && this.details !== null && !Array.isArray(this.details)
+          ? { ...(this.details as Record<string, unknown>), ...this.alwaysDetails }
+          : { cause: this.details, ...this.alwaysDetails };
+    } else if (includeMainDetails) {
       payload.details = this.details;
+    } else if (this.alwaysDetails) {
+      payload.details = this.alwaysDetails;
     }
 
     return payload;
@@ -227,7 +250,11 @@ export function deriveRecovery(params: {
 export function withRecovery(
   error: CliError,
   nextRecovery: ErrorRecovery,
-  overrides?: { details?: unknown; detailsVisibility?: ErrorDetailsVisibility },
+  overrides?: {
+    details?: unknown;
+    detailsVisibility?: ErrorDetailsVisibility;
+    alwaysDetails?: Record<string, unknown>;
+  },
 ): CliError {
   return new CliError({
     code: error.code,
@@ -236,6 +263,7 @@ export function withRecovery(
     retryable: error.retryable,
     details: overrides?.details ?? error.details,
     detailsVisibility: overrides?.detailsVisibility ?? error.detailsVisibility,
+    alwaysDetails: overrides?.alwaysDetails ?? error.alwaysDetails,
     recovery: nextRecovery,
   });
 }

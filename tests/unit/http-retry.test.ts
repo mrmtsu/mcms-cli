@@ -286,4 +286,56 @@ describe("http retry", () => {
       },
     });
   });
+  it("keeps conflict recovery even with an idempotency key", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response('{"message":"conflict"}', { status: 409 })),
+    );
+
+    await expect(
+      requestJson({
+        url: "https://example.test/api",
+        apiKey: "test-key",
+        timeoutMs: 1000,
+        retry: 0,
+        retryMaxDelayMs: 10,
+        method: "POST",
+        body: { title: "x" },
+        headers: { "Idempotency-Key": "req-1" },
+      }),
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      recovery: {
+        outcome: "failed",
+        safeToRepeat: false,
+        nextAction: { code: "resolve-conflict" },
+      },
+    });
+  });
+
+  it("marks an unknown-outcome write with an idempotency key as safe to repeat", async () => {
+    const abort = new Error("aborted");
+    abort.name = "AbortError";
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(abort));
+
+    await expect(
+      requestJson({
+        url: "https://example.test/api",
+        apiKey: "test-key",
+        timeoutMs: 1000,
+        retry: 0,
+        retryMaxDelayMs: 10,
+        method: "POST",
+        body: { title: "x" },
+        headers: { "Idempotency-Key": "req-1" },
+      }),
+    ).rejects.toMatchObject({
+      code: "NETWORK_ERROR",
+      recovery: {
+        outcome: "unknown",
+        safeToRepeat: true,
+        nextAction: { code: "retry" },
+      },
+    });
+  });
 });

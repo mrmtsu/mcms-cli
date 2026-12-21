@@ -549,12 +549,64 @@ function normalizeBaseUrlOverride(name: string, value: string, allowedDomains: s
   return parsed.origin;
 }
 
+type MockFailure = {
+  operation: "get" | "create" | "update" | "delete" | "status";
+  endpoint?: string;
+  contentId?: string;
+  status: number;
+  message?: string;
+  details?: unknown;
+  /** Let this many matching operations succeed before failing. */
+  skip?: number;
+  /** Fail this many matching operations (default 1). */
+  times?: number;
+};
+
 type MockContentStore = {
   nextId: number;
   endpoints: Record<string, Record<string, Record<string, unknown>>>;
   schemas?: Record<string, Record<string, unknown>>;
   drafts?: Record<string, Record<string, Record<string, Record<string, unknown>>>>;
+  failures?: MockFailure[];
 };
+
+/**
+ * Test-only failure injection from the mock store file: lets e2e tests
+ * reproduce e.g. a read-back failing after a create has landed.
+ */
+async function throwMockFailureIfConfigured(
+  mockFilePath: string,
+  store: MockContentStore,
+  operation: MockFailure["operation"],
+  endpoint: string,
+  contentId?: string,
+): Promise<void> {
+  const failure = (store.failures ?? []).find(
+    (candidate) =>
+      candidate.operation === operation &&
+      (candidate.endpoint === undefined || candidate.endpoint === endpoint) &&
+      (candidate.contentId === undefined || candidate.contentId === contentId),
+  );
+  if (!failure) {
+    return;
+  }
+  if ((failure.skip ?? 0) > 0) {
+    failure.skip = (failure.skip ?? 0) - 1;
+    await writeMockStore(mockFilePath, store);
+    return;
+  }
+  failure.times = (failure.times ?? 1) - 1;
+  if (failure.times <= 0) {
+    store.failures = (store.failures ?? []).filter((candidate) => candidate !== failure);
+  }
+  await writeMockStore(mockFilePath, store);
+  throw fromHttpStatus(
+    failure.status,
+    failure.message ?? `mock ${operation} failure`,
+    failure.details ?? { endpoint, contentId },
+    { operation: operation === "get" ? "read" : "write" },
+  );
+}
 
 async function runMockList(
   mockFilePath: string,
@@ -641,6 +693,7 @@ async function runMockGet(
   verbose = false,
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
+  await throwMockFailureIfConfigured(mockFilePath, store, "get", endpoint, contentId);
   const draftKey =
     typeof queries?.draftKey === "string" && queries.draftKey.trim().length > 0
       ? queries.draftKey.trim()
@@ -690,6 +743,7 @@ async function runMockCreate(
   verbose = false,
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
+  await throwMockFailureIfConfigured(mockFilePath, store, "create", endpoint);
   assertMockPayloadMatchesSchema(store.schemas?.[endpoint], content, endpoint);
   if (!store.endpoints[endpoint]) {
     store.endpoints[endpoint] = {};
@@ -717,6 +771,7 @@ async function runMockUpdate(
   verbose = false,
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
+  await throwMockFailureIfConfigured(mockFilePath, store, "update", endpoint, contentId);
   assertMockPayloadMatchesSchema(store.schemas?.[endpoint], content, endpoint, contentId);
   const endpointStore = store.endpoints[endpoint] ?? {};
   if (!endpointStore[contentId]) {
@@ -748,6 +803,7 @@ async function runMockDelete(
   verbose = false,
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
+  await throwMockFailureIfConfigured(mockFilePath, store, "delete", endpoint, contentId);
   const endpointStore = store.endpoints[endpoint] ?? {};
   if (!endpointStore[contentId]) {
     throw fromHttpStatus(404, "mock content not found", {
@@ -777,6 +833,7 @@ async function runMockPatchStatus(
   verbose = false,
 ): Promise<{ data: unknown; requestId: string }> {
   const store = await readMockStore(mockFilePath, verbose);
+  await throwMockFailureIfConfigured(mockFilePath, store, "status", endpoint, contentId);
   const endpointStore = store.endpoints[endpoint] ?? {};
   if (!endpointStore[contentId]) {
     throw fromHttpStatus(404, "mock content not found", {
@@ -811,6 +868,7 @@ async function readMockStore(path: string, verbose = false): Promise<MockContent
         typeof parsed.endpoints === "object" && parsed.endpoints !== null ? parsed.endpoints : {},
       schemas: typeof parsed.schemas === "object" && parsed.schemas !== null ? parsed.schemas : {},
       drafts: typeof parsed.drafts === "object" && parsed.drafts !== null ? parsed.drafts : {},
+      failures: Array.isArray(parsed.failures) ? parsed.failures : [],
     };
   } catch (error) {
     logVerbose(verbose, `failed to read mock store ${path}; using empty fallback store`, error);
@@ -819,6 +877,7 @@ async function readMockStore(path: string, verbose = false): Promise<MockContent
       endpoints: {},
       schemas: {},
       drafts: {},
+      failures: [],
     };
   }
 }

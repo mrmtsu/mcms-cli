@@ -9,7 +9,7 @@
 
 ### 追加
 
-- エラーJSONに、既存の `code`/`message`/`retryable` に加えて構造化した復旧情報を返すようにした。`outcome`（`not-started` / `failed` / `partial` / `unknown`）、`safeToRepeat`（同じコマンドを再実行しても、既に入っているかもしれない変更を重複させないかどうか）、`nextAction`（`verify-state`、`fix-credentials`、`retry` などの `code` と `message`）の3つ。書き込みのタイムアウトやサーバーエラーは `unknown` で再実行不可とし、読み取り、レート制限、認証・権限・入力の拒否は変更が入っていないことを示す。失敗のあるbulk実行には集計した `recovery` を付け、途中で止まったimportは `outcome: "partial"` と `details.importProgress` でどこまで進んだかを示す。既存フィールドと終了コードは変えていない。生成式Agent Skillにも新しいフィールドを載せ、importのtask guideは実在しない `failed`/`skipped` ではなく実際の `created`/`updated`/`results` を指すように直した。
+- エラーJSONに、既存の `code`/`message`/`retryable` に加えて構造化した復旧情報を返すようにした。`outcome`（`not-started` / `failed` / `partial` / `unknown`）、`safeToRepeat`（同じコマンドを再実行しても、既に入っているかもしれない変更を重複させないかどうか）、`nextAction`（`verify-state`、`fix-credentials`、`retry` などの `code` と `message`）の3つ。書き込みのタイムアウトやサーバーエラーは `unknown` で再実行不可とし、読み取り、レート制限、認証・権限・入力の拒否は変更が入っていないことを示す。失敗のあるbulk実行には集計した `recovery` を付け、途中で止まったimportは `outcome: "partial"` と `details.importProgress` でどこまで進んだかを示す。既存フィールドと終了コードは変えていない。生成式Agent Skillにも新しいフィールドを載せ、importのtask guideは実在しない `failed`/`skipped` ではなく実際の `created`/`updated`/`results` を指すように直した。復旧判定はコマンド全体の副作用を基準にし、managed-jsonの作成・更新・削除が入った後の読み戻しやローカル同期の失敗は `partial` として `details.landedOperation` に入った操作を示す。全件が競合で拒否されたbulkは `unknown` ではなく `failed` / `resolve-conflict` に集計する。
 
 ### 変更
 

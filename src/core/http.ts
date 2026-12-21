@@ -318,9 +318,14 @@ function withRetryDiagnostics(
   });
 
   const diagnosed = withRecovery(error, error.recovery, { details });
-  if (retryPolicy.reason === "idempotency_key" && !diagnosed.recovery.safeToRepeat) {
-    // An idempotency key makes repeating the write safe even when the
-    // outcome of the previous attempt is unknown.
+  if (
+    retryPolicy.reason === "idempotency_key" &&
+    diagnosed.recovery.outcome === "unknown" &&
+    !diagnosed.recovery.safeToRepeat
+  ) {
+    // An idempotency key makes repeating the write safe when the outcome
+    // of the previous attempt is unknown. It does not resolve a definitive
+    // rejection such as a conflict, which keeps its own recovery.
     return withRecovery(diagnosed, {
       ...diagnosed.recovery,
       safeToRepeat: true,
