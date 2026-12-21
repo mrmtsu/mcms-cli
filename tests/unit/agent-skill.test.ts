@@ -14,6 +14,14 @@ describe("agent skill", () => {
     }
   });
 
+  it("tells agents to verify state before retrying an unknown-outcome write", () => {
+    const skill = renderMcmsCliSkill();
+
+    expect(skill).toContain("Outcome may be unknown");
+    expect(skill).toContain("do not re-run it blindly");
+    expect(skill).not.toContain("Retry with adjusted timeout/retry options |");
+  });
+
   it("matches the checked-in skill file", () => {
     const expected = `${renderMcmsCliSkill()}\n`;
     const actual = readFileSync(resolve(process.cwd(), "skills/mcms-cli/SKILL.md"), "utf8");

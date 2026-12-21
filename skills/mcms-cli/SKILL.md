@@ -56,6 +56,8 @@ microcms content create blogs --file payload.json --json
 4. Prefer `--strict-warnings` for `content import` and `content bulk`.
 5. Decide success by both `.ok` and process exit code.
 6. Keep `meta.requestId` in logs for incident analysis.
+7. If a write times out or its outcome is unknown, do not re-run it blindly: first verify the current state (list to check whether a create landed, read back after update/delete/status changes), then retry only what is still missing.
+8. Before deleting or unpublishing, check who references the target (`content references` / `media unused`); after a write, read back and confirm the goal was reached, not just that the command succeeded.
 
 ## Exit code policy
 
@@ -65,7 +67,7 @@ microcms content create blogs --file payload.json --json
 | `2` | Invalid input | Fix payload/options and retry |
 | `3` | Auth error | Re-check auth resolution |
 | `4` | Permission error | Verify API key scope and endpoint permissions |
-| `5` | Network/timeout | Retry with adjusted timeout/retry options |
+| `5` | Network/timeout | Outcome may be unknown: for writes, verify state before retrying (list to check existence after create, read back after update/delete); retry reads with adjusted timeout/retry options |
 | `6` | Conflict | Re-read content state, then retry |
 | `1` | Unknown error | Re-run with --verbose and inspect details |
 
@@ -172,6 +174,9 @@ Requires confirmation: `yes`
    Risk: `high`, confirmation: `yes`
    Reason: Creates an API and may incur additional charges when --allow-additional-charge is used.
    Note: Use --name/--endpoint/--type when the file contains schema fields without the basic API settings. Add --allow-additional-charge only when the extra charge is intended.
+3. `microcms schema pull --format api-export --endpoints <endpoint> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If creation timed out, check here first whether the API was created before retrying.
 
 ### `content-create` - Create Content Safely
 
@@ -186,6 +191,9 @@ Requires confirmation: `no`
    Risk: `low`, confirmation: `no`
 3. `microcms content create <endpoint> --file <payload.json> --json`
    Risk: `low`, confirmation: `no`
+4. `microcms content get <endpoint> <createdId> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If creation timed out, list the endpoint first to check whether the content already exists; do not create it again blindly.
 
 ### `content-update` - Update Content Safely
 
@@ -200,6 +208,9 @@ Requires confirmation: `no`
    Risk: `medium`, confirmation: `no`
 3. `microcms content update <endpoint> <id> --file <payload.json> --json`
    Risk: `medium`, confirmation: `no`
+4. `microcms content get <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If the update timed out, read back first to see whether it was applied before retrying.
 
 ### `content-delete` - Delete Content with Guardrails
 
@@ -210,12 +221,18 @@ Requires confirmation: `yes`
 
 1. `microcms content get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-2. `microcms content delete <endpoint> <id> --dry-run --json`
+2. `microcms content references <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If other contents reference the target, decide how to handle them first. Unknown (unchecked) is not zero references.
+3. `microcms content delete <endpoint> <id> --dry-run --json`
    Risk: `high`, confirmation: `yes`
    Reason: Deletes content and recovery depends on backups or export data.
-3. `microcms content delete <endpoint> <id> --json`
+4. `microcms content delete <endpoint> <id> --json`
    Risk: `high`, confirmation: `yes`
    Reason: Deletes content and recovery depends on backups or export data.
+5. `microcms content references <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If deletion timed out, check the current state here before retrying.
 
 ### `content-import` - Bulk Import Content
 
@@ -233,6 +250,9 @@ Requires confirmation: `yes`
    Risk: `high`, confirmation: `yes`
    Reason: Writes many records and may overwrite existing content when --upsert is used.
    Note: Add --upsert only when update-by-id behavior is required.
+4. `microcms content doctor --json`
+   Risk: `low`, confirmation: `no`
+   Note: If the import timed out partway, check which records landed before re-running; re-running may duplicate records without --upsert.
 
 ### `content-bulk` - Execute Bulk Operations
 
@@ -247,6 +267,9 @@ Requires confirmation: `yes`
 2. `microcms content bulk --file <operations.json> --stop-on-error --json`
    Risk: `high`, confirmation: `yes`
    Reason: Runs multiple write operations and may leave partial state when failures occur.
+3. `microcms content doctor --json`
+   Risk: `low`, confirmation: `no`
+   Note: If execution timed out, check which operations landed before re-running the file.
 
 ### `content-status-set` - Change Content Status
 
@@ -257,12 +280,17 @@ Requires confirmation: `yes`
 
 1. `microcms content meta get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-2. `microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --dry-run --json`
+2. `microcms content references <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+   Note: Unpublishing removes the content from API responses, so referencing contents lose the relation value.
+3. `microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --dry-run --json`
    Risk: `medium`, confirmation: `yes`
    Reason: Changes published/draft state and can affect public visibility immediately.
-3. `microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json`
+4. `microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json`
    Risk: `medium`, confirmation: `yes`
    Reason: Changes published/draft state and can affect public visibility immediately.
+5. `microcms content meta get <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
 
 ## Visualizing investigation results
 

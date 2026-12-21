@@ -55,6 +55,31 @@ describe("task workflow core", () => {
     expect(guide?.steps[1].command).toContain("schema pull --format api-export");
   });
 
+  it("checks references before delete/unpublish and verifies after writes", () => {
+    const deletion = buildTaskGuide("content-delete");
+    const deleteCommands = deletion?.steps.map((step) => step.command) ?? [];
+    const referencesIndex = deleteCommands.findIndex((command) =>
+      command.includes("content references"),
+    );
+    const deleteIndex = deleteCommands.findIndex((command) =>
+      command.includes("content delete <endpoint> <id> --json"),
+    );
+    expect(referencesIndex).toBeGreaterThanOrEqual(0);
+    expect(referencesIndex).toBeLessThan(deleteIndex);
+    expect(deleteCommands.at(-1)).toContain("content references");
+
+    const status = buildTaskGuide("content-status-set");
+    expect(status?.steps.some((step) => step.command.includes("content references"))).toBe(true);
+    expect(status?.steps.at(-1)?.command).toContain("content meta get");
+
+    const mediaDelete = buildTaskGuide("media-delete");
+    expect(mediaDelete?.steps.some((step) => step.command.includes("media unused"))).toBe(true);
+
+    const create = buildTaskGuide("content-create");
+    expect(create?.steps.at(-1)?.command).toContain("content get");
+    expect(create?.steps.at(-1)?.note).toContain("do not create it again blindly");
+  });
+
   it("builds the API creation guide with confirmation metadata", () => {
     const guide = buildTaskGuide("api-create");
     expect(guide).not.toBeNull();
