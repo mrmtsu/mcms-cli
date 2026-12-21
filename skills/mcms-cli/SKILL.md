@@ -68,8 +68,8 @@ microcms content create blogs --file payload.json --json
 | `3` | Auth error | Re-check auth resolution |
 | `4` | Permission error | Verify API key scope and endpoint permissions |
 | `5` | Network/timeout | Outcome may be unknown: for writes, verify state before retrying (list to check existence after create, read back after update/delete); retry reads with adjusted timeout/retry options |
-| `6` | Conflict | Re-read content state, then retry |
-| `1` | Unknown error | Re-run with --verbose and inspect details |
+| `6` | Conflict | Re-read content state and resolve the conflict; retry only when repeating the write is safe |
+| `1` | Unknown error | Inspect error details and partial results (bulk/import may have partly succeeded). For writes, verify remote state before retrying; use --verbose only when safe to repeat |
 
 ## JSON gate template
 
@@ -230,9 +230,12 @@ Requires confirmation: `yes`
 4. `microcms content delete <endpoint> <id> --json`
    Risk: `high`, confirmation: `yes`
    Reason: Deletes content and recovery depends on backups or export data.
-5. `microcms content references <endpoint> <id> --json`
+5. `microcms content meta get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-   Note: If deletion timed out, check the current state here before retrying.
+   Note: A not-found result confirms deletion. Do not treat permission or network errors as proof the content is gone. If deletion timed out, check here before retrying.
+6. `microcms content references <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+   Note: Zero referencing contents does not by itself prove the target was deleted; that is what the metadata check above is for.
 
 ### `content-import` - Bulk Import Content
 
@@ -250,9 +253,12 @@ Requires confirmation: `yes`
    Risk: `high`, confirmation: `yes`
    Reason: Writes many records and may overwrite existing content when --upsert is used.
    Note: Add --upsert only when update-by-id behavior is required.
-4. `microcms content doctor --json`
+4. `microcms content get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-   Note: If the import timed out partway, check which records landed before re-running; re-running may duplicate records without --upsert.
+   Note: First inspect results/failed/skipped in the import output, then read back each target id and compare it with the intended record. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.
+5. `microcms content doctor --json`
+   Risk: `low`, confirmation: `no`
+   Note: Doctor checks content health only; it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed.
 
 ### `content-bulk` - Execute Bulk Operations
 
@@ -267,9 +273,12 @@ Requires confirmation: `yes`
 2. `microcms content bulk --file <operations.json> --stop-on-error --json`
    Risk: `high`, confirmation: `yes`
    Reason: Runs multiple write operations and may leave partial state when failures occur.
-3. `microcms content doctor --json`
+3. `microcms content get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-   Note: If execution timed out, check which operations landed before re-running the file.
+   Note: First inspect results/failed/skipped in the bulk output, then read back each target id and compare it with the intended change. Identify operations whose outcome is unknown; if execution timed out, check which operations landed before re-running the file.
+4. `microcms content doctor --json`
+   Risk: `low`, confirmation: `no`
+   Note: Doctor checks content health only; it cannot tell whether the intended changes were applied. Use it as a supplement, not as proof the bulk run landed.
 
 ### `content-status-set` - Change Content Status
 

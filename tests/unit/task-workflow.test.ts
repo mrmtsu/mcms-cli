@@ -66,14 +66,42 @@ describe("task workflow core", () => {
     );
     expect(referencesIndex).toBeGreaterThanOrEqual(0);
     expect(referencesIndex).toBeLessThan(deleteIndex);
+    // After deletion, existence and reference impact are checked separately.
+    expect(deleteCommands.at(-2)).toContain("content meta get");
     expect(deleteCommands.at(-1)).toContain("content references");
 
     const status = buildTaskGuide("content-status-set");
-    expect(status?.steps.some((step) => step.command.includes("content references"))).toBe(true);
+    const statusCommands = status?.steps.map((step) => step.command) ?? [];
+    const statusReferencesIndex = statusCommands.findIndex((command) =>
+      command.includes("content references"),
+    );
+    const statusApplyIndex = statusCommands.findIndex((command) =>
+      command.includes("content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json"),
+    );
+    expect(statusReferencesIndex).toBeGreaterThanOrEqual(0);
+    expect(statusReferencesIndex).toBeLessThan(statusApplyIndex);
     expect(status?.steps.at(-1)?.command).toContain("content meta get");
 
     const mediaDelete = buildTaskGuide("media-delete");
-    expect(mediaDelete?.steps.some((step) => step.command.includes("media unused"))).toBe(true);
+    const mediaCommands = mediaDelete?.steps.map((step) => step.command) ?? [];
+    const mediaUnusedIndex = mediaCommands.findIndex((command) => command.includes("media unused"));
+    const mediaDeleteIndex = mediaCommands.findIndex((command) =>
+      command.includes("media delete --url <media-url> --json"),
+    );
+    expect(mediaUnusedIndex).toBeGreaterThanOrEqual(0);
+    expect(mediaUnusedIndex).toBeLessThan(mediaDeleteIndex);
+
+    // Import/bulk verification reads back targets before the optional
+    // health check; doctor alone cannot prove the intended change landed.
+    for (const taskId of ["content-import", "content-bulk"]) {
+      const guide = buildTaskGuide(taskId);
+      const commands = guide?.steps.map((step) => step.command) ?? [];
+      const readBackIndex = commands.findIndex((command) => command.includes("content get"));
+      const doctorIndex = commands.findIndex((command) => command.includes("content doctor"));
+      expect(readBackIndex).toBeGreaterThanOrEqual(0);
+      expect(doctorIndex).toBeGreaterThan(readBackIndex);
+      expect(guide?.steps[readBackIndex]?.note).toContain("results/failed/skipped");
+    }
 
     const create = buildTaskGuide("content-create");
     expect(create?.steps.at(-1)?.command).toContain("content get");

@@ -20,6 +20,12 @@ describe("agent skill", () => {
     expect(skill).toContain("Outcome may be unknown");
     expect(skill).toContain("do not re-run it blindly");
     expect(skill).not.toContain("Retry with adjusted timeout/retry options |");
+    // Exit code 1 also covers partial bulk/import failure, so it must not
+    // tell agents to simply re-run.
+    expect(skill).toContain("partial results");
+    expect(skill).toContain("verify remote state before retrying");
+    expect(skill).not.toContain("Re-run with --verbose and inspect details");
+    expect(skill).not.toContain("Re-read content state, then retry");
   });
 
   it("matches the checked-in skill file", () => {

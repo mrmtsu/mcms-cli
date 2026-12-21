@@ -55,8 +55,18 @@ const EXIT_CODES = [
     action:
       "Outcome may be unknown: for writes, verify state before retrying (list to check existence after create, read back after update/delete); retry reads with adjusted timeout/retry options",
   },
-  { code: "6", meaning: "Conflict", action: "Re-read content state, then retry" },
-  { code: "1", meaning: "Unknown error", action: "Re-run with --verbose and inspect details" },
+  {
+    code: "6",
+    meaning: "Conflict",
+    action:
+      "Re-read content state and resolve the conflict; retry only when repeating the write is safe",
+  },
+  {
+    code: "1",
+    meaning: "Unknown error",
+    action:
+      "Inspect error details and partial results (bulk/import may have partly succeeded). For writes, verify remote state before retrying; use --verbose only when safe to repeat",
+  },
 ] as const;
 
 const WORKFLOW_TASK_IDS = [
