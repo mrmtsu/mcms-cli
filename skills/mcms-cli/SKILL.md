@@ -71,6 +71,15 @@ microcms content create blogs --file payload.json --json
 | `6` | Conflict | Re-read content state and resolve the conflict; retry only when repeating the write is safe |
 | `1` | Unknown error | Inspect error details and partial results (bulk/import may have partly succeeded). For writes, verify remote state before retrying; use --verbose only when safe to repeat |
 
+## Error recovery fields
+
+Every error JSON carries `outcome`, `safeToRepeat`, and `nextAction` next to `code`/`message`/`retryable`, so branching does not depend on prose:
+
+- `outcome`: `not-started` (rejected before any change could happen), `failed` (the server definitively rejected it; nothing landed), `partial` (some operations landed, others did not), or `unknown` (the change may or may not have landed, e.g. a write timeout).
+- `safeToRepeat`: re-running the same command cannot duplicate or compound a change that may already have landed. It does not promise success; an auth error is safe to repeat but will fail again until credentials are fixed.
+- `nextAction.code`: `fix-input`, `fix-credentials`, `fix-permissions`, `fix-environment`, `resolve-conflict`, `retry`, `verify-state`, or `inspect-details`, with a human-readable `nextAction.message`.
+- `retryable` only says the failure looks transient. When `safeToRepeat` is `false`, verify the current state first (list/read back) even if `retryable` is `true`. Bulk/import partial failures also carry an aggregate `recovery` (bulk) or `details.importProgress` (import) showing how far execution got.
+
 ## JSON gate template
 
 ```bash
@@ -255,7 +264,7 @@ Requires confirmation: `yes`
    Note: Add --upsert only when update-by-id behavior is required.
 4. `microcms content get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-   Note: First inspect results/failed/skipped in the import output, then read back each target id and compare it with the intended record. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.
+   Note: First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.
 5. `microcms content doctor --json`
    Risk: `low`, confirmation: `no`
    Note: Doctor checks content health only; it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed.

@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 追加
+
+- エラーJSONに、既存の `code`/`message`/`retryable` に加えて構造化した復旧情報を返すようにした。`outcome`（`not-started` / `failed` / `partial` / `unknown`）、`safeToRepeat`（同じコマンドを再実行しても、既に入っているかもしれない変更を重複させないかどうか）、`nextAction`（`verify-state`、`fix-credentials`、`retry` などの `code` と `message`）の3つ。書き込みのタイムアウトやサーバーエラーは `unknown` で再実行不可とし、読み取り、レート制限、認証・権限・入力の拒否は変更が入っていないことを示す。失敗のあるbulk実行には集計した `recovery` を付け、途中で止まったimportは `outcome: "partial"` と `details.importProgress` でどこまで進んだかを示す。既存フィールドと終了コードは変えていない。生成式Agent Skillにも新しいフィールドを載せ、importのtask guideは実在しない `failed`/`skipped` ではなく実際の `created`/`updated`/`results` を指すように直した。
+
 ### 変更
 
 - README（日英）を短縮し、読み取り専用で試せる入口を追加した（インストール、プロファイル設定、`content doctor` と `media unused` の実行、JSONをAIに渡す流れ）。詳細はドキュメントサイトと `--help` / `spec --json` へ寄せた。

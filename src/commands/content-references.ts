@@ -1045,6 +1045,7 @@ async function discoverEndpoints(
       exitCode: error.exitCode,
       details: error.details,
       retryable: error.retryable,
+      recovery: error.recovery,
     });
   }
   if (entries.length === 0) {

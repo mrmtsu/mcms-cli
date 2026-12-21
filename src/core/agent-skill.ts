@@ -136,6 +136,25 @@ export function renderMcmsCliSkill(): string {
     lines.push(`| \`${row.code}\` | ${row.meaning} | ${row.action} |`);
   }
   lines.push("");
+  lines.push("## Error recovery fields");
+  lines.push("");
+  lines.push(
+    "Every error JSON carries `outcome`, `safeToRepeat`, and `nextAction` next to `code`/`message`/`retryable`, so branching does not depend on prose:",
+  );
+  lines.push("");
+  lines.push(
+    "- `outcome`: `not-started` (rejected before any change could happen), `failed` (the server definitively rejected it; nothing landed), `partial` (some operations landed, others did not), or `unknown` (the change may or may not have landed, e.g. a write timeout).",
+  );
+  lines.push(
+    "- `safeToRepeat`: re-running the same command cannot duplicate or compound a change that may already have landed. It does not promise success; an auth error is safe to repeat but will fail again until credentials are fixed.",
+  );
+  lines.push(
+    "- `nextAction.code`: `fix-input`, `fix-credentials`, `fix-permissions`, `fix-environment`, `resolve-conflict`, `retry`, `verify-state`, or `inspect-details`, with a human-readable `nextAction.message`.",
+  );
+  lines.push(
+    "- `retryable` only says the failure looks transient. When `safeToRepeat` is `false`, verify the current state first (list/read back) even if `retryable` is `true`. Bulk/import partial failures also carry an aggregate `recovery` (bulk) or `details.importProgress` (import) showing how far execution got.",
+  );
+  lines.push("");
   lines.push("## JSON gate template");
   lines.push("");
   lines.push("```bash");

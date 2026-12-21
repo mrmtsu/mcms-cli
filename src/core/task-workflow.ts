@@ -283,7 +283,7 @@ const TASK_TEMPLATES: TaskTemplate[] = [
       {
         title: "Check the import result, then read back each record",
         command: "microcms content get <endpoint> <id> --json",
-        note: "First inspect results/failed/skipped in the import output, then read back each target id and compare it with the intended record. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.",
+        note: "First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert.",
       },
       {
         title: "Optionally check overall health",

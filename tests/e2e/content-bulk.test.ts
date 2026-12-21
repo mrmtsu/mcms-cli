@@ -119,6 +119,11 @@ describe("content bulk", () => {
       skipped: 1,
       succeeded: 0,
       stopOnError: true,
+      recovery: {
+        outcome: "failed",
+        safeToRepeat: true,
+        nextAction: { code: "inspect-details" },
+      },
     });
 
     const listResult = runCli(["content", "list", "notes", "--all", "--json"], env);
@@ -171,6 +176,15 @@ describe("content bulk", () => {
       skipped: 0,
       succeeded: 1,
       stopOnError: false,
+      recovery: {
+        outcome: "partial",
+        safeToRepeat: false,
+        nextAction: { code: "verify-state" },
+      },
+    });
+    expect(body.data.results[0].error).toMatchObject({
+      outcome: "failed",
+      safeToRepeat: true,
     });
 
     const listResult = runCli(["content", "list", "notes", "--all", "--json"], env);

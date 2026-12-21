@@ -48,7 +48,7 @@ import {
   type DoctorEndpointRules,
   type DoctorRules,
 } from "../core/doctor.js";
-import { CliError, normalizeError } from "../core/errors.js";
+import { CliError, normalizeError, withRecovery, type ErrorRecovery } from "../core/errors.js";
 import { EXIT_CODE } from "../core/exit-codes.js";
 import { assertObjectPayload, readJsonFile } from "../core/io.js";
 import { withOperationConfirmation } from "../core/operation-risk.js";
@@ -419,30 +419,46 @@ export function registerContentCommands(program: Command): void {
         }> = [];
         let requestId: string | null = validationRequestId;
 
-        for (let index = 0; index < items.length; index += 1) {
-          const item = items[index];
-          const { id, payload } = splitImportItem(item);
-          const schema = await loadEndpointSchema(ctx, endpoint, schemaCache, {
-            requestId: validationRequestId,
-          });
-          const normalizedPayload = normalizePayloadForWrite(payload, schema);
+        try {
+          for (let index = 0; index < items.length; index += 1) {
+            const item = items[index];
+            const { id, payload } = splitImportItem(item);
+            const schema = await loadEndpointSchema(ctx, endpoint, schemaCache, {
+              requestId: validationRequestId,
+            });
+            const normalizedPayload = normalizePayloadForWrite(payload, schema);
 
-          if (options.upsert && id) {
-            try {
-              const updated = await updateContent(ctx, endpoint, id, normalizedPayload);
-              requestId = updated.requestId ?? requestId;
-              results.push({
-                index: index + 1,
-                action: "update",
-                id,
-                sourceId: id,
-              });
-              emitProgress(ctx, `[${index + 1}/${items.length}] Updated: ${id}`);
-            } catch (error) {
-              if (!(error instanceof CliError) || error.code !== "NOT_FOUND") {
-                throw error;
+            if (options.upsert && id) {
+              try {
+                const updated = await updateContent(ctx, endpoint, id, normalizedPayload);
+                requestId = updated.requestId ?? requestId;
+                results.push({
+                  index: index + 1,
+                  action: "update",
+                  id,
+                  sourceId: id,
+                });
+                emitProgress(ctx, `[${index + 1}/${items.length}] Updated: ${id}`);
+              } catch (error) {
+                if (!(error instanceof CliError) || error.code !== "NOT_FOUND") {
+                  throw error;
+                }
+
+                const created = await createContent(ctx, endpoint, normalizedPayload);
+                requestId = created.requestId ?? requestId;
+                const createdId = extractIdFromResponse(created.data);
+                results.push({
+                  index: index + 1,
+                  action: "create",
+                  id: createdId,
+                  sourceId: id,
+                });
+                emitProgress(
+                  ctx,
+                  `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
+                );
               }
-
+            } else {
               const created = await createContent(ctx, endpoint, normalizedPayload);
               requestId = created.requestId ?? requestId;
               const createdId = extractIdFromResponse(created.data);
@@ -450,32 +466,43 @@ export function registerContentCommands(program: Command): void {
                 index: index + 1,
                 action: "create",
                 id: createdId,
-                sourceId: id,
+                sourceId: id ?? null,
               });
               emitProgress(
                 ctx,
                 `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
               );
             }
-          } else {
-            const created = await createContent(ctx, endpoint, normalizedPayload);
-            requestId = created.requestId ?? requestId;
-            const createdId = extractIdFromResponse(created.data);
-            results.push({
-              index: index + 1,
-              action: "create",
-              id: createdId,
-              sourceId: id ?? null,
-            });
-            emitProgress(
-              ctx,
-              `[${index + 1}/${items.length}] Created: ${createdId ?? id ?? "(unknown-id)"}`,
-            );
-          }
 
-          if (intervalMs > 0 && index < items.length - 1) {
-            await sleepMs(intervalMs);
+            if (intervalMs > 0 && index < items.length - 1) {
+              await sleepMs(intervalMs);
+            }
           }
+        } catch (error) {
+          const normalized = normalizeError(error, { operation: "write" });
+          const completed = results.length;
+          throw withRecovery(
+            normalized,
+            completed > 0
+              ? {
+                  outcome: "partial",
+                  safeToRepeat: false,
+                  nextAction: {
+                    code: "verify-state",
+                    message: `Import stopped after ${completed} of ${items.length} records. Inspect details.importProgress, verify which records landed, and resume only with the missing ones; re-running the whole file may duplicate records.`,
+                  },
+                }
+              : normalized.recovery,
+            {
+              detailsVisibility: "always",
+              details: {
+                ...(typeof normalized.details === "object" && normalized.details !== null
+                  ? (normalized.details as Record<string, unknown>)
+                  : { cause: normalized.details }),
+                importProgress: { completed, total: items.length, results },
+              },
+            },
+          );
         }
 
         const createdCount = results.filter((entry) => entry.action === "create").length;
@@ -615,6 +642,7 @@ export function registerContentCommands(program: Command): void {
         }
 
         const results: BulkResultItem[] = [];
+        const failureRecoveries: ErrorRecovery[] = [];
         let succeeded = 0;
         let failed = 0;
         let skipped = 0;
@@ -638,7 +666,8 @@ export function registerContentCommands(program: Command): void {
             });
             emitProgress(ctx, `[${index + 1}/${operations.length}] Succeeded: ${operationLabel}`);
           } catch (error) {
-            const normalized = normalizeError(error);
+            const normalized = normalizeError(error, { operation: "write" });
+            failureRecoveries.push(normalized.recovery);
             failed += 1;
             emitProgress(
               ctx,
@@ -692,6 +721,7 @@ export function registerContentCommands(program: Command): void {
             succeeded,
             failed,
             skipped,
+            ...(failed > 0 ? { recovery: aggregateRecovery(succeeded, failureRecoveries) } : {}),
             results,
           }),
           requestId,
@@ -1605,7 +1635,7 @@ async function executeManagedPlan(
         succeeded += 1;
         results.push(result);
       } catch (error) {
-        const normalized = normalizeError(error);
+        const normalized = normalizeError(error, { operation: "write" });
         failed += 1;
         results.push({
           endpoint: item.endpoint,
@@ -1620,6 +1650,7 @@ async function executeManagedPlan(
             attempted,
             succeeded,
             failed,
+            recovery: aggregateRecovery(succeeded, [normalized.recovery]),
             results,
           },
           requestId: requestState.requestId,
@@ -2349,6 +2380,7 @@ async function runContentDoctor(
         exitCode: error.exitCode,
         details: error.details,
         retryable: error.retryable,
+        recovery: error.recovery,
       });
     }
     requestId = apis.requestId ?? requestId;
@@ -3194,4 +3226,43 @@ function collectValidationReasons(
   includeWarnings: boolean,
 ): string[] {
   return includeWarnings ? [...entry.errors, ...entry.warnings] : entry.errors;
+}
+
+/**
+ * Aggregate per-operation recovery into one verdict for a batch run:
+ * any landed operation makes the outcome partial and the whole batch
+ * unsafe to repeat; otherwise an unknown outcome dominates.
+ */
+function aggregateRecovery(succeeded: number, failures: ErrorRecovery[]): ErrorRecovery {
+  if (succeeded > 0) {
+    return {
+      outcome: "partial",
+      safeToRepeat: false,
+      nextAction: {
+        code: "verify-state",
+        message:
+          "Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes.",
+      },
+    };
+  }
+  if (failures.some((failure) => failure.outcome === "unknown" || !failure.safeToRepeat)) {
+    return {
+      outcome: "unknown",
+      safeToRepeat: false,
+      nextAction: {
+        code: "verify-state",
+        message:
+          "No operation is confirmed to have landed, but at least one outcome is unknown. Verify the current state before repeating the batch.",
+      },
+    };
+  }
+  return {
+    outcome: "failed",
+    safeToRepeat: true,
+    nextAction: {
+      code: "inspect-details",
+      message:
+        "No operation landed. Fix the cause shown in the per-operation errors, then re-run the batch.",
+    },
+  };
 }

@@ -11,11 +11,51 @@ export type ErrorCode =
   | "API_ERROR"
   | "UNKNOWN_ERROR";
 
+/**
+ * How much is known about whether the operation took effect.
+ * - "not-started": rejected before any remote change could happen
+ * - "failed": the server definitively rejected the request; no change landed
+ * - "partial": some operations landed and others did not (bulk/import)
+ * - "unknown": the change may or may not have landed (e.g. write timeout)
+ */
+export type ErrorOutcome = "not-started" | "failed" | "partial" | "unknown";
+
+export type NextActionCode =
+  | "fix-input"
+  | "fix-credentials"
+  | "fix-permissions"
+  | "fix-environment"
+  | "resolve-conflict"
+  | "retry"
+  | "verify-state"
+  | "inspect-details";
+
+/**
+ * Structured recovery guidance attached to every error so AI/CI consumers
+ * can branch without reading prose guidance.
+ * `safeToRepeat` means re-running the same command cannot duplicate or
+ * compound a change that may already have landed; it does not promise the
+ * re-run will succeed (that is what `nextAction` and `retryable` describe).
+ */
+export type ErrorRecovery = {
+  outcome: ErrorOutcome;
+  safeToRepeat: boolean;
+  nextAction: {
+    code: NextActionCode;
+    message: string;
+  };
+};
+
+export type OperationKind = "read" | "write";
+
 export type JsonErrorShape = {
   code: ErrorCode;
   message: string;
   details?: unknown;
   retryable: boolean;
+  outcome: ErrorOutcome;
+  safeToRepeat: boolean;
+  nextAction: ErrorRecovery["nextAction"];
 };
 
 export type ErrorDetailsVisibility = "verbose" | "always";
@@ -26,6 +66,7 @@ export class CliError extends Error {
   readonly details?: unknown;
   readonly retryable: boolean;
   readonly detailsVisibility: ErrorDetailsVisibility;
+  readonly recovery: ErrorRecovery;
 
   constructor(params: {
     code: ErrorCode;
@@ -34,6 +75,12 @@ export class CliError extends Error {
     details?: unknown;
     retryable?: boolean;
     detailsVisibility?: ErrorDetailsVisibility;
+    /** Whether the failing operation reads or writes; sharpens recovery. */
+    operation?: OperationKind;
+    /** HTTP status behind the error, when the server answered. */
+    httpStatus?: number;
+    /** Explicit recovery, overriding the derivation from code/status. */
+    recovery?: ErrorRecovery;
   }) {
     super(params.message);
     this.name = "CliError";
@@ -42,6 +89,13 @@ export class CliError extends Error {
     this.details = params.details;
     this.retryable = Boolean(params.retryable);
     this.detailsVisibility = params.detailsVisibility ?? "verbose";
+    this.recovery =
+      params.recovery ??
+      deriveRecovery({
+        code: params.code,
+        operation: params.operation,
+        httpStatus: params.httpStatus,
+      });
   }
 
   toJson(options?: { includeDetails?: boolean }): JsonErrorShape {
@@ -49,6 +103,9 @@ export class CliError extends Error {
       code: this.code,
       message: this.message,
       retryable: this.retryable,
+      outcome: this.recovery.outcome,
+      safeToRepeat: this.recovery.safeToRepeat,
+      nextAction: this.recovery.nextAction,
     };
 
     if (
@@ -60,6 +117,127 @@ export class CliError extends Error {
 
     return payload;
   }
+}
+
+function recovery(
+  outcome: ErrorOutcome,
+  safeToRepeat: boolean,
+  code: NextActionCode,
+  message: string,
+): ErrorRecovery {
+  return { outcome, safeToRepeat, nextAction: { code, message } };
+}
+
+export function deriveRecovery(params: {
+  code: ErrorCode;
+  operation?: OperationKind;
+  httpStatus?: number;
+}): ErrorRecovery {
+  const { code, operation, httpStatus } = params;
+  const isRead = operation === "read";
+
+  switch (code) {
+    case "INVALID_INPUT":
+      return recovery(
+        "not-started",
+        true,
+        "fix-input",
+        "Fix the input or options before re-running; repeating unchanged will fail the same way.",
+      );
+    case "UNSUPPORTED_NODE_VERSION":
+      return recovery(
+        "not-started",
+        true,
+        "fix-environment",
+        "Switch to a supported Node.js version, then re-run.",
+      );
+    case "AUTH_FAILED":
+      return recovery(
+        httpStatus === undefined ? "not-started" : "failed",
+        true,
+        "fix-credentials",
+        "Check the API key and auth resolution, then re-run. No change was applied.",
+      );
+    case "FORBIDDEN":
+      return recovery(
+        "failed",
+        true,
+        "fix-permissions",
+        "Verify the API key scope and endpoint permissions, then re-run. No change was applied.",
+      );
+    case "NOT_FOUND":
+      return recovery(
+        "failed",
+        true,
+        "fix-input",
+        "Check the endpoint and content id. The target was not found, so nothing changed.",
+      );
+    case "CONFLICT":
+      return recovery(
+        "failed",
+        false,
+        "resolve-conflict",
+        "Re-read the current state and resolve the conflict; retry only when repeating the write is safe.",
+      );
+    case "NETWORK_ERROR": {
+      // 425/429 mean the server answered without applying the request.
+      if (httpStatus === 425 || httpStatus === 429) {
+        return recovery("failed", true, "retry", "The request was not applied. Wait, then retry.");
+      }
+      if (isRead) {
+        return recovery("failed", true, "retry", "The read did not complete. Retry it.");
+      }
+      return recovery(
+        "unknown",
+        false,
+        "verify-state",
+        "The outcome is unknown: the change may already have landed. Verify the current state before repeating the write.",
+      );
+    }
+    case "API_ERROR": {
+      if (httpStatus !== undefined && httpStatus < 500) {
+        return recovery(
+          "failed",
+          true,
+          "fix-input",
+          "The server rejected the request; inspect the error details and fix the request before re-running.",
+        );
+      }
+      if (isRead) {
+        return recovery("failed", true, "retry", "The read failed on the server side. Retry it.");
+      }
+      return recovery(
+        "unknown",
+        false,
+        "verify-state",
+        "The outcome is unknown: the change may already have landed. Verify the current state before repeating the write.",
+      );
+    }
+    case "UNKNOWN_ERROR":
+      return recovery(
+        "unknown",
+        false,
+        "inspect-details",
+        "Inspect the error details and any partial results. For writes, verify the remote state before retrying.",
+      );
+  }
+}
+
+/** Clone an error with explicit recovery (and optionally new details). */
+export function withRecovery(
+  error: CliError,
+  nextRecovery: ErrorRecovery,
+  overrides?: { details?: unknown; detailsVisibility?: ErrorDetailsVisibility },
+): CliError {
+  return new CliError({
+    code: error.code,
+    message: error.message,
+    exitCode: error.exitCode,
+    retryable: error.retryable,
+    details: overrides?.details ?? error.details,
+    detailsVisibility: overrides?.detailsVisibility ?? error.detailsVisibility,
+    recovery: nextRecovery,
+  });
 }
 
 const NETWORK_NAMES = new Set(["AbortError", "FetchError"]);
@@ -81,13 +259,20 @@ function isLikelyNetworkError(err: unknown): boolean {
   return false;
 }
 
-export function fromHttpStatus(status: number, message: string, details?: unknown): CliError {
+export function fromHttpStatus(
+  status: number,
+  message: string,
+  details?: unknown,
+  options?: { operation?: OperationKind },
+): CliError {
+  const context = { operation: options?.operation, httpStatus: status };
   if (status === 401) {
     return new CliError({
       code: "AUTH_FAILED",
       message,
       details,
       exitCode: EXIT_CODE.AUTH,
+      ...context,
       retryable: false,
     });
   }
@@ -98,6 +283,7 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
       message,
       details,
       exitCode: EXIT_CODE.PERMISSION,
+      ...context,
       retryable: false,
     });
   }
@@ -108,6 +294,7 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
       message,
       details,
       exitCode: EXIT_CODE.INVALID_INPUT,
+      ...context,
       retryable: false,
     });
   }
@@ -118,6 +305,7 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
       message,
       details,
       exitCode: EXIT_CODE.CONFLICT,
+      ...context,
       retryable: false,
     });
   }
@@ -128,6 +316,7 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
       message,
       details,
       exitCode: EXIT_CODE.NETWORK,
+      ...context,
       retryable: true,
     });
   }
@@ -138,6 +327,7 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
       message,
       details,
       exitCode: EXIT_CODE.NETWORK,
+      ...context,
       retryable: true,
     });
   }
@@ -147,11 +337,12 @@ export function fromHttpStatus(status: number, message: string, details?: unknow
     message,
     details,
     exitCode: EXIT_CODE.UNKNOWN,
+    ...context,
     retryable: false,
   });
 }
 
-export function normalizeError(error: unknown): CliError {
+export function normalizeError(error: unknown, options?: { operation?: OperationKind }): CliError {
   if (error instanceof CliError) {
     return error;
   }
@@ -163,6 +354,7 @@ export function normalizeError(error: unknown): CliError {
       details: toErrorDetails(error),
       exitCode: EXIT_CODE.NETWORK,
       retryable: true,
+      operation: options?.operation,
     });
   }
 
@@ -172,6 +364,7 @@ export function normalizeError(error: unknown): CliError {
       status,
       `microCMS API request failed with status ${status}`,
       toErrorDetails(error),
+      options,
     );
   }
 
