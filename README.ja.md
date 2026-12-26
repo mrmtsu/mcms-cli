@@ -8,44 +8,39 @@
 
 > 非公式プロジェクトです。このCLIは microCMS 公式とは無関係であり、承認・運営されていません。
 
-mcms-cli は、microCMS のコンテンツ運用の状態を JSON で返す CLI です。画面は利用者や AI が自由に作れます。いわば「コンテンツ運用のヘッドレス化」のための土台です。
+mcms-cli は、microCMS のコンテンツを検索・検証し、参照関係や変更の影響を調べる CLI です。実行コマンドは `microcms` です。エージェントや CI からは `--json` で結果を取得できます。
 
-- **公式 MCP にない分析**: 参照関係の逆引き・グラフ、統合の試算、スナップショットの比較、未参照メディアの検出
-- **JSON で返す**: `--json` の安定した出力と終了コードで、AI や CI が機械的に判定できます
-- **読み取り専用から試せる**: 最初の一歩は書き込みなしのチェック2件です
-- **安全な書き込み**: payload 検証と `--dry-run` を挟む手順を前提にしています
+**Rust 版 `0.13.0-rc.1` は未公開のリリース候補です。** 単体の実行ファイルは Node.js なしで動作します。npm のバッジとレジストリは従来の公開版を示しています。
+
+- [移行ガイド](./migration/guide.ja.md) で OS 別アーカイブの検証方法、既存プロファイル、補完、旧版に戻す手順を確認できます。
+- [npm と npx](./migration/npm.md) 経由では、インストールと起動に Node.js が必要です。OS 別パッケージを取得するため optionalDependencies を有効にしてください。
 
 ## まず試す（読み取り専用）
 
-前提は Node.js 22.24.0 以降の 22.x、24.24.0 以降の 24.x、または 26.15.1 以降の 26.x と、bash や zsh などのシェルです。
+1. このブランチからビルドする
 
-Node.js 本体の脆弱性修正を適用するには、CLI とは別に Node.js を更新してください。
-
-1. インストールする（どちらか一方）
+Rust 1.88 以降と Cargo がある環境で、リポジトリのルートから実行します。以下は bash または zsh の例です。PATH の変更は現在のシェルに限られます。
 
 ```bash
-npm i -g @mrmtsu/mcms-cli
-# mise を使う場合はこちら: mise use -g npm:@mrmtsu/mcms-cli
-microcms --version   # 例: 0.12.0 のように表示されれば成功です
+cargo build --release --locked --bin microcms
+export PATH="$PWD/target/release:$PATH"
+microcms --version
+microcms spec --json
 ```
 
-2. プロファイルを設定する
+`spec` は API キーなしでオフライン実行できます。`ok` が `true` で `data.version` が `0.13.0-rc.1` なら、この候補を利用しています。
 
-`<service-domain>` はサービス URL `https://<service-domain>.microcms.io` の `<service-domain>` 部分、`my-service` は任意のプロファイル名です。API キーは microCMS の管理画面で発行し、書き込み権限のないものを推奨します。以下の2件には、コンテンツの取得（GET）と、マネジメント API の API 一覧・スキーマ取得・メディア一覧の権限が必要です。
+2. プロファイルを確認する
+
+既存の設定はそのまま利用できます。まず `microcms auth status --json` で `data.profile`、`data.serviceDomain`、`data.apiKeyAvailable` を確認します。新規設定が必要な場合のみ、次の例の `example` を利用するサービスドメインに置き換えます。読み取りに必要な権限は [microCMS の API キーの説明](https://document.microcms.io/content-api/x-microcms-api-key) を参照してください。
 
 ```bash
-microcms auth profile add my-service --service-domain <service-domain> --set-default --json
-# profile add は service domain のみ保存します。API キーは login で保存します（入力は表示されません）。
+microcms auth profile add my-service --service-domain example --json
 microcms auth login --profile my-service --prompt --json
-microcms auth status --json
+microcms auth status --profile my-service --json
 ```
 
-`auth status` の出力で `"apiKeyAvailable": true` を確認してください。`false` の場合（keychain のない環境では login がキーを保存できません）は、環境変数でキーを渡します。次のコマンドはキーを表示せずに読み取るため、シェル履歴にも残りません。
-
-```bash
-read -s MICROCMS_API_KEY && export MICROCMS_API_KEY
-microcms auth status --json   # apiKeyAvailable: true を再確認
-```
+`auth login` は OS の資格情報ストアを利用します。`apiKeyStored` が `false` なら、`--api-key-stdin` またはシークレット管理から渡した `MICROCMS_API_KEY` を使用してください。以降は `my-service` を確認したプロファイル名に読み替えます。
 
 3. 読み取り専用でチェックする
 
@@ -54,7 +49,10 @@ microcms content doctor --profile my-service --json > doctor.json        # 健�
 microcms media unused --profile my-service --json > media-unused.json   # 未参照メディア候補
 ```
 
-どちらもサービスへ書き込みません。実行後は、2つのファイルが空でなく、先頭付近に `"ok": true` があることを確認してください（失敗時はエラーが stderr に出て、ファイルは空のまま残ります。空のファイルを AI に渡さないでください）。結果の読み方はコマンドごとに違います。`content doctor` は `summary`（errors / warnings / infos）とエンドポイントごとの `checked` / `totalCount`、`media unused` は `scope`（走査範囲と `complete`）、`warnings`、`summary.unknown`（確認できなかった件数）を見ます。確認できなかったものは 0 件ではなく未確認として報告されます。`media unused` は公開中コンテンツだけを走査するため、下書きや microCMS 外からのみ参照されているメディアも候補に残ります。その旨の警告は常に出ますが、想定内のものです。
+サービスへの書き込みは発生しません。各コマンドの終了コードが `0` で、出力の `.ok` が `true` であることを確認してください。失敗時は stderr のエラーを読み、後続の作業を止めます。
+
+- `content doctor` の `data.summary` と各エンドポイントの `checked`、`totalCount` を確認します。
+- `media unused` では `data.scope.complete`、`data.warnings`、`data.summary.unknown` を確認します。未確認分は分けて扱ってください。公開中のコンテンツだけを走査するため、下書きや外部から参照される画像も候補に残ります。この一覧だけで削除を判断しないでください。
 
 4. 結果の JSON を AI に渡して運用画面を作らせる
 
@@ -92,15 +90,17 @@ JSON にはコンテンツやメディアの情報が含まれます。AI やチ
 
 全オプションは `microcms <command> --help` で確認できます。機械可読な仕様は `microcms spec --json` です。
 
+## ドキュメントのキャッシュ
+
+`microcms docs list --source local --json` と `microcms search schema --source local --json` は内蔵索引を使います。本文は別途取得します。既定の `docs get` は初回に npm レジストリから固定版の文書パッケージを取得し、SHA-512 を検証してキャッシュします。初回からオフラインで本文を読むには [キャッシュの準備](./migration/guide.ja.md#文書キャッシュ) が必要です。
+
 ## Agent Skill / CI
 
-AI エージェント向けに、リポジトリ内の source から生成される Agent Skill を同梱しています（npm パッケージにも含まれます）。
+[skills/mcms-cli](./skills/mcms-cli) を参照資料ごとエージェントのスキルディレクトリにコピーしてください。npm パッケージもスキルを含みます。アーカイブの実行ファイルだけで CLI は利用できます。
 
-```bash
-npx skills add mrmtsu/mcms-cli --skill mcms-cli
-```
+`--json` は成功時に stdout へ `ok`、`data`、`meta` を、失敗時に stderr へ `ok`、`error`、`meta` を出します。終了コードは `0` 成功、`1` その他のエラー、`2` 入力、`3` 認証、`4` 権限、`5` 通信またはタイムアウト、`6` 競合です。差分コマンドで `--exit-code` を指定すると、差分がある場合に `ok: true` のまま `1` を返します。
 
-CI では `--json` の `.ok` と終了コードで判定してください。成功時は `{"ok": true, "data": {...}, "meta": {...}}`、失敗時は `{"ok": false, "error": {"code": ..., "message": ..., "retryable": ...}, "meta": {...}}` を返します。終了コードは `0` 成功 / `1` 不明なエラー / `2` 入力エラー / `3` 認証エラー / `4` 権限エラー / `5` ネットワーク・タイムアウト / `6` 競合です。詳しくは [AI・CIから利用する](https://microcms-blume-lab.vercel.app/ai-and-ci) を参照してください。
+書き込み前には必ず同じ引数で `--dry-run` を実行し、対象と変更内容を確認します。`error.outcome` が `unknown` または `partial`、あるいは `error.safeToRepeat` が `false` の場合は再送を止め、`error.nextAction` と実際の状態を確認してください。
 
 ## 認証の落とし穴
 
@@ -124,8 +124,11 @@ CI では `--json` の `.ok` と終了コードで判定してください。成
 ## 開発
 
 ```bash
-npm install
-npm run check:ci   # skill:check、lint、format、typecheck、test、build
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo run --locked --bin generate-skill -- --check
+cargo build --release --locked --bin microcms
 ```
 
-- [Contributing](./CONTRIBUTING.md) / [Security](./SECURITY.md) / [Changelog](./CHANGELOG.md) / [License](./LICENSE)
+- [Contributing](./CONTRIBUTING.md) / [Security](./SECURITY.md) / [変更履歴](./CHANGELOG.ja.md) / [License](./LICENSE)

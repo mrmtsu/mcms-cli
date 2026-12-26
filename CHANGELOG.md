@@ -17,11 +17,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Added `media unused` to the generated Agent Skill entry points.
 - Agent Skill exit-code guidance for network/timeout (5) now states the outcome may be unknown: verify state before retrying a write (list to check existence after create, read back after update/delete) instead of retrying blindly, which could duplicate a create that actually landed. Unknown error (1) guidance now points at error details and partial results (bulk/import may have partly succeeded) and verifying remote state before retrying a write, and conflict (6) guidance limits retrying to when repeating the write is safe. Task guides for write operations now include checking references before delete/unpublish/media-delete (`content references` / `media unused`) and reading back after the write to confirm the goal was reached: import/bulk guides check `results`/`failed`/`skipped` and read back each target before the optional `content doctor` health check, and the delete guide verifies existence (`content meta get`) separately from reference impact (`content references`).
 
+### Rust release candidate
+
+- The unpublished `0.13.0-rc.1` candidate ports all 57 commands to Rust. It retains `microcms`, the JSON envelope version, profiles, managed JSON and snapshot formats. Routine builds, tests, Agent Skill generation and direct execution no longer require Node.js.
+- Platform archives include the executable, licenses, notices and source commit. The npm launcher selects the same executable from optional dependencies and requires Node.js. See the [migration and rollback guide](./migration/guide.md) and [npm distribution notes](./migration/npm.md).
+- The documentation index is embedded. Reading article bodies requires an initial online fetch or a preloaded cache. `--source local` reads only cached articles and reports a missing cache when offline.
+- Schema HTML diagrams use a Rust layout implementation. Node positions and edge paths can differ from previous releases.
+
 ### Security
 
-- Require Node.js 26.15.1 or newer on the 26.x line to address CVE-2026-143945.
-- Update transitive `cross-spawn` and `semver` dependencies to patched versions for GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh, GHSA-w3gc-668g-rf8f, and GHSA-rfgr-cjwv-66j6.
-
+- The standalone CLI drops the previous Node.js version checks and npm runtime dependencies. Install a rebuilt executable to pick up Rust and dependency fixes. Keep Node.js patched when using the npm launcher.
+- API requests do not follow redirects. Writes with an unconfirmed outcome are never automatically retried. The CLI verifies documentation archives with SHA-512 and reads their contents without executing packaged code.
 
 ## [0.12.0] - 2026-12-16
 

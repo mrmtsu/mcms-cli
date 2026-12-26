@@ -1,45 +1,41 @@
-# Safe Workflows
+# Safe workflows
 
-## Standard flow
+## Preflight
 
-1. Verify auth: `auth status`, `config doctor`
-2. Pull schema: `schema pull`
-3. Validate payload: `validate <endpoint> --file <payload>`
-4. Execute dry-run for write commands
-5. Execute real command
-6. Verify state with `content get/list` (and `content meta get` if needed)
+1. Check `microcms auth status --json` and `microcms config doctor --json`.
+2. Confirm the service, endpoint, IDs, credential source and permission to write.
+3. Save a backup and read the schema. Validate each payload.
+4. Preview with `--dry-run`. Require exit code 0 and `.ok == true` at every step.
+5. Review the normalized payload, risk and confirmation fields. Only for an
+   authorized operation, repeat the exact preview command without `--dry-run`.
+6. Read back the result. Verify the intended change before continuing.
 
-## Create/update/delete examples
+## Prepare and preview
+
+These examples are alternatives. Replace `blogs` and `post-1` with the checked
+target. Protect exported content and never commit it.
 
 ```bash
+microcms content export blogs --out backup.json --json
+microcms schema pull --out schema.json --json
 microcms validate blogs --file payload.json --json
 microcms content create blogs --file payload.json --dry-run --json
-microcms content create blogs --file payload.json --json
-microcms content get blogs <contentId> --json
+microcms content update blogs post-1 --file payload.json --dry-run --json
 ```
+
+Before deletion or unpublishing, check references. Before deleting media, inspect
+`media unused`. Incomplete scans, drafts and external references require review.
 
 ```bash
-microcms validate blogs --file payload.json --json
-microcms content update blogs <contentId> --file payload.json --dry-run --json
-microcms content update blogs <contentId> --file payload.json --json
+microcms content references blogs post-1 --json
+microcms content delete blogs post-1 --dry-run --json
+microcms media unused --json
 ```
 
-```bash
-microcms content delete blogs <contentId> --dry-run --json
-microcms content delete blogs <contentId> --json
-```
+## Recovery
 
-## Backup and diff operations
-
-```bash
-microcms content export <endpoint> --out backup/<endpoint>.json --json
-microcms content export --all --out backup/ --json
-microcms content diff <endpoint> <id> --draft-key <draftKey> --json
-```
-
-## Anti-patterns
-
-- Do not run `content delete` or `content bulk` without `--dry-run`.
-- Do not parse non-JSON output with regex.
-- Do not ship production writes without a backup from `content export`.
-- Do not ignore exit code and rely only on `.ok`.
+Treat `error.outcome` of `partial` or `unknown`, or `error.safeToRepeat == false`,
+as a stop signal. Follow `error.nextAction`. Check existence with `content list`
+after a create, and use `content get` or `content meta get` after a change.
+After a managed JSON failure, inspect `error.details.landedOperation` before
+repairing local state. A CLI rollback does not undo a remote operation.

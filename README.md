@@ -8,44 +8,39 @@ English | [日本語](./README.ja.md)
 
 > Unofficial project. This CLI is not affiliated with, endorsed by, or maintained by microCMS.
 
-mcms-cli returns the state of your microCMS content operations as JSON. The screen is up to you or your AI to build — a foundation for "headless content operations".
+mcms-cli lets you inspect microCMS content, trace references, and preview the effects of edits. Run `microcms` in your terminal or use `--json` for agents and CI.
 
-- **Analysis the official MCP does not offer**: reference reverse-lookup and graphs, merge simulation, snapshot comparison, unreferenced-media detection
-- **JSON out**: stable `--json` output and exit codes that AI agents and CI can judge mechanically
-- **Start read-only**: the first step is two checks that write nothing
-- **Safe writes**: payload validation and `--dry-run` before anything is applied
+**The Rust candidate `0.13.0-rc.1` is unpublished.** The standalone executable runs without Node.js. The npm badge and registry still refer to the previous release.
+
+- The [migration guide](./migration/guide.md) covers archive verification, existing profiles, completion and rollback.
+- The [npm and npx route](./migration/npm.md) uses Node.js for installation and startup. Keep optional dependencies enabled to receive the platform executable.
 
 ## Try it first (read-only)
 
-You need Node.js 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.1 or newer 26.x, and a shell such as bash or zsh.
+1. Build this branch
 
-Update Node.js itself to receive its security fixes; updating this CLI does not update the runtime.
-
-1. Install (one of the two)
+Use Rust 1.88 or later and Cargo. From the repository root in bash or zsh, prepend the local build to PATH for this shell only.
 
 ```bash
-npm i -g @mrmtsu/mcms-cli
-# or with mise: mise use -g npm:@mrmtsu/mcms-cli
-microcms --version   # success looks like a version number, e.g. 0.12.0
+cargo build --release --locked --bin microcms
+export PATH="$PWD/target/release:$PATH"
+microcms --version
+microcms spec --json
 ```
 
-2. Set up a profile
+`spec` works offline without credentials. Check that `ok` is `true` and `data.version` is `0.13.0-rc.1`.
 
-`<service-domain>` is the `<service-domain>` part of your service URL, `https://<service-domain>.microcms.io`. `my-service` is any profile name you like. Issue an API key in the microCMS admin console, preferably without write permissions. The two checks below need content reads (GET) plus Management API access to list APIs, read schemas, and list media.
+2. Check your profile
+
+Existing profiles work without conversion. Run `microcms auth status --json` first and check `data.profile`, `data.serviceDomain` and `data.apiKeyAvailable`. Only for a new profile, replace `example` below with your service domain. See the [microCMS API key documentation](https://document.microcms.io/content-api/x-microcms-api-key) for read permissions.
 
 ```bash
-microcms auth profile add my-service --service-domain <service-domain> --set-default --json
-# profile add only saves the service domain; login saves the API key (hidden input).
+microcms auth profile add my-service --service-domain example --json
 microcms auth login --profile my-service --prompt --json
-microcms auth status --json
+microcms auth status --profile my-service --json
 ```
 
-Check that `auth status` reports `"apiKeyAvailable": true`. If it is `false` (on systems without a keychain, login cannot store the key), pass the key through an environment variable instead. The command below reads it without echo, so it does not land in your shell history.
-
-```bash
-read -s MICROCMS_API_KEY && export MICROCMS_API_KEY
-microcms auth status --json   # confirm apiKeyAvailable: true
-```
+`auth login` uses the OS credential store. If `apiKeyStored` is `false`, use `--api-key-stdin` or supply `MICROCMS_API_KEY` through your secret manager. In the following commands use the profile you just checked in place of `my-service`.
 
 3. Run the read-only checks
 
@@ -54,7 +49,10 @@ microcms content doctor --profile my-service --json > doctor.json        # healt
 microcms media unused --profile my-service --json > media-unused.json   # unreferenced media candidates
 ```
 
-Neither command writes to your service. Afterwards, confirm both files are non-empty and contain `"ok": true` near the top (on failure the error is printed to stderr and the file stays empty; do not hand an empty file to an AI). Read the two results differently: for `content doctor`, `summary` (errors / warnings / infos) and each endpoint's `checked` / `totalCount`; for `media unused`, `scope` (what was scanned, and `complete`), `warnings`, and `summary.unknown` (how much could not be checked). Anything that could not be checked is reported as unknown, not zero. Note that `media unused` scans published contents only, so media referenced only by drafts or from outside microCMS still appear as candidates; the warning saying so is expected and always present.
+These commands only read the service. Require a zero exit code and `.ok == true` for each. On failure, read the error from stderr and stop.
+
+- For `content doctor`, inspect `data.summary` and each endpoint's `checked` and `totalCount`.
+- For `media unused`, inspect `data.scope.complete`, `data.warnings` and `data.summary.unknown`. Keep unknowns separate. Only published contents are scanned. Drafts or external links may still use a candidate, so review it before deciding whether to delete it.
 
 4. Hand the JSON to an AI and ask for an operations screen
 
@@ -93,15 +91,17 @@ as a single HTML file.
 
 Run `microcms <command> --help` for every option. The machine-readable spec is `microcms spec --json`.
 
+## Documentation cache
+
+`microcms docs list --source local --json` and `microcms search schema --source local --json` use an embedded index. The first default `docs get` downloads a pinned documentation archive from the npm registry and checks SHA-512 before caching it. To read article bodies offline on a fresh machine, [prepare the cache](./migration/guide.md#documentation-cache) first.
+
 ## Agent Skill / CI
 
-An Agent Skill generated from repository sources is bundled for AI agents (and shipped with the npm package).
+Copy [skills/mcms-cli](./skills/mcms-cli), including its references, into the agent's skill directory. The npm package includes the Skill. The standalone CLI runs independently of it.
 
-```bash
-npx skills add mrmtsu/mcms-cli --skill mcms-cli
-```
+With `--json`, successes emit `ok`, `data` and `meta` on stdout. Failures emit `ok`, `error` and `meta` on stderr. Exit codes are `0` success, `1` other error, `2` invalid input, `3` authentication, `4` permission, `5` network or timeout, and `6` conflict. A diff with `--exit-code` returns `1` with `ok: true` when it finds changes.
 
-In CI, judge by `.ok` in the `--json` output plus the exit code. Success returns `{"ok": true, "data": {...}, "meta": {...}}`; failure returns `{"ok": false, "error": {"code": ..., "message": ..., "retryable": ...}, "meta": {...}}`. Exit codes: `0` success / `1` unknown error / `2` invalid input / `3` auth error / `4` permission error / `5` network or timeout / `6` conflict. See [Using mcms-cli from AI and CI](https://microcms-blume-lab.vercel.app/en/ai-and-ci) for details.
+Preview each write with the same arguments and `--dry-run`. Check its destination and payload. If `error.outcome` is `unknown` or `partial`, or `error.safeToRepeat` is `false`, stop. Follow `error.nextAction` and verify the actual state before attempting another write.
 
 ## Auth pitfalls
 
@@ -125,8 +125,11 @@ In CI, judge by `.ok` in the `--json` output plus the exit code. Success returns
 ## Development
 
 ```bash
-npm install
-npm run check:ci   # skill:check, lint, format, typecheck, test, build
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+cargo run --locked --bin generate-skill -- --check
+cargo build --release --locked --bin microcms
 ```
 
 - [Contributing](./CONTRIBUTING.md) / [Security](./SECURITY.md) / [Changelog](./CHANGELOG.md) / [License](./LICENSE)
