@@ -1,0 +1,585 @@
+//! The installed CLI's real transport, constrained to two isolated loopback APIs.
+//! Read the entire request before injecting failures, just as a server may commit
+//! a mutation before its response is lost.
+use serde_json::{Value, json};
+use std::{
+    fs,
+    io::{BufRead, BufReader, Read, Write},
+    net::{TcpListener, TcpStream},
+    process::Command,
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::Duration,
+};
+
+const KEY: &str = "test-loopback-only-key";
+const MEDIA: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff";
+const PAYLOAD: &str = r#"{"title":"新しい記事"}"#;
+const SCHEMA: &str = r#"{"name":"Notes","endpoint":"notes","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}],"customFields":[]}"#;
+
+fn command(home: &std::path::Path) -> Command {
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
+    cmd.env_clear()
+        .current_dir(home)
+        .env("HOME", home)
+        .env("USERPROFILE", home)
+        .env("MICROCMS_CLI_CONFIG_HOME", home)
+        .env("MICROCMS_SERVICE_DOMAIN", "mock")
+        .env("MICROCMS_API_KEY", KEY)
+        .args(["--retry-max-delay", "100", "--json"]);
+    #[cfg(windows)]
+    if let Some(root) = std::env::var_os("SystemRoot") {
+        cmd.env("SystemRoot", root);
+    }
+    cmd
+}
+
+#[derive(Debug)]
+struct Request {
+    role: &'static str,
+    method: String,
+    path: String,
+    kind: String,
+    body: Vec<u8>,
+}
+
+impl Request {
+    fn read(role: &'static str, stream: &TcpStream) -> Self {
+        // macOS inherits O_NONBLOCK from the listening socket.
+        stream.set_nonblocking(false).unwrap();
+        stream
+            .set_read_timeout(Some(Duration::from_secs(4)))
+            .unwrap();
+        let mut reader = BufReader::new(stream);
+        let mut first = String::new();
+        reader.read_line(&mut first).unwrap();
+        let mut parts = first.split_whitespace();
+        let method = parts.next().unwrap().to_owned();
+        let path = parts.next().unwrap().to_owned();
+        assert!(!path.contains(KEY));
+        let mut credential_count = 0;
+        let mut length = 0;
+        let mut kind = String::new();
+        for line in reader.by_ref().lines() {
+            let line = line.unwrap();
+            if line.is_empty() {
+                break;
+            }
+            let (name, value) = line.split_once(':').unwrap();
+            let value = value.trim();
+            match name.to_ascii_lowercase().as_str() {
+                "content-length" => length = value.parse().unwrap(),
+                "content-type" => kind = value.to_owned(),
+                "x-microcms-api-key" => {
+                    credential_count += 1;
+                    assert!(value == KEY, "credential did not match synthetic test key");
+                }
+                "idempotency-key" | "x-idempotency-key" => panic!("unrequested write replay key"),
+                _ => assert!(!value.contains(KEY)),
+            }
+        }
+        assert_eq!(credential_count, 1);
+        let mut body = vec![0; length];
+        reader.read_exact(&mut body).unwrap();
+        assert!(!String::from_utf8_lossy(&body).contains(KEY));
+        Self {
+            role,
+            method,
+            path,
+            kind,
+            body,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Reply {
+    Status(u16),
+    Drop,
+    Truncate,
+    Timeout,
+    Redirect,
+    EchoKey,
+}
+
+impl Reply {
+    fn send(self, mut stream: TcpStream, req: &Request, redirect: &str, held: &mut Vec<TcpStream>) {
+        let (status, extra, body) = match self {
+            Self::Drop => return,
+            Self::Timeout => {
+                held.push(stream);
+                return;
+            }
+            Self::Truncate => {
+                stream.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 40\r\nConnection: close\r\n\r\n{\"id\":").unwrap();
+                return;
+            }
+            Self::Redirect => (
+                307,
+                format!("Location: {redirect}/unexpected\r\n"),
+                "{}".to_owned(),
+            ),
+            Self::EchoKey => (
+                400,
+                String::new(),
+                json!({"errors":[{"message":format!("key={KEY}")}]}).to_string(),
+            ),
+            Self::Status(code) => {
+                let extra = if code == 429 {
+                    "Retry-After: 0\r\n"
+                } else {
+                    ""
+                };
+                let body = match code {
+                    204 => "",
+                    200 if req.path.starts_with("/api/v1/apis/") => SCHEMA,
+                    200 | 201 => r#"{"id":"posted"}"#,
+                    _ => r#"{"message":"denied"}"#,
+                };
+                (code, extra.into(), body.into())
+            }
+        };
+        write!(stream,"HTTP/1.1 {status} Mock\r\nConnection: close\r\nContent-Length: {}\r\nContent-Type: application/json\r\nX-Request-Id: req-1\r\n{extra}\r\n{body}",body.len()).unwrap();
+    }
+}
+
+struct Run {
+    json: Value,
+    requests: Vec<Request>,
+    stderr: String,
+}
+
+fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path();
+    fs::write(home.join("item.json"), PAYLOAD).unwrap();
+    fs::write(home.join("api.json"), SCHEMA).unwrap();
+    fs::write(home.join("image.png"), MEDIA).unwrap();
+    let content = TcpListener::bind("127.0.0.1:0").unwrap();
+    let management = TcpListener::bind("127.0.0.1:0").unwrap();
+    let sink = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = |listener: &TcpListener| format!("http://{}", listener.local_addr().unwrap());
+    let mut cmd = command(home);
+    cmd.env("MICROCMS_CONTENT_API_BASE_URL", origin(&content))
+        .env("MICROCMS_MANAGEMENT_API_BASE_URL", origin(&management))
+        .args(args);
+    let sockets = [
+        ("content", &content),
+        ("management", &management),
+        ("unexpected", &sink),
+    ];
+    for (_, listener) in sockets {
+        listener.set_nonblocking(true).unwrap();
+    }
+    let finished = AtomicBool::new(false);
+    let mut requests = vec![];
+    let output = thread::scope(|scope| {
+        scope.spawn(|| {
+            // Keep timed-out connections alive, but do not block the other API.
+            let mut held = vec![];
+            while !finished.load(Ordering::Acquire) {
+                for (role, listener) in sockets {
+                    if let Ok((stream, _)) = listener.accept() {
+                        let request = Request::read(role, &stream);
+                        let reply = replies
+                            .get(requests.len())
+                            .copied()
+                            .unwrap_or(Reply::Status(500));
+                        reply.send(stream, &request, &origin(&sink), &mut held);
+                        requests.push(request);
+                    }
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        });
+        let output = cmd.output();
+        finished.store(true, Ordering::Release);
+        output.unwrap()
+    });
+    let stdout = String::from_utf8(output.stdout).unwrap();
+    let stderr = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        !stdout.contains(KEY) && !stderr.contains(KEY),
+        "test key leaked to a stream"
+    );
+    assert_eq!(
+        output.status.code(),
+        Some(exit),
+        "{args:?} {stdout} {stderr}"
+    );
+    assert_eq!(requests.len(), replies.len(), "{args:?}: {requests:?}");
+    assert!(requests.iter().all(|r| r.role != "unexpected"));
+    if args.contains(&"--dry-run") {
+        assert!(requests.iter().all(|r| r.method == "GET"))
+    }
+    let text = if exit == 0 {
+        stdout.as_str()
+    } else {
+        stderr.lines().last().unwrap()
+    };
+    let json: Value = serde_json::from_str(text).unwrap();
+    assert_eq!(json["ok"], exit == 0);
+    if exit == 0 && !requests.is_empty() {
+        assert_eq!(json["meta"]["requestId"], "req-1")
+    }
+    Run {
+        json,
+        requests,
+        stderr,
+    }
+}
+
+const OK: Reply = Reply::Status(200);
+const CREATE: &[&str] = &["content", "create", "notes", "--file", "item.json"];
+
+fn preview(args: &[&str], schema_read: bool) {
+    let mut preview = args.to_vec();
+    preview.push("--dry-run");
+    let out = run(&preview, if schema_read { &[OK] } else { &[] }, 0);
+    assert_eq!(out.json["data"]["dryRun"], true);
+    if schema_read {
+        assert_eq!(out.requests[0].role, "management");
+        assert_eq!(out.requests[0].path, "/api/v1/apis/notes");
+    }
+}
+
+#[test]
+fn reads_use_the_right_api_and_escape_each_path_and_query_component() {
+    let cases: &[(&[&str], &str, &str)] = &[
+        (
+            &[
+                "content", "list", "notes", "--limit", "1", "--offset", "0", "--q", "日本 +",
+            ],
+            "content",
+            "/api/v1/notes?limit=1&offset=0&q=%E6%97%A5%E6%9C%AC+%2B",
+        ),
+        (
+            &["content", "get", "notes", "a/b?#", "--draft-key", "x&y"],
+            "content",
+            "/api/v1/notes/a%2Fb%3F%23?draftKey=x%26y",
+        ),
+        (&["api", "list"], "management", "/api/v1/apis"),
+        (
+            &["api", "info", "notes"],
+            "management",
+            "/api/v1/apis/notes",
+        ),
+        (
+            &[
+                "content", "meta", "list", "notes", "--offset", "2", "--limit", "3",
+            ],
+            "management",
+            "/api/v1/contents/notes?limit=3&offset=2",
+        ),
+        (
+            &["content", "meta", "get", "notes", "a b"],
+            "management",
+            "/api/v1/contents/notes/a%20b",
+        ),
+        (
+            &["member", "get", "m/1"],
+            "management",
+            "/api/v1/members/m%2F1",
+        ),
+        (
+            &[
+                "media",
+                "list",
+                "--limit",
+                "2",
+                "--image-only",
+                "--file-name",
+                "a b",
+                "--token",
+                "x=",
+            ],
+            "management",
+            "/api/v2/media?limit=2&imageOnly=true&fileName=a+b&token=x%3D",
+        ),
+    ];
+    for &(args, role, path) in cases {
+        let result = run(args, &[OK], 0);
+        let req = &result.requests[0];
+        assert_eq!(
+            (req.role, req.method.as_str(), req.path.as_str()),
+            (role, "GET", path)
+        );
+        assert_eq!(req.kind, "application/json");
+        assert!(req.body.is_empty());
+    }
+}
+
+#[test]
+fn write_routes_bodies_and_charge_opt_in() {
+    let cases: &[(&[&str], &str, &str, &str, &str)] = &[
+        (
+            &["api", "create", "--file", "api.json"],
+            "management",
+            "POST",
+            "/api/v1/apis",
+            SCHEMA,
+        ),
+        (
+            &[
+                "api",
+                "create",
+                "--file",
+                "api.json",
+                "--allow-additional-charge",
+            ],
+            "management",
+            "POST",
+            "/api/v1/apis?allowAdditionalCharge=true",
+            SCHEMA,
+        ),
+        (CREATE, "content", "POST", "/api/v1/notes", PAYLOAD),
+        (
+            &["content", "update", "notes", "a/b", "--file", "item.json"],
+            "content",
+            "PATCH",
+            "/api/v1/notes/a%2Fb",
+            PAYLOAD,
+        ),
+        (
+            &["content", "delete", "notes", "a/b"],
+            "content",
+            "DELETE",
+            "/api/v1/notes/a%2Fb",
+            "",
+        ),
+        (
+            &[
+                "content",
+                "created-by",
+                "set",
+                "notes",
+                "a/b",
+                "--member",
+                "a user",
+            ],
+            "management",
+            "PATCH",
+            "/api/v1/contents/notes/a%2Fb/createdBy",
+            r#"{"createdBy":"a user"}"#,
+        ),
+        (
+            &[
+                "content", "status", "set", "notes", "a/b", "--status", "draft",
+            ],
+            "management",
+            "PATCH",
+            "/api/v1/contents/notes/a%2Fb/status",
+            r#"{"status":["DRAFT"]}"#,
+        ),
+        (
+            &["media", "delete", "--url", "https://img.invalid/a.png?x=y"],
+            "management",
+            "DELETE",
+            "/api/v2/media?url=https%3A%2F%2Fimg.invalid%2Fa.png%3Fx%3Dy",
+            "",
+        ),
+    ];
+    for &(args, role, method, path, body) in cases {
+        let schema_read = role == "content" && method != "DELETE";
+        preview(args, schema_read);
+        let mut replies = vec![];
+        if schema_read {
+            replies.push(OK)
+        }
+        replies.push(Reply::Status(match method {
+            "DELETE" => 204,
+            "POST" => 201,
+            _ => 200,
+        }));
+        let result = run(args, &replies, 0);
+        let req = result.requests.last().unwrap();
+        assert_eq!(
+            (req.role, req.method.as_str(), req.path.as_str()),
+            (role, method, path)
+        );
+        assert_eq!(req.kind, "application/json");
+        if body.is_empty() {
+            assert!(req.body.is_empty())
+        } else {
+            assert_eq!(
+                serde_json::from_slice::<Value>(&req.body).unwrap(),
+                serde_json::from_str::<Value>(body).unwrap()
+            );
+        }
+        if role == "content" && method == "DELETE" {
+            assert_eq!(result.json["data"], json!({"id":"a/b","deleted":true}));
+        }
+    }
+}
+
+#[test]
+fn multipart_upload_preserves_name_type_and_binary_bytes() {
+    let args = &["media", "upload", "image.png"];
+    preview(args, false);
+    let result = run(args, &[OK], 0);
+    let req = &result.requests[0];
+    assert_eq!(
+        (req.role, req.method.as_str(), req.path.as_str()),
+        ("management", "POST", "/api/v1/media")
+    );
+    let boundary = req
+        .kind
+        .strip_prefix("multipart/form-data; boundary=")
+        .unwrap();
+    assert!(!boundary.is_empty());
+    let header = format!(
+        "--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"image.png\"\r\nContent-Type: image/png\r\n\r\n"
+    );
+    let footer = format!("\r\n--{boundary}--\r\n");
+    assert_eq!(
+        req.body,
+        [header.as_bytes(), MEDIA, footer.as_bytes()].concat()
+    );
+}
+
+#[test]
+fn read_retry_and_retry_after_diagnostics() {
+    let args = &["content", "get", "notes", "a"];
+    let silent = run(args, &[Reply::Status(429), OK], 0);
+    assert!(silent.stderr.is_empty());
+    let verbose = run(
+        &["content", "get", "notes", "a", "--verbose"],
+        &[Reply::Status(429), OK],
+        0,
+    );
+    assert_eq!(
+        verbose.stderr,
+        "[retry] NETWORK_ERROR on attempt 1/3, retrying attempt 2 in 0ms\n"
+    );
+    let exhausted = run(args, &[Reply::Status(503); 3], 5);
+    let error = &exhausted.json["error"];
+    assert_eq!(error["outcome"], "failed");
+    assert_eq!(error["safeToRepeat"], true);
+    assert_eq!(
+        error["details"]["retry"],
+        json!({"attempts":3,"retriesUsed":2,"maxAttempts":3,"policy":{"allowed":true,"reason":"safe_method"}})
+    );
+    let timed_out = run(
+        &["member", "get", "id", "--timeout", "300", "--retry", "0"],
+        &[Reply::Timeout],
+        5,
+    );
+    assert_eq!(timed_out.json["error"]["code"], "NETWORK_ERROR");
+    assert_eq!(timed_out.json["error"]["safeToRepeat"], true);
+}
+
+#[test]
+fn ambiguous_commits_are_never_automatically_replayed() {
+    for (reply, exit) in [
+        (Reply::Drop, 1),
+        (Reply::Truncate, 1),
+        (Reply::Status(500), 5),
+        (Reply::Timeout, 5),
+        (Reply::Redirect, 1),
+    ] {
+        preview(CREATE, true);
+        let mut args = CREATE.to_vec();
+        args.extend(["--timeout", "350"]);
+        let out = run(&args, &[OK, reply], exit);
+        assert_eq!(out.requests[0].method, "GET");
+        assert_eq!(out.requests[1].method, "POST");
+        assert_eq!(out.requests[1].body, PAYLOAD.as_bytes());
+        let error = &out.json["error"];
+        assert_eq!(error["outcome"], "unknown");
+        assert_eq!(error["safeToRepeat"], false);
+        if let Some(retry) = error["details"].get("retry") {
+            assert_eq!(
+                *retry,
+                json!({"attempts":1,"retriesUsed":0,"maxAttempts":1,"policy":{"allowed":false,"reason":"unsafe_method"}})
+            );
+        }
+    }
+    preview(CREATE, true);
+    let conflict = run(CREATE, &[OK, Reply::Status(409)], 6);
+    assert_eq!(conflict.json["error"]["outcome"], "failed");
+    assert_eq!(conflict.json["error"]["safeToRepeat"], false);
+    assert_eq!(
+        conflict.json["error"]["nextAction"]["code"],
+        "resolve-conflict"
+    );
+}
+
+#[test]
+fn secrets_stay_out_of_logs_and_redirects() {
+    let read = &["member", "get", "m"];
+    run(read, &[Reply::Redirect], 1);
+    let body = run(read, &[Reply::EchoKey], 1);
+    assert_eq!(
+        body.json["error"]["details"]["errors"][0]["message"],
+        "key=[redacted]"
+    );
+    let args = &[
+        "media",
+        "delete",
+        "--url",
+        "https://img.invalid/a.png?token=hidden",
+        "--verbose",
+    ];
+    preview(args, false);
+    let out = run(args, &[Reply::Status(500)], 5);
+    assert!(out.stderr.starts_with("[retry] skipped for DELETE "));
+    assert!(
+        out.stderr
+            .contains("/api/v2/media because request is not retry-safe")
+    );
+    assert!(!out.stderr.contains("hidden"));
+    assert!(!out.stderr.contains("img.invalid"));
+}
+
+#[test]
+fn rejects_untrusted_origins_before_dispatch() {
+    for (key, args) in [
+        (
+            "MICROCMS_CONTENT_API_BASE_URL",
+            vec!["content", "list", "notes"],
+        ),
+        ("MICROCMS_MANAGEMENT_API_BASE_URL", vec!["api", "list"]),
+    ] {
+        for origin in [
+            "bad URL",
+            "http://example.invalid",
+            "https://microcms.io.example.invalid",
+            "http://u:p@127.0.0.1:1",
+        ] {
+            let root = tempfile::tempdir().unwrap();
+            let output = command(root.path())
+                .env(key, origin)
+                .args(&args)
+                .output()
+                .unwrap();
+            assert_eq!(output.status.code(), Some(2));
+            assert!(output.stdout.is_empty());
+            let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(error["ok"], false);
+            assert_eq!(error["error"]["code"], "INVALID_INPUT");
+            assert!(error["error"]["message"].as_str().unwrap().contains(key));
+            assert!(!error.to_string().contains(KEY));
+        }
+    }
+}
+
+#[test]
+fn store_is_selected_at_runtime() {
+    let home = tempfile::tempdir().unwrap();
+    for (path, records, count) in [
+        ("one.json", json!({"a":{}}), 1),
+        ("two.json", json!({"a":{},"b":{}}), 2),
+    ] {
+        let file = home.path().join(path);
+        fs::write(&file, json!({"endpoints":{"notes":records}}).to_string()).unwrap();
+        let output = command(home.path())
+            .env("MICROCMS_CONTENT_MOCK_FILE", file)
+            .args(["content", "list", "notes"])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0));
+        let response: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(response["ok"], true);
+        assert_eq!(response["data"]["totalCount"], count);
+    }
+}
