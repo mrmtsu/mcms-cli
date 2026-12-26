@@ -1,6 +1,6 @@
 {
   "name": "@mrmtsu/mcms-cli",
-  "version": "0.12.0",
+  "version": "0.13.0-rc.1",
   "description": "Unofficial microCMS CLI for Content API and Management API automation (AI/CI friendly)",
   "license": "MIT",
   "homepage": "https://github.com/mrmtsu/mcms-cli#readme",
@@ -21,51 +21,21 @@
     "ai-agent",
     "ci"
   ],
-  "type": "module",
   "bin": {
-    "microcms": "dist/cli.js"
-  },
-  "engines": {
-    "node": "^22.24.0 || ^24.24.0 || ^26.15.1"
+    "microcms": "npm/launch.cjs"
   },
   "files": [
-    "dist",
+    "npm/launch.cjs",
     "skills",
     "README.md",
+    "README.ja.md",
     "LICENSE"
   ],
-  "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "check:ci": "npm run skill:check && npm run lint && npm run format:check && npm run typecheck && npm run test && npm run build",
-    "dev": "tsx src/cli.ts",
-    "hooks:install": "node scripts/install-git-hooks.mjs",
-    "lint": "oxlint --deny-warnings src scripts tests vitest.config.ts",
-    "format": "oxfmt --write src scripts tests vitest.config.ts",
-    "format:check": "oxfmt --check src scripts tests vitest.config.ts",
-    "preflight:pr": "npm run check:ci",
-    "prepack": "npm run build",
-    "skill:check": "tsx scripts/generate-skill.ts --check",
-    "skill:generate": "tsx scripts/generate-skill.ts",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "typecheck": "tsc -p tsconfig.json --noEmit"
-  },
-  "dependencies": {
-    "@dagrejs/dagre": "^2.0.4",
-    "@mrmtsu/microcms-schema-adapter": "^0.1.0",
-    "commander": "^15.1.0",
-    "microcms-document-mcp-server": "0.2.5",
-    "zod": "^4.3.6"
-  },
   "optionalDependencies": {
-    "keytar": "^7.9.0"
-  },
-  "devDependencies": {
-    "@types/node": "^26.6.6",
-    "oxfmt": "^0.81.0",
-    "oxlint": "^1.49.0",
-    "tsx": "^4.19.3",
-    "typescript": "^7.0.2",
-    "vitest": "^5.1.0"
+    "@mrmtsu/mcms-cli-darwin-arm64": "0.13.0-rc.1",
+    "@mrmtsu/mcms-cli-darwin-x64": "0.13.0-rc.1",
+    "@mrmtsu/mcms-cli-linux-arm64": "0.13.0-rc.1",
+    "@mrmtsu/mcms-cli-linux-x64": "0.13.0-rc.1",
+    "@mrmtsu/mcms-cli-win32-x64": "0.13.0-rc.1"
   }
 }
