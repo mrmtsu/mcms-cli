@@ -1,0 +1,106 @@
+#compdef microcms
+
+_microcms_endpoints() {
+  local -a endpoints
+  endpoints=(${(f)"$(microcms completion endpoints 2>/dev/null)"})
+  if (( ${#endpoints[@]} > 0 )); then
+    _describe 'endpoint' endpoints
+  fi
+}
+
+_microcms() {
+  local -a roots
+  roots=(api auth config completion content docs media member schema search spec task types validate)
+  _arguments '*::arg:->args'
+
+  case $state in
+    args)
+      if (( CURRENT == 2 )); then
+        _describe 'command' roots
+        return
+      fi
+
+      local subcmd=$words[2]
+      local action=$words[3]
+
+      if [[ "$subcmd" == "api" && "$action" == "info" && CURRENT -eq 4 ]]; then
+        _microcms_endpoints
+        return
+      fi
+
+      if [[ "$subcmd" == "api" && "$action" == "schema" && "$words[4]" == "inspect" && CURRENT -eq 5 ]]; then
+        _microcms_endpoints
+        return
+      fi
+
+      if [[ "$subcmd" == "api" && "$action" == "schema" && "$words[4]" == "export" && CURRENT -eq 5 ]]; then
+        _microcms_endpoints
+        return
+      fi
+
+      if [[ "$subcmd" == "content" && CURRENT -eq 4 ]]; then
+        _microcms_endpoints
+        return
+      fi
+
+      if [[ "$subcmd" == "validate" && CURRENT -eq 3 ]]; then
+        _microcms_endpoints
+        return
+      fi
+
+      case $subcmd in
+        auth)
+          _values 'auth command' login status profile
+          ;;
+        api)
+          if [[ "$action" == "schema" ]]; then
+            _values 'api schema command' inspect export
+          else
+            _values 'api command' list info schema
+          fi
+          ;;
+        content)
+          _values 'content command' list get diff create update delete export import bulk meta status created-by
+          ;;
+        docs)
+          _values 'docs command' list get
+          ;;
+        media)
+          _values 'media command' list upload delete
+          ;;
+        member)
+          _values 'member command' get
+          ;;
+        config)
+          _values 'config command' doctor
+          ;;
+        schema)
+          _values 'schema command' pull diff relations diagram
+          ;;
+        types)
+          _values 'types command' generate sync
+          ;;
+        completion)
+          _values 'completion command' install uninstall bash zsh fish
+          ;;
+        search)
+          _values 'search option' --scope --source --category --limit
+          ;;
+        task)
+          _values 'task command' list suggest guide --limit
+          ;;
+        spec)
+          _values 'global option' --json --plain --table --select --profile --service-domain --api-key --api-key-stdin --timeout --retry --retry-max-delay --verbose --no-color
+          ;;
+        validate)
+          _values 'option' --file
+          ;;
+        *)
+          _values 'global option' --json --plain --table --select --profile --service-domain --api-key --api-key-stdin --timeout --retry --retry-max-delay --verbose --no-color
+          ;;
+      esac
+      ;;
+  esac
+}
+
+_microcms "$@"

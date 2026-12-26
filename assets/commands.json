@@ -1,0 +1,2674 @@
+{
+  "spec": {
+    "name": "microcms",
+    "jsonContractVersion": "0.x",
+    "globalOptions": [
+      {
+        "name": "--json",
+        "description": "machine-readable JSON output"
+      },
+      {
+        "name": "--plain",
+        "description": "human output mode (line-oriented)"
+      },
+      {
+        "name": "--table",
+        "description": "human output mode (table)"
+      },
+      {
+        "name": "--select <fields>",
+        "description": "comma-separated field names for --table output"
+      },
+      {
+        "name": "--profile <name>",
+        "description": "profile name to resolve service domain / keychain key"
+      },
+      {
+        "name": "--service-domain <serviceDomain>",
+        "description": "microCMS service domain"
+      },
+      {
+        "name": "--api-key <apiKey>",
+        "description": "microCMS API key (less secure)"
+      },
+      {
+        "name": "--api-key-stdin",
+        "description": "read microCMS API key from stdin"
+      },
+      {
+        "name": "--timeout <ms>",
+        "description": "request timeout in milliseconds (default: 10000)"
+      },
+      {
+        "name": "--retry <count>",
+        "description": "retry count for retryable failures (default: 2)"
+      },
+      {
+        "name": "--retry-max-delay <ms>",
+        "description": "max retry delay in milliseconds (default: 3000)"
+      },
+      {
+        "name": "--verbose",
+        "description": "verbose error output"
+      },
+      {
+        "name": "--no-color",
+        "description": "disable colorized output"
+      }
+    ],
+    "exitCodes": {
+      "SUCCESS": 0,
+      "UNKNOWN": 1,
+      "INVALID_INPUT": 2,
+      "AUTH": 3,
+      "PERMISSION": 4,
+      "NETWORK": 5,
+      "CONFLICT": 6
+    },
+    "commands": [
+      {
+        "path": "auth login",
+        "description": "save API key in keychain (OAuth is not supported in MVP)",
+        "args": [],
+        "options": [
+          "--profile <name>",
+          "--service-domain <serviceDomain>",
+          "--api-key <apiKey>",
+          "--api-key-stdin",
+          "--prompt"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "auth status",
+        "description": "show auth resolution status",
+        "args": [],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "auth profile list",
+        "description": "list configured profiles",
+        "args": [],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "auth profile add",
+        "description": "add or update a profile",
+        "args": [
+          "<name>"
+        ],
+        "options": [
+          "--service-domain <serviceDomain>",
+          "--set-default"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "auth profile use",
+        "description": "set default profile",
+        "args": [
+          "<name>"
+        ],
+        "options": [],
+        "readOnly": false
+      },
+      {
+        "path": "auth profile remove",
+        "description": "remove profile from config",
+        "args": [
+          "<name>"
+        ],
+        "options": [],
+        "readOnly": false
+      },
+      {
+        "path": "api create",
+        "description": "create an API via Management API",
+        "args": [],
+        "options": [
+          "--file <path>",
+          "--name <name>",
+          "--endpoint <endpoint>",
+          "--type <type>",
+          "--allow-additional-charge",
+          "--dry-run"
+        ],
+        "readOnly": false,
+        "relatedCommands": [
+          "api list",
+          "api info",
+          "api schema export"
+        ]
+      },
+      {
+        "path": "api list",
+        "description": "list APIs",
+        "args": [],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "api create",
+          "api info",
+          "api schema export",
+          "schema pull"
+        ]
+      },
+      {
+        "path": "api info",
+        "description": "show API details for one-off inspection",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "api create",
+          "api schema inspect",
+          "api schema export",
+          "schema pull"
+        ]
+      },
+      {
+        "path": "api schema inspect",
+        "description": "alias of api info for schema discovery",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "api create",
+          "api info",
+          "api schema export",
+          "schema pull"
+        ]
+      },
+      {
+        "path": "api schema export",
+        "description": "export a single endpoint schema in API import-compatible shape",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--out <path>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "api create",
+          "docs get"
+        ]
+      },
+      {
+        "path": "member get",
+        "description": "get member details by id",
+        "args": [
+          "<memberId>"
+        ],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "config doctor",
+        "description": "show resolved auth/config sources and common risks",
+        "args": [],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "completion install",
+        "description": "install completion script for your shell",
+        "args": [
+          "[shell]"
+        ],
+        "options": [],
+        "readOnly": false
+      },
+      {
+        "path": "completion uninstall",
+        "description": "remove installed completion scripts",
+        "args": [],
+        "options": [],
+        "readOnly": false
+      },
+      {
+        "path": "completion endpoints",
+        "description": "print endpoint candidates for shell completion",
+        "args": [],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "content list",
+        "description": "list content",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--limit <limit>",
+          "--offset <offset>",
+          "--orders <orders>",
+          "--q <q>",
+          "--filters <filters>",
+          "--fields <fields>",
+          "--ids <ids>",
+          "--depth <depth>",
+          "--draft-key <draftKey>",
+          "--all"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content get",
+        "description": "get content by id",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--draft-key <draftKey>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content pull",
+        "description": "pull content into managed-json files for file-based content workflows",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--out <dir>",
+          "--all",
+          "--id <id>",
+          "--ids <ids>",
+          "--format <format>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content verify",
+        "description": "verify managed-json files with validate and dry-run style checks",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--dir <dir>",
+          "--id <id>",
+          "--ids <ids>",
+          "--endpoints <endpoints>",
+          "--only-changed"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content doctor",
+        "description": "run read-only health checks over existing contents (schema-derived checks plus an optional rules file)",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--endpoints <endpoints>",
+          "--rules <file>",
+          "--max-examples <n>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content snapshot",
+        "description": "save published contents and schemas to a snapshot file for offline reference analysis; by default records are reduced to id, label and reference values, --full stores them as fetched; unreadable endpoints are recorded as unknown, not zero",
+        "args": [],
+        "options": [
+          "--out <path>",
+          "--endpoints <list>",
+          "--full"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "content snapshot diff",
+          "content references",
+          "content merge-plan",
+          "content graph",
+          "schema pull"
+        ]
+      },
+      {
+        "path": "content snapshot diff",
+        "description": "compare two saved content snapshots offline and report what changed as JSON: contents added or removed per endpoint with display names, display name changes, reference places added, removed or moved by repeater reordering (movedReferences, counted in hasDiff), relation fields added or removed, and per-endpoint and total aggregates; only endpoints scanned in both snapshots are compared, endpoints outside one scope or unreadable in one snapshot are listed as not compared with the state on each side instead of counting as added or removed; snapshots from different services are rejected; reduced snapshots cannot detect body or other field edits and say so in warnings, while two --full snapshots also report changed top-level field names per content (never values); --exit-code returns exit code 1 when differences are found, like schema diff",
+        "args": [
+          "<before>",
+          "<after>"
+        ],
+        "options": [
+          "--exit-code"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "content snapshot",
+          "content graph",
+          "schema diff"
+        ]
+      },
+      {
+        "path": "content references",
+        "description": "list contents that reference one content, with field paths and display names for the target and each referencing content (displayNameStatus distinguishes resolved / none / not-found / unknown); unreadable endpoints are reported as unknown, not zero; --snapshot analyzes a saved content snapshot offline",
+        "args": [
+          "<endpoint>",
+          "<contentId>"
+        ],
+        "options": [
+          "--endpoints <list>",
+          "--snapshot <path>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "schema relations",
+          "content merge-plan",
+          "content graph",
+          "content snapshot",
+          "content doctor"
+        ]
+      },
+      {
+        "path": "content merge-plan",
+        "description": "simulate merging one content into another (for example two categories) and report before/after reference values without writing, with display names for the from/to contents and each referencing content (fromDisplayNameStatus / toDisplayNameStatus distinguish resolved / none / not-found / unknown) and an entities dictionary nested by endpoint (entities[endpoint][contentId]) labelling every id in the returned before/after lists; --exclude takes endpoint:contentId entries (a bare content id matches every endpoint); --only-changed returns only contents that would change while summary still covers the whole plan, stated in filter {onlyChanged, returnedContents}; --snapshot analyzes a saved content snapshot offline",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--from <contentId>",
+          "--to <contentId>",
+          "--exclude <list>",
+          "--only-changed",
+          "--endpoints <list>",
+          "--snapshot <path>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "content references",
+          "content graph",
+          "content snapshot",
+          "schema relations"
+        ]
+      },
+      {
+        "path": "content graph",
+        "description": "list the real-data reference graph of the service as JSON: scanned contents as nodes (endpoint, contentId, displayName, incoming/outgoing edge counts), concrete reference places as edges (field path with repeater indexes, list position, single/multiple, target display name and status), per-endpoint aggregates and a summary; default scope is every API with no record cap, --endpoints narrows it; unreadable endpoints keep null counts and are reported as unknown, not zero; targets in scanned endpoints but absent from published contents are not-found, targets in unscanned endpoints are unknown unless an expanded value carried the name; --snapshot analyzes a saved content snapshot offline",
+        "args": [],
+        "options": [
+          "--endpoints <list>",
+          "--snapshot <path>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "content references",
+          "content merge-plan",
+          "content snapshot",
+          "schema relations"
+        ]
+      },
+      {
+        "path": "content push",
+        "description": "verify and optionally execute managed-json changes against microCMS",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--dir <dir>",
+          "--id <id>",
+          "--ids <ids>",
+          "--endpoints <endpoints>",
+          "--only-changed",
+          "--execute",
+          "--force"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content sync-status",
+        "description": "compare managed-json state with remote content state",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--dir <dir>",
+          "--id <id>",
+          "--ids <ids>",
+          "--endpoints <endpoints>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content create",
+        "description": "create content",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--file <path>",
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content update",
+        "description": "update content",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--file <path>",
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content delete",
+        "description": "delete content",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content export",
+        "description": "export content in JSON/CSV format",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--out <path>",
+          "--all",
+          "--format <format>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content import",
+        "description": "import content from JSON file",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--file <path>",
+          "--dry-run",
+          "--upsert",
+          "--interval <ms>",
+          "--strict-warnings"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content diff",
+        "description": "show field-level differences between published and draft content",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--draft-key <draftKey>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content bulk",
+        "description": "execute bulk content operations from definition file",
+        "args": [],
+        "options": [
+          "--file <path>",
+          "--dry-run",
+          "--interval <ms>",
+          "--continue-on-error",
+          "--stop-on-error",
+          "--validate-payload",
+          "--strict-warnings"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content meta list",
+        "description": "list content metadata from management API",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--limit <limit>",
+          "--offset <offset>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "content meta get",
+        "description": "get content metadata by id from management API",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [],
+        "readOnly": true
+      },
+      {
+        "path": "content status set",
+        "description": "set content status via management API",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--status <status>",
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "content created-by set",
+        "description": "set content creator via management API",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--member <memberId>",
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "media list",
+        "description": "list media",
+        "args": [],
+        "options": [
+          "--limit <limit>",
+          "--image-only",
+          "--file-name <fileName>",
+          "--token <token>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "media unused",
+        "description": "list media not referenced by any scanned content",
+        "args": [],
+        "options": [
+          "--endpoints <list>",
+          "--max-examples <n>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "media list",
+          "content doctor"
+        ]
+      },
+      {
+        "path": "media upload",
+        "description": "upload media",
+        "args": [
+          "<path>"
+        ],
+        "options": [
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "media delete",
+        "description": "delete media by url",
+        "args": [],
+        "options": [
+          "--url <url>",
+          "--dry-run"
+        ],
+        "readOnly": false
+      },
+      {
+        "path": "schema pull",
+        "description": "fetch API schema metadata and save to file (canonical schema export entrypoint)",
+        "args": [],
+        "options": [
+          "--out <path>",
+          "--endpoints <list>",
+          "--format <format>",
+          "--include-extensions"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "api schema export",
+          "api schema inspect",
+          "schema diff",
+          "schema relations",
+          "schema diagram"
+        ]
+      },
+      {
+        "path": "schema relations",
+        "description": "list incoming and outgoing API references, including nested fields",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--incoming",
+          "--outgoing",
+          "--schema <path>",
+          "--format <format>",
+          "--out <path>",
+          "--endpoints <list>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "schema diff"
+        ]
+      },
+      {
+        "path": "schema diagram",
+        "description": "draw API references in Mermaid or standalone HTML",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--incoming",
+          "--outgoing",
+          "--schema <path>",
+          "--format <format>",
+          "--out <path>",
+          "--endpoints <list>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "schema diff"
+        ]
+      },
+      {
+        "path": "schema diff",
+        "description": "detect schema differences from baseline file",
+        "args": [],
+        "options": [
+          "--baseline <path>",
+          "--exit-code",
+          "--relations-only",
+          "--schema <path>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "types generate",
+        "description": "generate declaration file from schema bundle",
+        "args": [],
+        "options": [
+          "--schema <path>",
+          "--out <path>",
+          "--endpoints <list>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "types sync",
+        "description": "fetch schema and generate declaration file in one command",
+        "args": [],
+        "options": [
+          "--out <path>",
+          "--schema-out <path>",
+          "--endpoints <list>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "validate",
+        "description": "run lightweight payload precheck before create/update",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--file <path>",
+          "--strict-warnings"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "docs list",
+        "description": "list official documentation metadata",
+        "args": [],
+        "options": [
+          "--source <source>",
+          "--category <name>",
+          "--limit <n>"
+        ],
+        "readOnly": true
+      },
+      {
+        "path": "docs get",
+        "description": "get official documentation markdown",
+        "args": [],
+        "options": [
+          "--category <name>",
+          "--file <filename>",
+          "--max-chars <n>",
+          "--source <source>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "search",
+          "spec",
+          "task guide"
+        ]
+      },
+      {
+        "path": "search",
+        "description": "search command/spec references and official doc titles (use docs get for full markdown)",
+        "args": [
+          "<query>"
+        ],
+        "options": [
+          "--source <source>",
+          "--scope <scope>",
+          "--category <name>",
+          "--limit <n>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "docs get",
+          "spec",
+          "task suggest"
+        ]
+      },
+      {
+        "path": "task list",
+        "description": "list built-in task workflow ids",
+        "args": [],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "task suggest",
+          "task guide",
+          "search"
+        ]
+      },
+      {
+        "path": "task suggest",
+        "description": "suggest safe command sequences from task intent",
+        "args": [
+          "[query]"
+        ],
+        "options": [
+          "--limit <n>"
+        ],
+        "readOnly": true,
+        "relatedCommands": [
+          "task guide",
+          "search",
+          "spec"
+        ]
+      },
+      {
+        "path": "task guide",
+        "description": "print a task-focused runbook in markdown",
+        "args": [
+          "<taskId>"
+        ],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "task suggest",
+          "search",
+          "docs get"
+        ]
+      },
+      {
+        "path": "spec",
+        "description": "output machine-readable CLI spec",
+        "args": [],
+        "options": [],
+        "readOnly": true,
+        "relatedCommands": [
+          "search",
+          "task suggest",
+          "docs get"
+        ]
+      }
+    ],
+    "discoveryHints": [
+      {
+        "intent": "Read official docs through the CLI entrypoint",
+        "commands": [
+          "microcms search \"api schema\" --scope all --json",
+          "microcms docs get --category management-api --file \"APIスキーマ取得API（フィールド定義やカスタムフィールド）.md\" --json",
+          "microcms spec --json"
+        ],
+        "note": "Prefer docs/search/spec before leaving the CLI surface."
+      },
+      {
+        "intent": "Inspect or export one endpoint schema",
+        "commands": [
+          "microcms api schema inspect <endpoint> --json",
+          "microcms api schema export <endpoint> --out <endpoint>-api-schema.json --json",
+          "microcms schema pull --format api-export --endpoints <endpoint> --out <endpoint>-api-schema.json --json"
+        ],
+        "note": "`schema pull` remains canonical; `api schema export` is the discoverability alias."
+      },
+      {
+        "intent": "Create an API safely",
+        "commands": [
+          "microcms api schema export <endpoint> --out <endpoint>-api-schema.json --json",
+          "microcms api create --file <api-schema.json> --name <name> --endpoint <endpoint> --type <list|object> --dry-run --json",
+          "microcms api create --file <api-schema.json> --name <name> --endpoint <endpoint> --type <list|object> --json"
+        ],
+        "note": "Validate the API creation payload and review high-risk metadata before the write."
+      },
+      {
+        "intent": "Validate then write content safely",
+        "commands": [
+          "microcms schema pull --out microcms-schema.json --json",
+          "microcms validate <endpoint> --file <payload.json> --json",
+          "microcms content create <endpoint> --file <payload.json> --dry-run --json"
+        ]
+      }
+    ]
+  },
+  "tree": {
+    "": {
+      "description": "AI/CI friendly microCMS CLI",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "-V, --version",
+          "description": "output the version number",
+          "required": false
+        },
+        {
+          "flags": "--json",
+          "description": "machine-readable JSON output",
+          "required": false
+        },
+        {
+          "flags": "--plain",
+          "description": "human output mode (line-oriented)",
+          "required": false
+        },
+        {
+          "flags": "--table",
+          "description": "human output mode (table)",
+          "required": false
+        },
+        {
+          "flags": "--select <fields>",
+          "description": "comma-separated field names for --table output",
+          "required": false
+        },
+        {
+          "flags": "--profile <name>",
+          "description": "profile name to resolve service domain / keychain key",
+          "required": false
+        },
+        {
+          "flags": "--service-domain <serviceDomain>",
+          "description": "microCMS service domain",
+          "required": false
+        },
+        {
+          "flags": "--api-key <apiKey>",
+          "description": "microCMS API key (less secure: may leak via shell history/process list)",
+          "required": false
+        },
+        {
+          "flags": "--api-key-stdin",
+          "description": "read microCMS API key from stdin",
+          "required": false
+        },
+        {
+          "flags": "--timeout <ms>",
+          "description": "request timeout in milliseconds",
+          "required": false,
+          "default": "10000"
+        },
+        {
+          "flags": "--retry <count>",
+          "description": "retry count for retryable failures (0-10)",
+          "required": false,
+          "default": "2"
+        },
+        {
+          "flags": "--retry-max-delay <ms>",
+          "description": "max retry delay in milliseconds (100-120000)",
+          "required": false,
+          "default": "3000"
+        },
+        {
+          "flags": "--verbose",
+          "description": "verbose error output",
+          "required": false
+        },
+        {
+          "flags": "--no-color",
+          "description": "disable colorized output",
+          "required": false
+        }
+      ],
+      "children": [
+        "auth",
+        "api",
+        "config",
+        "completion",
+        "content",
+        "docs",
+        "media",
+        "member",
+        "search",
+        "schema",
+        "spec",
+        "task",
+        "types",
+        "validate"
+      ],
+      "help": "Usage: microcms [options] [command]\n\nAI/CI friendly microCMS CLI\n\nOptions:\n  -V, --version                     output the version number\n  --json                            machine-readable JSON output\n  --plain                           human output mode (line-oriented)\n  --table                           human output mode (table)\n  --select <fields>                 comma-separated field names for --table\n                                    output\n  --profile <name>                  profile name to resolve service domain /\n                                    keychain key\n  --service-domain <serviceDomain>  microCMS service domain\n  --api-key <apiKey>                microCMS API key (less secure: may leak via\n                                    shell history/process list)\n  --api-key-stdin                   read microCMS API key from stdin\n  --timeout <ms>                    request timeout in milliseconds (default:\n                                    \"10000\")\n  --retry <count>                   retry count for retryable failures (0-10)\n                                    (default: \"2\")\n  --retry-max-delay <ms>            max retry delay in milliseconds (100-120000)\n                                    (default: \"3000\")\n  --verbose                         verbose error output\n  --no-color                        disable colorized output\n  -h, --help                        display help for command\n\nCommands:\n  auth                              Manage authentication settings\n  api                               Create and inspect APIs and API schema\n                                    entrypoints\n  config                            Inspect local CLI config\n  completion                        Install shell completion scripts\n  content                           Content API operations\n  docs                              Documentation reference operations (no API\n                                    key required)\n  media                             Media operations\n  member                            Member operations\n  search [options] <query>          Search command/spec references and official\n                                    doc titles (use docs get for full markdown;\n                                    no API key required)\n  schema                            Schema operations\n  spec                              Output machine-readable CLI spec\n  task                              Agent-oriented task workflow helpers\n  types                             Type generation operations\n  validate [options] <endpoint>     Run lightweight payload precheck before\n                                    create/update\n  help [command]                    display help for command\n"
+    },
+    "auth": {
+      "description": "Manage authentication settings",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "login",
+        "status",
+        "profile"
+      ],
+      "help": "Usage: microcms auth [options] [command]\n\nManage authentication settings\n\nOptions:\n  -h, --help       display help for command\n\nCommands:\n  login [options]  Save API key in keychain (OAuth is not supported in MVP)\n  status           Show auth resolution status\n  profile          Manage named auth profiles\n  help [command]   display help for command\n"
+    },
+    "auth login": {
+      "description": "Save API key in keychain (OAuth is not supported in MVP)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--profile <name>",
+          "description": "profile name",
+          "required": false
+        },
+        {
+          "flags": "--service-domain <serviceDomain>",
+          "description": "microCMS service domain",
+          "required": false
+        },
+        {
+          "flags": "--api-key <apiKey>",
+          "description": "microCMS API key (less secure: may leak via shell history/process list)",
+          "required": false
+        },
+        {
+          "flags": "--api-key-stdin",
+          "description": "read API key from stdin",
+          "required": false
+        },
+        {
+          "flags": "--prompt",
+          "description": "prompt API key from TTY without echo",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms auth login [options]\n\nSave API key in keychain (OAuth is not supported in MVP)\n\nOptions:\n  --profile <name>                  profile name\n  --service-domain <serviceDomain>  microCMS service domain\n  --api-key <apiKey>                microCMS API key (less secure: may leak via\n                                    shell history/process list)\n  --api-key-stdin                   read API key from stdin\n  --prompt                          prompt API key from TTY without echo\n  -h, --help                        display help for command\n"
+    },
+    "auth status": {
+      "description": "Show auth resolution status",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms auth status [options]\n\nShow auth resolution status\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "auth profile": {
+      "description": "Manage named auth profiles",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "list",
+        "add",
+        "use",
+        "remove"
+      ],
+      "help": "Usage: microcms auth profile [options] [command]\n\nManage named auth profiles\n\nOptions:\n  -h, --help            display help for command\n\nCommands:\n  list                  List configured profiles\n  add [options] <name>  Add or update a profile\n  use <name>            Set default profile\n  remove <name>         Remove profile from config\n  help [command]        display help for command\n"
+    },
+    "auth profile list": {
+      "description": "List configured profiles",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms auth profile list [options]\n\nList configured profiles\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "auth profile add": {
+      "description": "Add or update a profile",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "name",
+          "required": true,
+          "description": "profile name"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--service-domain <serviceDomain>",
+          "description": "microCMS service domain",
+          "required": false
+        },
+        {
+          "flags": "--set-default",
+          "description": "set this profile as default",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms auth profile add [options] <name>\n\nAdd or update a profile\n\nArguments:\n  name                              profile name\n\nOptions:\n  --service-domain <serviceDomain>  microCMS service domain\n  --set-default                     set this profile as default\n  -h, --help                        display help for command\n"
+    },
+    "auth profile use": {
+      "description": "Set default profile",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "name",
+          "required": true,
+          "description": "profile name"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms auth profile use [options] <name>\n\nSet default profile\n\nArguments:\n  name        profile name\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "auth profile remove": {
+      "description": "Remove profile from config",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "name",
+          "required": true,
+          "description": "profile name"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms auth profile remove [options] <name>\n\nRemove profile from config\n\nArguments:\n  name        profile name\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "api": {
+      "description": "Create and inspect APIs and API schema entrypoints",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "create",
+        "list",
+        "info",
+        "schema"
+      ],
+      "help": "Usage: microcms api [options] [command]\n\nCreate and inspect APIs and API schema entrypoints\n\nOptions:\n  -h, --help        display help for command\n\nCommands:\n  create [options]  Create an API via Management API\n  list              List APIs\n  info <endpoint>   Show API details for one-off inspection (use `microcms\n                    schema pull` or `microcms api schema export` for reusable\n                    schema exports)\n  schema            Schema-oriented aliases that improve discoverability without\n                    changing outputs\n  help [command]    display help for command\n"
+    },
+    "api create": {
+      "description": "Create an API via Management API",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "API create payload JSON file",
+          "required": true
+        },
+        {
+          "flags": "--name <name>",
+          "description": "API name (overrides file)",
+          "required": false
+        },
+        {
+          "flags": "--endpoint <endpoint>",
+          "description": "API endpoint (overrides file)",
+          "required": false
+        },
+        {
+          "flags": "--type <type>",
+          "description": "API type: list|object (overrides file)",
+          "required": false
+        },
+        {
+          "flags": "--allow-additional-charge",
+          "description": "allow API creation above plan limit when supported",
+          "required": false
+        },
+        {
+          "flags": "--dry-run",
+          "description": "validate input without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms api create [options]\n\nCreate an API via Management API\n\nOptions:\n  --file <path>              API create payload JSON file\n  --name <name>              API name (overrides file)\n  --endpoint <endpoint>      API endpoint (overrides file)\n  --type <type>              API type: list|object (overrides file)\n  --allow-additional-charge  allow API creation above plan limit when supported\n  --dry-run                  validate input without sending request\n  -h, --help                 display help for command\n"
+    },
+    "api list": {
+      "description": "List APIs",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms api list [options]\n\nList APIs\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "api info": {
+      "description": "Show API details for one-off inspection (use `microcms schema pull` or `microcms api schema export` for reusable schema exports)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms api info [options] <endpoint>\n\nShow API details for one-off inspection (use `microcms schema pull` or `microcms\napi schema export` for reusable schema exports)\n\nArguments:\n  endpoint    API endpoint\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "api schema": {
+      "description": "Schema-oriented aliases that improve discoverability without changing outputs",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "inspect",
+        "export"
+      ],
+      "help": "Usage: microcms api schema [options] [command]\n\nSchema-oriented aliases that improve discoverability without changing outputs\n\nOptions:\n  -h, --help                   display help for command\n\nCommands:\n  inspect <endpoint>           Alias of `microcms api info <endpoint>` for\n                               schema discovery\n  export [options] <endpoint>  Export a single endpoint schema in API\n                               import-compatible shape (facade for `microcms\n                               schema pull --format api-export`)\n  help [command]               display help for command\n"
+    },
+    "api schema inspect": {
+      "description": "Alias of `microcms api info <endpoint>` for schema discovery",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms api schema inspect [options] <endpoint>\n\nAlias of `microcms api info <endpoint>` for schema discovery\n\nArguments:\n  endpoint    API endpoint\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "api schema export": {
+      "description": "Export a single endpoint schema in API import-compatible shape (facade for `microcms schema pull --format api-export`)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--out <path>",
+          "description": "output JSON file",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms api schema export [options] <endpoint>\n\nExport a single endpoint schema in API import-compatible shape (facade for\n`microcms schema pull --format api-export`)\n\nArguments:\n  endpoint      API endpoint\n\nOptions:\n  --out <path>  output JSON file\n  -h, --help    display help for command\n"
+    },
+    "config": {
+      "description": "Inspect local CLI config",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "doctor"
+      ],
+      "help": "Usage: microcms config [options] [command]\n\nInspect local CLI config\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  doctor          Show resolved auth/config sources and common risks\n  help [command]  display help for command\n"
+    },
+    "config doctor": {
+      "description": "Show resolved auth/config sources and common risks",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms config doctor [options]\n\nShow resolved auth/config sources and common risks\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "completion": {
+      "description": "Install shell completion scripts",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "install",
+        "uninstall",
+        "endpoints"
+      ],
+      "help": "Usage: microcms completion [options] [command]\n\nInstall shell completion scripts\n\nOptions:\n  -h, --help       display help for command\n\nCommands:\n  install [shell]  Install completion script for your shell\n  uninstall        Remove installed completion scripts\n  endpoints        Print endpoint candidates for shell completion\n  help [command]   display help for command\n"
+    },
+    "completion install": {
+      "description": "Install completion script for your shell",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "shell",
+          "required": false,
+          "description": "bash|zsh|fish"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms completion install [options] [shell]\n\nInstall completion script for your shell\n\nArguments:\n  shell       bash|zsh|fish\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "completion uninstall": {
+      "description": "Remove installed completion scripts",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms completion uninstall [options]\n\nRemove installed completion scripts\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "completion endpoints": {
+      "description": "Print endpoint candidates for shell completion",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms completion endpoints [options]\n\nPrint endpoint candidates for shell completion\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "content": {
+      "description": "Content API operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "pull",
+        "verify",
+        "push",
+        "sync-status",
+        "export",
+        "import",
+        "bulk",
+        "list",
+        "get",
+        "doctor",
+        "snapshot",
+        "references",
+        "merge-plan",
+        "graph",
+        "diff",
+        "create",
+        "update",
+        "delete",
+        "meta",
+        "status",
+        "created-by"
+      ],
+      "help": "Usage: microcms content [options] [command]\n\nContent API operations\n\nOptions:\n  -h, --help                                   display help for command\n\nCommands:\n  pull [options] [endpoint]\n  verify [options] [endpoint]\n  push [options] [endpoint]\n  sync-status [options] [endpoint]\n  export [options] [endpoint]\n  import [options] <endpoint>\n  bulk [options]\n  list [options] <endpoint>\n  get [options] <endpoint> <id>\n  doctor [options] [endpoint]                  Run read-only health checks over existing contents\n  snapshot [options]                           Save published contents and schemas to a snapshot file for offline reference analysis (read-only)\n  references [options] <endpoint> <contentId>  List contents that reference one content, with field paths (read-only)\n  merge-plan [options] <endpoint>              Simulate merging one content into another without writing anything\n  graph [options]                              List the real-data reference graph: contents as nodes, reference places as edges (read-only)\n  diff [options] <endpoint> <id>\n  create [options] <endpoint>\n  update [options] <endpoint> <id>\n  delete [options] <endpoint> <id>\n  meta                                         Management API content metadata operations\n  status                                       Management API content status operations\n  created-by                                   Management API content creator operations\n  help [command]                               display help for command\n"
+    },
+    "content pull": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--out <dir>",
+          "description": "managed-json output directory",
+          "required": true
+        },
+        {
+          "flags": "--all",
+          "description": "pull all records for the endpoint, or all endpoints when endpoint is omitted",
+          "required": false
+        },
+        {
+          "flags": "--id <id>",
+          "description": "pull a single content id",
+          "required": false
+        },
+        {
+          "flags": "--ids <ids>",
+          "description": "pull comma-separated content ids",
+          "required": false
+        },
+        {
+          "flags": "--format <format>",
+          "description": "output format: managed-json",
+          "required": false,
+          "default": "managed-json"
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content pull [options] [endpoint]\n\nArguments:\n  endpoint           API endpoint\n\nOptions:\n  --out <dir>        managed-json output directory\n  --all              pull all records for the endpoint, or all endpoints when\n                     endpoint is omitted\n  --id <id>          pull a single content id\n  --ids <ids>        pull comma-separated content ids\n  --format <format>  output format: managed-json (default: \"managed-json\")\n  -h, --help         display help for command\n"
+    },
+    "content verify": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--dir <dir>",
+          "description": "managed-json directory",
+          "required": true
+        },
+        {
+          "flags": "--id <id>",
+          "description": "target a single content id or local file name",
+          "required": false
+        },
+        {
+          "flags": "--ids <ids>",
+          "description": "target comma-separated content ids or local file names",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <endpoints>",
+          "description": "comma-separated endpoint names",
+          "required": false
+        },
+        {
+          "flags": "--only-changed",
+          "description": "verify only records whose hash differs from manifest",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content verify [options] [endpoint]\n\nArguments:\n  endpoint                 API endpoint\n\nOptions:\n  --dir <dir>              managed-json directory\n  --id <id>                target a single content id or local file name\n  --ids <ids>              target comma-separated content ids or local file\n                           names\n  --endpoints <endpoints>  comma-separated endpoint names\n  --only-changed           verify only records whose hash differs from manifest\n  -h, --help               display help for command\n"
+    },
+    "content push": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--dir <dir>",
+          "description": "managed-json directory",
+          "required": true
+        },
+        {
+          "flags": "--id <id>",
+          "description": "target a single content id or local file name",
+          "required": false
+        },
+        {
+          "flags": "--ids <ids>",
+          "description": "target comma-separated content ids or local file names",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <endpoints>",
+          "description": "comma-separated endpoint names",
+          "required": false
+        },
+        {
+          "flags": "--only-changed",
+          "description": "push only records whose hash differs from manifest",
+          "required": false
+        },
+        {
+          "flags": "--execute",
+          "description": "perform remote writes after successful verification",
+          "required": false
+        },
+        {
+          "flags": "--force",
+          "description": "override stale remote conflicts during execute",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content push [options] [endpoint]\n\nArguments:\n  endpoint                 API endpoint\n\nOptions:\n  --dir <dir>              managed-json directory\n  --id <id>                target a single content id or local file name\n  --ids <ids>              target comma-separated content ids or local file\n                           names\n  --endpoints <endpoints>  comma-separated endpoint names\n  --only-changed           push only records whose hash differs from manifest\n  --execute                perform remote writes after successful verification\n  --force                  override stale remote conflicts during execute\n  -h, --help               display help for command\n"
+    },
+    "content sync-status": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--dir <dir>",
+          "description": "managed-json directory",
+          "required": true
+        },
+        {
+          "flags": "--id <id>",
+          "description": "target a single content id or local file name",
+          "required": false
+        },
+        {
+          "flags": "--ids <ids>",
+          "description": "target comma-separated content ids or local file names",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <endpoints>",
+          "description": "comma-separated endpoint names",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content sync-status [options] [endpoint]\n\nArguments:\n  endpoint                 API endpoint\n\nOptions:\n  --dir <dir>              managed-json directory\n  --id <id>                target a single content id or local file name\n  --ids <ids>              target comma-separated content ids or local file\n                           names\n  --endpoints <endpoints>  comma-separated endpoint names\n  -h, --help               display help for command\n"
+    },
+    "content export": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--out <path>",
+          "description": "output file path (or directory when --all is set)",
+          "required": true
+        },
+        {
+          "flags": "--all",
+          "description": "export all endpoints",
+          "required": false
+        },
+        {
+          "flags": "--format <format>",
+          "description": "output format: json|csv",
+          "required": false,
+          "default": "json"
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content export [options] [endpoint]\n\nArguments:\n  endpoint           API endpoint\n\nOptions:\n  --out <path>       output file path (or directory when --all is set)\n  --all              export all endpoints\n  --format <format>  output format: json|csv (default: \"json\")\n  -h, --help         display help for command\n"
+    },
+    "content import": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "input JSON file",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "validate input without sending write requests",
+          "required": false
+        },
+        {
+          "flags": "--upsert",
+          "description": "update by id when present; create when id is missing/not found",
+          "required": false
+        },
+        {
+          "flags": "--interval <ms>",
+          "description": "delay between each write request in milliseconds",
+          "required": false
+        },
+        {
+          "flags": "--strict-warnings",
+          "description": "treat validation warnings as errors",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content import [options] <endpoint>\n\nArguments:\n  endpoint           API endpoint\n\nOptions:\n  --file <path>      input JSON file\n  --dry-run          validate input without sending write requests\n  --upsert           update by id when present; create when id is missing/not\n                     found\n  --interval <ms>    delay between each write request in milliseconds\n  --strict-warnings  treat validation warnings as errors\n  -h, --help         display help for command\n"
+    },
+    "content bulk": {
+      "description": "",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "bulk operation JSON file",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "validate operation file structure without executing writes",
+          "required": false
+        },
+        {
+          "flags": "--interval <ms>",
+          "description": "delay between each write request in milliseconds",
+          "required": false
+        },
+        {
+          "flags": "--continue-on-error",
+          "description": "continue processing even when an operation fails",
+          "required": false
+        },
+        {
+          "flags": "--stop-on-error",
+          "description": "stop processing on first failed operation (default)",
+          "required": false
+        },
+        {
+          "flags": "--validate-payload",
+          "description": "validate create/update payloads against API schema (requires auth)",
+          "required": false
+        },
+        {
+          "flags": "--strict-warnings",
+          "description": "treat validation warnings as errors",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content bulk [options]\n\nOptions:\n  --file <path>        bulk operation JSON file\n  --dry-run            validate operation file structure without executing\n                       writes\n  --interval <ms>      delay between each write request in milliseconds\n  --continue-on-error  continue processing even when an operation fails\n  --stop-on-error      stop processing on first failed operation (default)\n  --validate-payload   validate create/update payloads against API schema\n                       (requires auth)\n  --strict-warnings    treat validation warnings as errors\n  -h, --help           display help for command\n"
+    },
+    "content list": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--limit <limit>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--offset <offset>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--orders <orders>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--q <q>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--filters <filters>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--fields <fields>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--ids <ids>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--depth <depth>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--draft-key <draftKey>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--all",
+          "description": "fetch all pages",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content list [options] <endpoint>\n\nArguments:\n  endpoint                API endpoint\n\nOptions:\n  --limit <limit>\n  --offset <offset>\n  --orders <orders>\n  --q <q>\n  --filters <filters>\n  --fields <fields>\n  --ids <ids>\n  --depth <depth>\n  --draft-key <draftKey>\n  --all                   fetch all pages\n  -h, --help              display help for command\n"
+    },
+    "content get": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--draft-key <draftKey>",
+          "description": "",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content get [options] <endpoint> <id>\n\nArguments:\n  endpoint                API endpoint\n  id                      Content ID\n\nOptions:\n  --draft-key <draftKey>\n  -h, --help              display help for command\n"
+    },
+    "content doctor": {
+      "description": "Run read-only health checks over existing contents",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--endpoints <endpoints>",
+          "description": "comma-separated API endpoints",
+          "required": false
+        },
+        {
+          "flags": "--rules <file>",
+          "description": "path to a doctor rules JSON file",
+          "required": false
+        },
+        {
+          "flags": "--max-examples <n>",
+          "description": "max examples per finding (default 5)",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content doctor [options] [endpoint]\n\nRun read-only health checks over existing contents\n\nArguments:\n  endpoint                 API endpoint\n\nOptions:\n  --endpoints <endpoints>  comma-separated API endpoints\n  --rules <file>           path to a doctor rules JSON file\n  --max-examples <n>       max examples per finding (default 5)\n  -h, --help               display help for command\n"
+    },
+    "content snapshot": {
+      "description": "Save published contents and schemas to a snapshot file for offline reference analysis (read-only)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--out <path>",
+          "description": "snapshot JSON file to write (required unless running a subcommand)",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to capture (default: all APIs)",
+          "required": false
+        },
+        {
+          "flags": "--full",
+          "description": "store records as fetched, including bodies (default: id, label and reference values only)",
+          "required": false
+        }
+      ],
+      "children": [
+        "diff"
+      ],
+      "help": "Usage: microcms content snapshot [options] [command]\n\nSave published contents and schemas to a snapshot file for offline reference\nanalysis (read-only)\n\nOptions:\n  --out <path>                     snapshot JSON file to write (required unless\n                                   running a subcommand)\n  --endpoints <list>               comma-separated endpoints to capture\n                                   (default: all APIs)\n  --full                           store records as fetched, including bodies\n                                   (default: id, label and reference values\n                                   only)\n  -h, --help                       display help for command\n\nCommands:\n  diff [options] <before> <after>  Compare two saved snapshots: contents and\n                                   references added, removed or moved by\n                                   repeater reordering, display name changes,\n                                   and relation field changes (read-only,\n                                   offline)\n"
+    },
+    "content snapshot diff": {
+      "description": "Compare two saved snapshots: contents and references added, removed or moved by repeater reordering, display name changes, and relation field changes (read-only, offline)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "before",
+          "required": true,
+          "description": "earlier snapshot JSON file"
+        },
+        {
+          "name": "after",
+          "required": true,
+          "description": "later snapshot JSON file"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--exit-code",
+          "description": "return exit code 1 when differences are found",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content snapshot diff [options] <before> <after>\n\nCompare two saved snapshots: contents and references added, removed or moved by\nrepeater reordering, display name changes, and relation field changes\n(read-only, offline)\n\nArguments:\n  before       earlier snapshot JSON file\n  after        later snapshot JSON file\n\nOptions:\n  --exit-code  return exit code 1 when differences are found\n  -h, --help   display help for command\n"
+    },
+    "content references": {
+      "description": "List contents that reference one content, with field paths (read-only)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint of the referenced content"
+        },
+        {
+          "name": "contentId",
+          "required": true,
+          "description": "Content ID to look up"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to scan (default: all APIs)",
+          "required": false
+        },
+        {
+          "flags": "--snapshot <path>",
+          "description": "analyze a saved content snapshot instead of the live service",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content references [options] <endpoint> <contentId>\n\nList contents that reference one content, with field paths (read-only)\n\nArguments:\n  endpoint            API endpoint of the referenced content\n  contentId           Content ID to look up\n\nOptions:\n  --endpoints <list>  comma-separated endpoints to scan (default: all APIs)\n  --snapshot <path>   analyze a saved content snapshot instead of the live\n                      service\n  -h, --help          display help for command\n"
+    },
+    "content merge-plan": {
+      "description": "Simulate merging one content into another without writing anything",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint of the contents being merged"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--from <contentId>",
+          "description": "content id that would be merged away",
+          "required": true
+        },
+        {
+          "flags": "--to <contentId>",
+          "description": "content id that references would point to instead",
+          "required": true
+        },
+        {
+          "flags": "--exclude <list>",
+          "description": "comma-separated referencing contents to leave unchanged, as endpoint:contentId (a bare content id matches every endpoint)",
+          "required": false
+        },
+        {
+          "flags": "--only-changed",
+          "description": "include only contents that would change in contents (summary still covers everything)",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to scan (default: all APIs)",
+          "required": false
+        },
+        {
+          "flags": "--snapshot <path>",
+          "description": "analyze a saved content snapshot instead of the live service",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content merge-plan [options] <endpoint>\n\nSimulate merging one content into another without writing anything\n\nArguments:\n  endpoint            API endpoint of the contents being merged\n\nOptions:\n  --from <contentId>  content id that would be merged away\n  --to <contentId>    content id that references would point to instead\n  --exclude <list>    comma-separated referencing contents to leave unchanged,\n                      as endpoint:contentId (a bare content id matches every\n                      endpoint)\n  --only-changed      include only contents that would change in contents\n                      (summary still covers everything)\n  --endpoints <list>  comma-separated endpoints to scan (default: all APIs)\n  --snapshot <path>   analyze a saved content snapshot instead of the live\n                      service\n  -h, --help          display help for command\n"
+    },
+    "content graph": {
+      "description": "List the real-data reference graph: contents as nodes, reference places as edges (read-only)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to scan (default: all APIs)",
+          "required": false
+        },
+        {
+          "flags": "--snapshot <path>",
+          "description": "analyze a saved content snapshot instead of the live service",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content graph [options]\n\nList the real-data reference graph: contents as nodes, reference places as edges\n(read-only)\n\nOptions:\n  --endpoints <list>  comma-separated endpoints to scan (default: all APIs)\n  --snapshot <path>   analyze a saved content snapshot instead of the live\n                      service\n  -h, --help          display help for command\n"
+    },
+    "content diff": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--draft-key <draftKey>",
+          "description": "draft key for preview content",
+          "required": true
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content diff [options] <endpoint> <id>\n\nArguments:\n  endpoint                API endpoint\n  id                      Content ID\n\nOptions:\n  --draft-key <draftKey>  draft key for preview content\n  -h, --help              display help for command\n"
+    },
+    "content create": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "Payload JSON file",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content create [options] <endpoint>\n\nArguments:\n  endpoint       API endpoint\n\nOptions:\n  --file <path>  Payload JSON file\n  --dry-run      show operation without sending request\n  -h, --help     display help for command\n"
+    },
+    "content update": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "Payload JSON file",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content update [options] <endpoint> <id>\n\nArguments:\n  endpoint       API endpoint\n  id             Content ID\n\nOptions:\n  --file <path>  Payload JSON file\n  --dry-run      show operation without sending request\n  -h, --help     display help for command\n"
+    },
+    "content delete": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content delete [options] <endpoint> <id>\n\nArguments:\n  endpoint    API endpoint\n  id          Content ID\n\nOptions:\n  --dry-run   show operation without sending request\n  -h, --help  display help for command\n"
+    },
+    "content meta": {
+      "description": "Management API content metadata operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "list",
+        "get"
+      ],
+      "help": "Usage: microcms content meta [options] [command]\n\nManagement API content metadata operations\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  list [options] <endpoint>\n  get <endpoint> <id>\n  help [command]             display help for command\n"
+    },
+    "content meta list": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--limit <limit>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--offset <offset>",
+          "description": "",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content meta list [options] <endpoint>\n\nArguments:\n  endpoint           API endpoint\n\nOptions:\n  --limit <limit>\n  --offset <offset>\n  -h, --help         display help for command\n"
+    },
+    "content meta get": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms content meta get [options] <endpoint> <id>\n\nArguments:\n  endpoint    API endpoint\n  id          Content ID\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "content status": {
+      "description": "Management API content status operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "set"
+      ],
+      "help": "Usage: microcms content status [options] [command]\n\nManagement API content status operations\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  set [options] <endpoint> <id>\n  help [command]                 display help for command\n"
+    },
+    "content status set": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--status <status>",
+          "description": "Target status: PUBLISH|DRAFT",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content status set [options] <endpoint> <id>\n\nArguments:\n  endpoint           API endpoint\n  id                 Content ID\n\nOptions:\n  --status <status>  Target status: PUBLISH|DRAFT\n  --dry-run          show operation without sending request\n  -h, --help         display help for command\n"
+    },
+    "content created-by": {
+      "description": "Management API content creator operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "set"
+      ],
+      "help": "Usage: microcms content created-by [options] [command]\n\nManagement API content creator operations\n\nOptions:\n  -h, --help                     display help for command\n\nCommands:\n  set [options] <endpoint> <id>\n  help [command]                 display help for command\n"
+    },
+    "content created-by set": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        },
+        {
+          "name": "id",
+          "required": true,
+          "description": "Content ID"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--member <memberId>",
+          "description": "Target member ID",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms content created-by set [options] <endpoint> <id>\n\nArguments:\n  endpoint             API endpoint\n  id                   Content ID\n\nOptions:\n  --member <memberId>  Target member ID\n  --dry-run            show operation without sending request\n  -h, --help           display help for command\n"
+    },
+    "docs": {
+      "description": "Documentation reference operations (no API key required)",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "list",
+        "get"
+      ],
+      "help": "Usage: microcms docs [options] [command]\n\nDocumentation reference operations (no API key required)\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  list [options]  List official documentation metadata (no API key required)\n  get [options]   Get official documentation markdown (no API key required)\n  help [command]  display help for command\n"
+    },
+    "docs list": {
+      "description": "List official documentation metadata (no API key required)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--source <source>",
+          "description": "source strategy: auto|mcp|local",
+          "required": false,
+          "default": "auto"
+        },
+        {
+          "flags": "--category <name>",
+          "description": "optional document category",
+          "required": false
+        },
+        {
+          "flags": "--limit <n>",
+          "description": "number of documents to return (1-200)",
+          "required": false,
+          "default": "100"
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms docs list [options]\n\nList official documentation metadata (no API key required)\n\nOptions:\n  --source <source>  source strategy: auto|mcp|local (default: \"auto\")\n  --category <name>  optional document category\n  --limit <n>        number of documents to return (1-200) (default: \"100\")\n  -h, --help         display help for command\n"
+    },
+    "docs get": {
+      "description": "Get official documentation markdown (no API key required)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--category <name>",
+          "description": "document category",
+          "required": true
+        },
+        {
+          "flags": "--file <filename>",
+          "description": "document filename",
+          "required": true
+        },
+        {
+          "flags": "--source <source>",
+          "description": "source strategy: auto|mcp|local",
+          "required": false,
+          "default": "auto"
+        },
+        {
+          "flags": "--max-chars <n>",
+          "description": "truncate markdown output to N chars",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms docs get [options]\n\nGet official documentation markdown (no API key required)\n\nOptions:\n  --category <name>  document category\n  --file <filename>  document filename\n  --source <source>  source strategy: auto|mcp|local (default: \"auto\")\n  --max-chars <n>    truncate markdown output to N chars\n  -h, --help         display help for command\n"
+    },
+    "media": {
+      "description": "Media operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "list",
+        "unused",
+        "upload",
+        "delete"
+      ],
+      "help": "Usage: microcms media [options] [command]\n\nMedia operations\n\nOptions:\n  -h, --help               display help for command\n\nCommands:\n  list [options]\n  unused [options]         list media not referenced by any scanned content\n  upload [options] <path>\n  delete [options]\n  help [command]           display help for command\n"
+    },
+    "media list": {
+      "description": "",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--limit <limit>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--image-only",
+          "description": "retrieve images only",
+          "required": false
+        },
+        {
+          "flags": "--file-name <fileName>",
+          "description": "",
+          "required": false
+        },
+        {
+          "flags": "--token <token>",
+          "description": "",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms media list [options]\n\nOptions:\n  --limit <limit>\n  --image-only            retrieve images only\n  --file-name <fileName>\n  --token <token>\n  -h, --help              display help for command\n"
+    },
+    "media unused": {
+      "description": "list media not referenced by any scanned content",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to scan (default: all APIs)",
+          "required": false
+        },
+        {
+          "flags": "--max-examples <n>",
+          "description": "maximum unused media entries to include",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms media unused [options]\n\nlist media not referenced by any scanned content\n\nOptions:\n  --endpoints <list>  comma-separated endpoints to scan (default: all APIs)\n  --max-examples <n>  maximum unused media entries to include\n  -h, --help          display help for command\n"
+    },
+    "media upload": {
+      "description": "",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "path",
+          "required": true,
+          "description": "Path to media file"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms media upload [options] <path>\n\nArguments:\n  path        Path to media file\n\nOptions:\n  --dry-run   show operation without sending request\n  -h, --help  display help for command\n"
+    },
+    "media delete": {
+      "description": "",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--url <url>",
+          "description": "Media URL to delete",
+          "required": true
+        },
+        {
+          "flags": "--dry-run",
+          "description": "show operation without sending request",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms media delete [options]\n\nOptions:\n  --url <url>  Media URL to delete\n  --dry-run    show operation without sending request\n  -h, --help   display help for command\n"
+    },
+    "member": {
+      "description": "Member operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "get"
+      ],
+      "help": "Usage: microcms member [options] [command]\n\nMember operations\n\nOptions:\n  -h, --help      display help for command\n\nCommands:\n  get <memberId>  Get member details from management API\n  help [command]  display help for command\n"
+    },
+    "member get": {
+      "description": "Get member details from management API",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "memberId",
+          "required": true,
+          "description": "Member ID"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms member get [options] <memberId>\n\nGet member details from management API\n\nArguments:\n  memberId    Member ID\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "search": {
+      "description": "Search command/spec references and official doc titles (use docs get for full markdown; no API key required)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "query",
+          "required": true,
+          "description": "search query"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--source <source>",
+          "description": "source strategy: auto|mcp|local",
+          "required": false,
+          "default": "auto"
+        },
+        {
+          "flags": "--scope <scope>",
+          "description": "search scope: all|spec|docs",
+          "required": false,
+          "default": "all"
+        },
+        {
+          "flags": "--category <name>",
+          "description": "optional docs category filter",
+          "required": false
+        },
+        {
+          "flags": "--limit <n>",
+          "description": "maximum number of hits (1-50)",
+          "required": false,
+          "default": "10"
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms search [options] <query>\n\nSearch command/spec references and official doc titles (use docs get for full\nmarkdown; no API key required)\n\nArguments:\n  query              search query\n\nOptions:\n  --source <source>  source strategy: auto|mcp|local (default: \"auto\")\n  --scope <scope>    search scope: all|spec|docs (default: \"all\")\n  --category <name>  optional docs category filter\n  --limit <n>        maximum number of hits (1-50) (default: \"10\")\n  -h, --help         display help for command\n"
+    },
+    "schema": {
+      "description": "Schema operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "pull",
+        "diff",
+        "relations",
+        "diagram"
+      ],
+      "help": "Usage: microcms schema [options] [command]\n\nSchema operations\n\nOptions:\n  -h, --help                      display help for command\n\nCommands:\n  pull [options]                  Fetch API schema metadata and save to file\n                                  (canonical entrypoint for reusable API schema\n                                  export)\n  diff [options]                  Detect schema differences from baseline file\n  relations [options] [endpoint]  List API references, optionally focused on one\n                                  endpoint\n  diagram [options] [endpoint]    Draw API references (Mermaid by default)\n  help [command]                  display help for command\n"
+    },
+    "schema pull": {
+      "description": "Fetch API schema metadata and save to file (canonical entrypoint for reusable API schema export)",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--out <path>",
+          "description": "output JSON file",
+          "required": false,
+          "default": "microcms-schema.json"
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to pull",
+          "required": false
+        },
+        {
+          "flags": "--format <format>",
+          "description": "output format (microcms: proprietary, json-schema: JSON Schema draft-07)",
+          "required": false,
+          "default": "microcms"
+        },
+        {
+          "flags": "--include-extensions",
+          "description": "include x-microcms-* extension properties (json-schema only)",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms schema pull [options]\n\nFetch API schema metadata and save to file (canonical entrypoint for reusable\nAPI schema export)\n\nOptions:\n  --out <path>          output JSON file (default: \"microcms-schema.json\")\n  --endpoints <list>    comma-separated endpoints to pull\n  --format <format>     output format (microcms: proprietary, json-schema: JSON\n                        Schema draft-07) (default: \"microcms\")\n  --include-extensions  include x-microcms-* extension properties (json-schema\n                        only)\n  -h, --help            display help for command\n"
+    },
+    "schema diff": {
+      "description": "Detect schema differences from baseline file",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--baseline <path>",
+          "description": "baseline schema JSON file (from schema pull)",
+          "required": true
+        },
+        {
+          "flags": "--schema <path>",
+          "description": "compare a saved schema pull bundle instead of the remote service",
+          "required": false
+        },
+        {
+          "flags": "--relations-only",
+          "description": "only check changes to reference paths, targets and constraints",
+          "required": false
+        },
+        {
+          "flags": "--exit-code",
+          "description": "return exit code 1 when differences are found",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms schema diff [options]\n\nDetect schema differences from baseline file\n\nOptions:\n  --baseline <path>  baseline schema JSON file (from schema pull)\n  --schema <path>    compare a saved schema pull bundle instead of the remote\n                     service\n  --relations-only   only check changes to reference paths, targets and\n                     constraints\n  --exit-code        return exit code 1 when differences are found\n  -h, --help         display help for command\n"
+    },
+    "schema relations": {
+      "description": "List API references, optionally focused on one endpoint",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "options": [
+        {
+          "flags": "--incoming",
+          "description": "show only references to the endpoint",
+          "required": false
+        },
+        {
+          "flags": "--outgoing",
+          "description": "show only references from the endpoint",
+          "required": false
+        },
+        {
+          "flags": "--schema <path>",
+          "description": "read a local schema pull bundle",
+          "required": false
+        },
+        {
+          "flags": "--format <format>",
+          "description": "output format: text|mermaid|html",
+          "required": false,
+          "default": "text"
+        },
+        {
+          "flags": "--out <path>",
+          "description": "output file (default: print to stdout)",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "limit source schemas, excluding other incoming references",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms schema relations [options] [endpoint]\n\nList API references, optionally focused on one endpoint\n\nOptions:\n  --incoming          show only references to the endpoint\n  --outgoing          show only references from the endpoint\n  --schema <path>     read a local schema pull bundle\n  --format <format>   output format: text|mermaid|html (default: \"text\")\n  --out <path>        output file (default: print to stdout)\n  --endpoints <list>  limit source schemas, excluding other incoming references\n  -h, --help          display help for command\n"
+    },
+    "schema diagram": {
+      "description": "Draw API references (Mermaid by default)",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": false,
+          "description": ""
+        }
+      ],
+      "options": [
+        {
+          "flags": "--incoming",
+          "description": "show only references to the endpoint",
+          "required": false
+        },
+        {
+          "flags": "--outgoing",
+          "description": "show only references from the endpoint",
+          "required": false
+        },
+        {
+          "flags": "--schema <path>",
+          "description": "read a local schema pull bundle",
+          "required": false
+        },
+        {
+          "flags": "--format <format>",
+          "description": "output format: text|mermaid|html",
+          "required": false,
+          "default": "mermaid"
+        },
+        {
+          "flags": "--out <path>",
+          "description": "output file (default: print to stdout)",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "limit source schemas, excluding other incoming references",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms schema diagram [options] [endpoint]\n\nDraw API references (Mermaid by default)\n\nOptions:\n  --incoming          show only references to the endpoint\n  --outgoing          show only references from the endpoint\n  --schema <path>     read a local schema pull bundle\n  --format <format>   output format: text|mermaid|html (default: \"mermaid\")\n  --out <path>        output file (default: print to stdout)\n  --endpoints <list>  limit source schemas, excluding other incoming references\n  -h, --help          display help for command\n"
+    },
+    "spec": {
+      "description": "Output machine-readable CLI spec",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms spec [options]\n\nOutput machine-readable CLI spec\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "task": {
+      "description": "Agent-oriented task workflow helpers",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "list",
+        "suggest",
+        "guide"
+      ],
+      "help": "Usage: microcms task [options] [command]\n\nAgent-oriented task workflow helpers\n\nOptions:\n  -h, --help                 display help for command\n\nCommands:\n  list                       List built-in task workflow IDs\n  suggest [options] [query]  Suggest safe command sequences from task intent\n  guide <taskId>             Print a task-focused runbook in markdown\n  help [command]             display help for command\n"
+    },
+    "task list": {
+      "description": "List built-in task workflow IDs",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms task list [options]\n\nList built-in task workflow IDs\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "task suggest": {
+      "description": "Suggest safe command sequences from task intent",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "query",
+          "required": false,
+          "description": "task query (for example: delete, import, status)"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--limit <n>",
+          "description": "maximum suggestions (1-20)",
+          "required": false,
+          "default": "5"
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms task suggest [options] [query]\n\nSuggest safe command sequences from task intent\n\nArguments:\n  query        task query (for example: delete, import, status)\n\nOptions:\n  --limit <n>  maximum suggestions (1-20) (default: \"5\")\n  -h, --help   display help for command\n"
+    },
+    "task guide": {
+      "description": "Print a task-focused runbook in markdown",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "taskId",
+          "required": true,
+          "description": "task id from `microcms task list`"
+        }
+      ],
+      "options": [],
+      "children": [],
+      "help": "Usage: microcms task guide [options] <taskId>\n\nPrint a task-focused runbook in markdown\n\nArguments:\n  taskId      task id from `microcms task list`\n\nOptions:\n  -h, --help  display help for command\n"
+    },
+    "types": {
+      "description": "Type generation operations",
+      "aliases": [],
+      "arguments": [],
+      "options": [],
+      "children": [
+        "generate",
+        "sync"
+      ],
+      "help": "Usage: microcms types [options] [command]\n\nType generation operations\n\nOptions:\n  -h, --help          display help for command\n\nCommands:\n  generate [options]  Generate TypeScript type definitions from microCMS API\n                      schema\n  sync [options]      Fetch schema and generate TypeScript types in one command\n  help [command]      display help for command\n"
+    },
+    "types generate": {
+      "description": "Generate TypeScript type definitions from microCMS API schema",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--schema <path>",
+          "description": "use local schema JSON file",
+          "required": false
+        },
+        {
+          "flags": "--out <path>",
+          "description": "output declaration file",
+          "required": false,
+          "default": "microcms-types.d.ts"
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to fetch (when --schema is not used)",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms types generate [options]\n\nGenerate TypeScript type definitions from microCMS API schema\n\nOptions:\n  --schema <path>     use local schema JSON file\n  --out <path>        output declaration file (default: \"microcms-types.d.ts\")\n  --endpoints <list>  comma-separated endpoints to fetch (when --schema is not\n                      used)\n  -h, --help          display help for command\n"
+    },
+    "types sync": {
+      "description": "Fetch schema and generate TypeScript types in one command",
+      "aliases": [],
+      "arguments": [],
+      "options": [
+        {
+          "flags": "--out <path>",
+          "description": "output declaration file",
+          "required": false,
+          "default": "microcms-types.d.ts"
+        },
+        {
+          "flags": "--schema-out <path>",
+          "description": "save pulled schema JSON to this path",
+          "required": false
+        },
+        {
+          "flags": "--endpoints <list>",
+          "description": "comma-separated endpoints to fetch",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms types sync [options]\n\nFetch schema and generate TypeScript types in one command\n\nOptions:\n  --out <path>         output declaration file (default: \"microcms-types.d.ts\")\n  --schema-out <path>  save pulled schema JSON to this path\n  --endpoints <list>   comma-separated endpoints to fetch\n  -h, --help           display help for command\n"
+    },
+    "validate": {
+      "description": "Run lightweight payload precheck before create/update",
+      "aliases": [],
+      "arguments": [
+        {
+          "name": "endpoint",
+          "required": true,
+          "description": "API endpoint"
+        }
+      ],
+      "options": [
+        {
+          "flags": "--file <path>",
+          "description": "Payload JSON file",
+          "required": true
+        },
+        {
+          "flags": "--strict-warnings",
+          "description": "treat warnings as validation errors",
+          "required": false
+        }
+      ],
+      "children": [],
+      "help": "Usage: microcms validate [options] <endpoint>\n\nRun lightweight payload precheck before create/update\n\nArguments:\n  endpoint           API endpoint\n\nOptions:\n  --file <path>      Payload JSON file\n  --strict-warnings  treat warnings as validation errors\n  -h, --help         display help for command\n"
+    }
+  },
+  "environment": [
+    "HOME",
+    "USERPROFILE",
+    "XDG_CONFIG_HOME",
+    "SHELL",
+    "MCMS_CLI_SECURITY_COMMAND",
+    "MICROCMS_CLI_CONFIG_HOME",
+    "MICROCMS_PROFILE",
+    "MICROCMS_SERVICE_DOMAIN",
+    "MICROCMS_API_KEY",
+    "MICROCMS_CONTENT_MOCK_FILE",
+    "MICROCMS_CONTENT_ALL_MAX_ITEMS",
+    "MICROCMS_MANAGEMENT_API_BASE_URL",
+    "MICROCMS_CONTENT_API_BASE_URL",
+    "MICROCMS_DOC_MCP_COMMAND"
+  ],
+  "outputs": [
+    "inspect",
+    "plain",
+    "table",
+    "json"
+  ],
+  "files": [
+    "mcms-cli/config.json",
+    "completion",
+    "schema",
+    "managed JSON",
+    "snapshot",
+    "mock store",
+    "--file",
+    "--out"
+  ]
+}

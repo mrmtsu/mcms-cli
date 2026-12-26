@@ -1,0 +1,87 @@
+# microcms completion for bash
+_microcms_endpoint_candidates() {
+  microcms completion endpoints 2>/dev/null
+}
+
+_microcms_complete() {
+  local cur command subcmd
+  cur="${COMP_WORDS[COMP_CWORD]}"
+  command="${COMP_WORDS[1]}"
+  subcmd="${COMP_WORDS[2]}"
+
+  local roots="api auth config completion content docs media member schema search spec task types validate help"
+  local globals="--json --plain --table --select --profile --service-domain --api-key --api-key-stdin --timeout --retry --retry-max-delay --verbose --no-color"
+
+  if [[ ${COMP_CWORD} -eq 1 ]]; then
+    COMPREPLY=( $(compgen -W "${roots} ${globals}" -- "$cur") )
+    return
+  fi
+
+  case "$command" in
+    auth)
+      COMPREPLY=( $(compgen -W "login status profile" -- "$cur") )
+      ;;
+    api)
+      if [[ "$subcmd" == "info" && ${COMP_CWORD} -eq 3 ]]; then
+        COMPREPLY=( $(compgen -W "$( _microcms_endpoint_candidates )" -- "$cur") )
+      elif [[ "$subcmd" == "schema" && "$COMP_WORDS[3]" == "inspect" && ${COMP_CWORD} -eq 4 ]]; then
+        COMPREPLY=( $(compgen -W "$( _microcms_endpoint_candidates )" -- "$cur") )
+      elif [[ "$subcmd" == "schema" && "$COMP_WORDS[3]" == "export" && ${COMP_CWORD} -eq 4 ]]; then
+        COMPREPLY=( $(compgen -W "$( _microcms_endpoint_candidates )" -- "$cur") )
+      elif [[ "$subcmd" == "schema" ]]; then
+        COMPREPLY=( $(compgen -W "inspect export" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "list info schema" -- "$cur") )
+      fi
+      ;;
+    content)
+      if [[ ${COMP_CWORD} -eq 3 ]]; then
+        COMPREPLY=( $(compgen -W "$( _microcms_endpoint_candidates )" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "list get diff create update delete export import bulk meta status created-by" -- "$cur") )
+      fi
+      ;;
+    docs)
+      COMPREPLY=( $(compgen -W "list get" -- "$cur") )
+      ;;
+    media)
+      COMPREPLY=( $(compgen -W "list upload delete" -- "$cur") )
+      ;;
+    member)
+      COMPREPLY=( $(compgen -W "get" -- "$cur") )
+      ;;
+    config)
+      COMPREPLY=( $(compgen -W "doctor" -- "$cur") )
+      ;;
+    schema)
+      COMPREPLY=( $(compgen -W "pull diff relations diagram" -- "$cur") )
+      ;;
+    types)
+      COMPREPLY=( $(compgen -W "generate sync" -- "$cur") )
+      ;;
+    completion)
+      COMPREPLY=( $(compgen -W "install uninstall bash zsh fish" -- "$cur") )
+      ;;
+    validate)
+      if [[ ${COMP_CWORD} -eq 2 ]]; then
+        COMPREPLY=( $(compgen -W "$( _microcms_endpoint_candidates )" -- "$cur") )
+      else
+        COMPREPLY=( $(compgen -W "--file" -- "$cur") )
+      fi
+      ;;
+    search)
+      COMPREPLY=( $(compgen -W "--scope --source --category --limit" -- "$cur") )
+      ;;
+    task)
+      COMPREPLY=( $(compgen -W "list suggest guide --limit" -- "$cur") )
+      ;;
+    spec)
+      COMPREPLY=( $(compgen -W "$globals" -- "$cur") )
+      ;;
+    *)
+      COMPREPLY=( $(compgen -W "$globals" -- "$cur") )
+      ;;
+  esac
+}
+
+complete -F _microcms_complete microcms
