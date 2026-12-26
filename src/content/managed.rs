@@ -1,0 +1,527 @@
+//! Pull and push the same managed-json layout. Planning gathers every endpoint
+//! before execution. --force may override stale timestamps only.
+use super::layout::{self, Layout, Local, Manifest};
+use super::{Requests, aggregate_recovery, api_error, list_all, nonempty, read, recovery};
+use crate::{Ctx, Error, Output, Result, client, locale_cmp, now, schema};
+use indexmap::IndexSet;
+use serde_json::{Value, json};
+use std::{collections::HashSet, fs};
+
+fn csv(option: Option<&str>) -> Vec<String> {
+    option
+        .unwrap_or_default()
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .map(str::to_owned)
+        .collect::<IndexSet<_>>()
+        .into_iter()
+        .collect()
+}
+
+fn selectors(ctx: &Ctx) -> Result<Vec<String>> {
+    let ids = ctx.get("ids").filter(|s| !s.is_empty());
+    if let Some(id) = ctx.get("id").filter(|s| !s.is_empty()) {
+        if ids.is_some() {
+            return Err(Error::invalid("Do not pass --id together with --ids."));
+        }
+        if id.trim().is_empty() {
+            return Err(Error::invalid("--id must not be empty."));
+        }
+        return Ok(vec![id.trim().to_owned()]);
+    }
+    Ok(csv(ids))
+}
+
+fn endpoints(ctx: &Ctx, endpoint: &str, dir: &str) -> Result<Vec<String>> {
+    let option = ctx.get("endpoints").filter(|s| !s.is_empty());
+    if !endpoint.is_empty() {
+        if option.is_some() {
+            return Err(Error::invalid(
+                "Do not pass [endpoint] together with --endpoints.",
+            ));
+        }
+        return Ok(vec![endpoint.into()]);
+    }
+    let mut names = csv(option);
+    if !names.is_empty() {
+        return Ok(names);
+    }
+    if let Ok(entries) = fs::read_dir(dir) {
+        for entry in entries {
+            let entry = entry?;
+            if entry.file_type()?.is_dir() && entry.file_name() != "schema" {
+                names.push(entry.file_name().to_string_lossy().into_owned());
+            }
+        }
+    }
+    if names.is_empty() {
+        return Err(Error::invalid(format!(
+            "No managed endpoints were found in: {dir}"
+        )));
+    }
+    names.sort_by(|a, b| locale_cmp(a, b));
+    Ok(names)
+}
+
+fn fetch_schema(ctx: &Ctx, endpoint: &str, req: &mut Requests) -> Result<Value> {
+    let info = req.track(client::get_api_info(ctx, endpoint)?);
+    if read::object_api(&info) {
+        return Err(Error::invalid(format!(
+            "managed-json workflow v1 supports list APIs only: {endpoint}"
+        )));
+    }
+    Ok(info)
+}
+
+fn record(value: Value, endpoint: &str, id: &str) -> Result<Value> {
+    if !value.is_object() {
+        return Err(api_error(format!(
+            "Managed content requires a JSON object response: {endpoint}/{id}"
+        )));
+    }
+    Ok(value)
+}
+
+fn fetch_record(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Value> {
+    record(
+        req.track(client::get_content(ctx, endpoint, id, &json!({}))?),
+        endpoint,
+        id,
+    )
+}
+
+fn remote(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Option<Value>> {
+    match fetch_record(ctx, endpoint, id, req) {
+        Ok(value) => Ok(Some(value)),
+        Err(e) if e.code == "NOT_FOUND" => Ok(None),
+        Err(e) => Err(e),
+    }
+}
+
+pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+    let format = ctx.get("format").unwrap_or("managed-json");
+    if !format.trim().eq_ignore_ascii_case("managed-json") {
+        return Err(Error::invalid(format!(
+            "Invalid format: {format}. Expected managed-json."
+        )));
+    }
+    let out = read::out_path(ctx)?;
+    let mut requests = Requests::default();
+    let ids = selectors(ctx)?;
+    let full = ids.is_empty();
+    if !full && ctx.has("all") {
+        return Err(Error::invalid(
+            "--all cannot be combined with --id or --ids.",
+        ));
+    }
+    if !full && endpoint.is_empty() {
+        return Err(Error::invalid("--id/--ids require an endpoint."));
+    }
+    let targets = if !endpoint.is_empty() {
+        vec![endpoint.to_owned()]
+    } else if ctx.has("all") {
+        read::targets(ctx, &mut requests)?.0
+    } else {
+        vec![]
+    };
+    if targets.is_empty() {
+        return Err(Error::invalid("Endpoint is required unless --all is set."));
+    }
+    let mut results = vec![];
+    for name in targets {
+        let paths = Layout::new(out, &name)?;
+        let info = fetch_schema(ctx, &name, &mut requests)?;
+        paths.save_schema(&info)?;
+        let (existing, _) = paths.load()?;
+        let time = now();
+        let records: Vec<_> = if full {
+            let mut page = requests.track(list_all(ctx, &name, &json!({}))?);
+            let Value::Array(items) = page["contents"].take() else {
+                unreachable!()
+            };
+            items
+                .into_iter()
+                .enumerate()
+                .map(|(index, v)| record(v, &name, &format!("list-index-{index}")))
+                .collect::<Result<_>>()?
+        } else {
+            ids.iter()
+                .map(|id| fetch_record(ctx, &name, id, &mut requests))
+                .collect::<Result<_>>()?
+        };
+        let count = records.len();
+        let mut manifest = Manifest::new(&name);
+        if !full {
+            manifest.records = existing.records
+        }
+        for item in records {
+            let id = nonempty(&item["id"]).ok_or_else(|| {
+                api_error(format!(
+                    "Content response did not include id for endpoint: {name}"
+                ))
+            })?;
+            let normalized = layout::payload(&info, &item);
+            paths.save_record(id, &normalized, None)?;
+            manifest.upsert(id, &normalized, &item);
+        }
+        manifest.save(&paths, &time)?;
+        results.push(json!({"endpoint":name,"count":count,"manifestPath":paths.manifest,"schemaPath":paths.schema,"fullSync":full}));
+    }
+    Ok(requests.done(json!({"operation":"content.pull","format":"managed-json","out":out,"endpointCount":results.len(),"endpoints":results})))
+}
+
+fn stale(entry: &Value, remote: &Value) -> bool {
+    entry["remoteUpdatedAt"].as_str() != nonempty(&remote["updatedAt"])
+}
+
+fn sync_status(
+    ctx: &Ctx,
+    paths: &Layout,
+    manifest: &Manifest,
+    records: Vec<Local>,
+    req: &mut Requests,
+) -> Result<Value> {
+    let endpoint = &paths.endpoint;
+    let mut counts = json!({"in_sync":0,"stale_remote":0,"local_only":0,"pending_delete":0,"remote_missing":0,"manifest_missing":0});
+    let mut items = vec![];
+    for local in records {
+        let status = if local.payload.is_none() {
+            "pending_delete"
+        } else {
+            match (
+                manifest.records.get(&local.id),
+                remote(ctx, endpoint, &local.id, req)?,
+            ) {
+                (Some(entry), Some(value)) if stale(entry, &value) => "stale_remote",
+                (Some(_), Some(_)) => "in_sync",
+                (Some(_), None) => "remote_missing",
+                (None, Some(_)) => "manifest_missing",
+                (None, None) => "local_only",
+            }
+        };
+        counts[status] = json!(counts[status].as_u64().unwrap() + 1);
+        items.push(json!({"id":local.id,"file":local.file,"status":status}));
+    }
+    Ok(json!({"endpoint":endpoint,"counts":counts,"records":items}))
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Action {
+    Create,
+    Update,
+    Delete,
+}
+
+impl Action {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Create => "create",
+            Self::Update => "update",
+            Self::Delete => "delete",
+        }
+    }
+    fn recovery_message(self) -> &'static str {
+        match self {
+            Self::Create => {
+                "Content was created, but subsequent verification or local synchronization failed. Verify the created content (see details.landedOperation) and reconcile the local files before re-running; repeating may duplicate the content."
+            }
+            Self::Update => {
+                "Content was updated, but subsequent verification or local synchronization failed. Verify the updated content (see details.landedOperation) and reconcile the local files before re-running."
+            }
+            Self::Delete => {
+                "Content was deleted, but local synchronization failed. Verify the deletion (see details.landedOperation) and reconcile the local files before re-running."
+            }
+        }
+    }
+}
+
+struct Item {
+    action: Action,
+    local: Local,
+    valid: bool,
+    conflict: bool,
+    errors: Vec<Value>,
+    warnings: Value,
+}
+
+impl Item {
+    fn ok(&self) -> bool {
+        self.valid && self.errors.is_empty()
+    }
+    fn render(&self) -> Value {
+        json!({"id":self.local.id,"file":self.local.file,"action":self.action.name(),"valid":self.valid,"dryRunOk":self.ok(),"conflict":self.conflict,"errors":self.errors,"warnings":self.warnings})
+    }
+}
+
+struct Plan {
+    paths: Layout,
+    manifest: Manifest,
+    schema: Value,
+    items: Vec<Item>,
+}
+
+impl Plan {
+    fn verify(&mut self, ctx: &Ctx, records: Vec<Local>, requests: &mut Requests) -> Result<()> {
+        let mut present = HashSet::new();
+        for local in records {
+            let id = &local.id;
+            let entry = self.manifest.records.get(id);
+            let (action, mut valid, mut errors, warnings) = if let Some(payload) = &local.payload {
+                // Local records precede tombstones. Even unchanged records count
+                // for duplicate-file checks when --only-changed is active.
+                present.insert(id.clone());
+                if ctx.has("only-changed")
+                    && entry.is_some_and(|e| e["sha256"].as_str() == Some(&layout::hash(payload)))
+                {
+                    continue;
+                }
+                let mut validation = schema::validate_payload(payload, &self.schema);
+                let errors = validation["errors"]
+                    .as_array_mut()
+                    .map(std::mem::take)
+                    .unwrap_or_default();
+                (
+                    if entry.is_some() {
+                        Action::Update
+                    } else {
+                        Action::Create
+                    },
+                    validation["valid"] == true,
+                    errors,
+                    validation["warnings"].take(),
+                )
+            } else {
+                let mut errors = vec![];
+                if present.contains(id) {
+                    errors.push(json!(format!(
+                        "Delete tombstone conflicts with existing record file: {id}"
+                    )))
+                }
+                if entry.is_none() {
+                    errors.push(json!(format!(
+                        "Delete tombstone requires manifest entry: {id}"
+                    )))
+                }
+                (Action::Delete, errors.is_empty(), errors, json!([]))
+            };
+            let mut conflict = false;
+            if let Some(entry) = entry {
+                match remote(ctx, &self.paths.endpoint, id, requests)? {
+                    Some(value) => conflict = stale(entry, &value),
+                    None => {
+                        errors.push(json!(format!("Remote content not found: {id}")));
+                        if action == Action::Delete {
+                            valid = false
+                        }
+                    }
+                }
+            }
+            self.items.push(Item {
+                action,
+                local,
+                valid,
+                conflict,
+                errors,
+                warnings,
+            });
+        }
+        self.items.sort_by(|a, b| {
+            a.action
+                .name()
+                .cmp(b.action.name())
+                .then_with(|| locale_cmp(&a.local.file, &b.local.file))
+        });
+        Ok(())
+    }
+
+    fn summary(&self) -> Value {
+        let count = |action| {
+            self.items
+                .iter()
+                .filter(|item| item.action == action)
+                .count()
+        };
+        let counts = json!({"create":count(Action::Create),"update":count(Action::Update),"delete":count(Action::Delete),
+            "conflicts":self.items.iter().filter(|i|i.conflict).count(),
+            "failed":self.items.iter().filter(|i|!i.ok()||i.conflict).count()});
+        json!({"endpoint":self.paths.endpoint,"counts":counts,"records":self.items.iter().map(Item::render).collect::<Vec<_>>()})
+    }
+}
+
+// The write has been acknowledged before entering this function. An error
+// here means the remote change landed, even if a later GET failed.
+fn reconcile(
+    ctx: &Ctx,
+    plan: &mut Plan,
+    item: &Item,
+    id: Option<&str>,
+    requests: &mut Requests,
+) -> Result<Value> {
+    let endpoint = &plan.paths.endpoint;
+    let id = id.ok_or_else(|| {
+        api_error(format!(
+            "Create response did not include an id for endpoint: {endpoint}"
+        ))
+    })?;
+    if item.action == Action::Delete {
+        plan.manifest.records.shift_remove(id);
+        plan.manifest.save(&plan.paths, &now())?;
+        plan.paths.clear_tombstone(id)?;
+    } else {
+        let fresh = fetch_record(ctx, endpoint, id, requests)?;
+        let normalized = layout::payload(&plan.schema, &fresh);
+        plan.paths
+            .save_record(id, &normalized, Some(&item.local.id))?;
+        plan.manifest.upsert(id, &normalized, &fresh);
+        plan.manifest.save(&plan.paths, &now())?;
+    }
+    Ok(
+        json!({"endpoint":endpoint,"action":item.action.name(),"id":id,"source":item.local.file,"status":"succeeded"}),
+    )
+}
+
+fn execute_item(ctx: &Ctx, plan: &mut Plan, item: &Item, requests: &mut Requests) -> Result<Value> {
+    let endpoint = &plan.paths.endpoint;
+    let local_id = &item.local.id;
+    let response = match item.action {
+        Action::Create | Action::Update => {
+            let raw = item.local.payload.as_ref().expect("verified local record");
+            let payload = schema::normalize_payload(raw, &plan.schema);
+            if item.action == Action::Create {
+                client::create_content(ctx, endpoint, &payload)?
+            } else {
+                client::update_content(ctx, endpoint, local_id, &payload)?
+            }
+        }
+        Action::Delete => client::delete_content(ctx, endpoint, local_id)?,
+    };
+    let data = requests.track(response);
+    let id = if item.action == Action::Create {
+        nonempty(&data["id"])
+    } else {
+        Some(local_id.as_str())
+    };
+    reconcile(ctx,plan,item,id,requests).map_err(|mut e|{
+        e.recovery=recovery("partial",false,"verify-state",item.action.recovery_message());
+        e.always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
+    })
+}
+
+fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i32) {
+    let mut results = vec![];
+    for action in [Action::Create, Action::Update, Action::Delete] {
+        for plan in plans.iter_mut() {
+            let items = std::mem::take(&mut plan.items);
+            for item in items.iter().filter(|i| i.action == action) {
+                match execute_item(ctx, plan, item, requests) {
+                    Ok(result) => results.push(result),
+                    Err(mut e) => {
+                        let succeeded = results.len();
+                        if e.visibility != "always" {
+                            e.visibility = "verbose-only"
+                        }
+                        results.push(json!({"endpoint":plan.paths.endpoint,"action":item.action.name(),
+                            "id":item.local.id,"file":item.local.file,"status":"failed","error":e.to_json(ctx.verbose)}));
+                        let verdict = aggregate_recovery(succeeded, &[e.recovery]);
+                        return (
+                            json!({"attempted":results.len(),"succeeded":succeeded,"failed":1,"recovery":verdict,"results":results}),
+                            e.exit_code,
+                        );
+                    }
+                }
+            }
+            plan.items = items;
+        }
+    }
+    (
+        json!({"attempted":results.len(),"succeeded":results.len(),"failed":0,"results":results}),
+        0,
+    )
+}
+
+pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+    let dir = ctx.get("dir").unwrap_or_default();
+    let names = endpoints(ctx, endpoint, dir)?;
+    let ids = selectors(ctx)?;
+    let operation = ctx.path.replace(' ', ".");
+    let status = ctx.path == "content sync-status";
+    let mut req = Requests::default();
+    let mut summaries = vec![];
+    let mut plans = vec![];
+    for name in names {
+        let paths = Layout::new(dir, &name)?;
+        let schema = fetch_schema(ctx, &name, &mut req)?;
+        let (manifest, mut locals) = paths.load()?;
+        locals.retain(|l| l.selected(&ids));
+        if status {
+            summaries.push(sync_status(ctx, &paths, &manifest, locals, &mut req)?);
+        } else {
+            let mut plan = Plan {
+                paths,
+                manifest,
+                schema,
+                items: vec![],
+            };
+            plan.verify(ctx, locals, &mut req)?;
+            summaries.push(plan.summary());
+            plans.push(plan);
+        }
+    }
+    let mut data = json!({"operation":operation,"dir":dir,"endpointCount":summaries.len()});
+    if status {
+        data["endpoints"] = Value::Array(summaries);
+        return Ok(req.done(data));
+    }
+    let items = plans.iter().flat_map(|p| &p.items);
+    let invalid = items.clone().any(|item| !item.ok());
+    let conflict = items.clone().any(|item| item.conflict);
+    let mut exit = if invalid {
+        2
+    } else if conflict {
+        6
+    } else {
+        0
+    };
+    data["totalRecords"] = json!(items.count());
+    data["hasFailures"] = json!(exit != 0);
+    data["endpoints"] = Value::Array(summaries);
+    if ctx.path == "content push" {
+        data["execute"] = json!(ctx.has("execute"));
+        if ctx.has("execute") {
+            let force = ctx.has("force");
+            let blocked = invalid || conflict && !force;
+            data["force"] = json!(force);
+            data["blocked"] = json!(blocked);
+            if blocked {
+                data["execution"] = json!({"attempted":0,"succeeded":0,"failed":0,"results":[]});
+            } else {
+                let (result, code) = execute(ctx, &mut plans, &mut req);
+                exit = code;
+                data["execution"] = result;
+            }
+        }
+    }
+    Ok(req.done(data).exit(exit))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn selectors_are_deduplicated_and_match_file_names() {
+        let mut ctx = Ctx::default();
+        ctx.options
+            .insert("ids".into(), " n, , n, item.json".into());
+        let ids = selectors(&ctx).unwrap();
+        assert_eq!(ids, ["n", "item.json"]);
+        let local = Local {
+            id: "item".into(),
+            file: "records/item.json".into(),
+            payload: None,
+        };
+        assert!(local.selected(&ids));
+        ctx.options.insert("id".into(), "n".into());
+        assert!(selectors(&ctx).is_err());
+    }
+}
