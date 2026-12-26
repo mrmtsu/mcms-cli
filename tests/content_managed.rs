@@ -79,7 +79,7 @@ fn accepts_legacy_files_and_emits_identical_bytes() {
         let mut text = fs::read_to_string(s.dir().join(&new)).unwrap();
         if path.ends_with("_manifest.json") {
             let pulled_at = s.read(&new)["pulledAt"].as_str().unwrap().to_owned();
-            assert!(chrono::DateTime::parse_from_rfc3339(&pulled_at).is_ok());
+            assert!(pulled_at.parse::<jiff::Timestamp>().is_ok());
             assert_eq!(pulled_at.len(), 24);
             text = text.replace(&pulled_at, s.read(path)["pulledAt"].as_str().unwrap());
         }

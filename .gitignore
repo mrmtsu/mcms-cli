@@ -8,3 +8,5 @@ coverage
 !.env.example
 .npmrc.local
 docs
+/target/
+/artifacts/

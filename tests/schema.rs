@@ -14,7 +14,7 @@ fn file_digest(path: &Path) -> String {
         if let Some(time) = data.get("pulledAt") {
             let stamp = time.as_str().unwrap();
             assert!(stamp.len() == 24 && stamp.ends_with('Z'));
-            chrono::DateTime::parse_from_rfc3339(stamp).unwrap();
+            stamp.parse::<jiff::Timestamp>().unwrap();
             contents = contents.replacen(
                 &format!(r#""pulledAt": "{stamp}""#),
                 r#""pulledAt": "$TIME""#,

@@ -2,18 +2,19 @@
 name: mcms-cli
 description: Safely automate microCMS (Japanese headless CMS) operations in AI/CI workflows. Use when you need API creation, schema-first content CRUD, bulk/import with dry-run validation, status/created-by changes, and machine-readable branching via `microcms ... --json`.
 metadata:
-  generatedBy: scripts/generate-skill.ts
+  generatedBy: src/bin/generate-skill.rs
   sources:
     - README.md
-    - docs/CLI_SPECIFICATION.md
-    - src/core/task-workflow.ts
+    - assets/commands.json
+    - assets/tasks.json
+    - assets/policies.json
     - skills/mcms-cli/references/setup-and-auth.md
     - skills/mcms-cli/references/safe-workflows.md
     - skills/mcms-cli/references/bulk-and-import.md
     - skills/mcms-cli/references/docs-and-search.md
 ---
 
-<!-- Generated file. Edit the referenced sources and re-run `npm run skill:generate`. -->
+<!-- Generated file. Edit the referenced sources and re-run `cargo run --locked --bin generate-skill`. -->
 
 # mcms-cli Skill
 
@@ -310,6 +311,58 @@ Requires confirmation: `yes`
 5. `microcms content meta get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
 
+### `content-created-by-set` - Change Content Creator
+
+Safely update createdBy metadata in Management API.
+
+Risk: `medium`
+Requires confirmation: `yes`
+
+1. `microcms content created-by set <endpoint> <id> --member <memberId> --dry-run --json`
+   Risk: `medium`, confirmation: `yes`
+   Reason: Changes creator metadata and affects audit trails.
+2. `microcms content created-by set <endpoint> <id> --member <memberId> --json`
+   Risk: `medium`, confirmation: `yes`
+   Reason: Changes creator metadata and affects audit trails.
+3. `microcms content meta get <endpoint> <id> --json`
+   Risk: `low`, confirmation: `no`
+
+### `media-upload` - Upload Media
+
+Verify local file before uploading media assets.
+
+Risk: `low`
+Requires confirmation: `no`
+
+1. `microcms media upload <path> --dry-run --json`
+   Risk: `low`, confirmation: `no`
+2. `microcms media upload <path> --json`
+   Risk: `low`, confirmation: `no`
+3. `microcms media list --file-name <keyword> --json`
+   Risk: `low`, confirmation: `no`
+   Note: If upload timed out, check whether the asset already exists before uploading again.
+
+### `media-delete` - Delete Media
+
+Validate target URL and confirm before deleting media assets.
+
+Risk: `high`
+Requires confirmation: `yes`
+
+1. `microcms media list --file-name <keyword> --json`
+   Risk: `low`, confirmation: `no`
+2. `microcms media unused --json`
+   Risk: `low`, confirmation: `no`
+   Note: Candidates only: media referenced by drafts or from outside microCMS still appear. Unknown is not zero references.
+3. `microcms media delete --url <media-url> --dry-run --json`
+   Risk: `high`, confirmation: `yes`
+   Reason: Deletes media assets and referenced files may be hard to recover.
+4. `microcms media delete --url <media-url> --json`
+   Risk: `high`, confirmation: `yes`
+   Reason: Deletes media assets and referenced files may be hard to recover.
+5. `microcms media list --file-name <keyword> --json`
+   Risk: `low`, confirmation: `no`
+
 ## Visualizing investigation results
 
 mcms-cli returns structured JSON; presentation is up to you. When a user needs to understand or decide, propose or generate a visualization from the JSON instead of pasting raw output:
@@ -331,7 +384,7 @@ Choose the rendering technology from the runtime environment and the user's pref
 
 ## Notes for this repository
 
-- Use `docs/CLI_SPECIFICATION.md` as the primary source of truth for command behavior.
+- Use `assets/commands.json` as the primary source of truth for command behavior.
 - Assume the JSON envelope contract: `ok/data/meta` for success, `ok/error/meta` for failure.
 - The packaged skill is derived from repository sources and should be regenerated, not hand-edited.
 

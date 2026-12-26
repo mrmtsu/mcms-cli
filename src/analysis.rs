@@ -37,23 +37,24 @@ fn csv(value: Option<&str>) -> Vec<String> {
 }
 
 fn timestamp(s: &str) -> Option<i64> {
-    use chrono::{DateTime, NaiveDate, NaiveDateTime};
-    DateTime::parse_from_rfc3339(s)
-        .or_else(|_| DateTime::parse_from_rfc2822(s))
-        .map(|d| d.timestamp_millis())
+    use jiff::{
+        Timestamp,
+        civil::{Date, DateTime},
+        fmt::rfc2822::DateTimeParser,
+        tz::Offset,
+    };
+    s.parse::<Timestamp>()
+        .or_else(|_| DateTimeParser::new().parse_timestamp(s))
+        .or_else(|_| {
+            let civil = if s.len() == 10 {
+                s.parse::<Date>()?.at(0, 0, 0, 0)
+            } else {
+                s.parse::<DateTime>()?
+            };
+            Offset::UTC.to_timestamp(civil)
+        })
         .ok()
-        .or_else(|| {
-            NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f")
-                .or_else(|_| NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S%.f"))
-                .ok()
-                .map(|d| d.and_utc().timestamp_millis())
-        })
-        .or_else(|| {
-            NaiveDate::parse_from_str(s, "%Y-%m-%d")
-                .ok()?
-                .and_hms_opt(0, 0, 0)
-                .map(|d| d.and_utc().timestamp_millis())
-        })
+        .map(Timestamp::as_millisecond)
 }
 
 #[derive(Default)]

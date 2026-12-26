@@ -1,0 +1,230 @@
+use serde_json::Value;
+use std::{fs, path::Path, process::Command};
+
+fn cli(home: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(env!("CARGO_BIN_EXE_microcms"))
+        .args(args)
+        .arg("--json")
+        .env_clear()
+        .env("MICROCMS_CLI_CONFIG_HOME", home)
+        .env("USERPROFILE", home)
+        .env("HOME", home)
+        .env("MCMS_CLI_SECURITY_COMMAND", home.join("no-keychain"))
+        .env("PATH", "")
+        .output()
+        .unwrap()
+}
+fn data(args: &[&str]) -> Value {
+    let home = tempfile::tempdir().unwrap();
+    let r = cli(home.path(), args);
+    assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
+    let body: Value = serde_json::from_slice(&r.stdout).unwrap();
+    assert_eq!(body["ok"], true);
+    body["data"].clone()
+}
+#[test]
+fn catalog_covers_every_registered_leaf_and_help_screen() {
+    let table: Value = serde_json::from_str(include_str!("../assets/commands.json")).unwrap();
+    let spec = data(&["spec"]);
+    assert_eq!(spec["version"], env!("CARGO_PKG_VERSION"));
+    assert_eq!(spec["commands"], table["spec"]["commands"]);
+    let cmds = spec["commands"].as_array().unwrap();
+    for (path, entry) in table["tree"].as_object().unwrap() {
+        if entry["children"].as_array().unwrap().is_empty() {
+            assert!(cmds.iter().any(|c| c["path"] == *path));
+        }
+        let out = Command::new(env!("CARGO_BIN_EXE_microcms"))
+            .env_clear()
+            .args(path.split_whitespace())
+            .arg("--help")
+            .output()
+            .unwrap();
+        assert!(out.status.success() && out.stderr.is_empty());
+        assert_eq!(String::from_utf8(out.stdout).unwrap(), entry["help"]);
+    }
+    for cmd in cmds {
+        let p = cmd["path"].as_str().unwrap();
+        assert!(table["tree"][p].is_object());
+        for related in cmd["relatedCommands"].as_array().into_iter().flatten() {
+            assert!(
+                cmds.iter().any(|c| c["path"] == *related),
+                "{p} -> {related}"
+            );
+        }
+    }
+}
+#[test]
+fn search_and_tasks_preserve_order_aliases_and_limits() {
+    for (query, id) in [
+        ("delete", "content-delete"),
+        ("schema export", "api-schema-export"),
+        ("create api", "api-create"),
+    ] {
+        let results = data(&["task", "suggest", query, "--limit", "1"]);
+        assert_eq!(results["total"], 1);
+        assert_eq!(results["suggestions"][0]["id"], id);
+    }
+    let plain = data(&["search", "content", "--scope", "spec", "--limit", "3"]);
+    let wide = data(&[
+        "search",
+        "ＣＯＮＴＥＮＴ",
+        "--scope",
+        "spec",
+        "--limit",
+        "3",
+    ]);
+    assert_eq!(plain["hits"], wide["hits"]);
+    assert_eq!(plain["hits"].as_array().unwrap().len(), 3);
+    for t in data(&["task", "list"])["tasks"].as_array().unwrap() {
+        let guide = data(&["task", "guide", t["aliases"][0].as_str().unwrap()]);
+        assert_eq!(guide["id"], t["id"]);
+        assert_eq!(guide["riskLevel"], t["riskLevel"]);
+        assert_eq!(guide["requiresConfirmation"], t["requiresConfirmation"]);
+    }
+}
+#[test]
+fn guides_and_generated_skill_preserve_write_safety() {
+    let checked = include_str!("../skills/mcms-cli/SKILL.md");
+    assert_eq!(checked, mcms_cli::skill());
+    for phrase in [
+        "generatedBy: src/bin/generate-skill.rs",
+        "partial results",
+        "do not re-run it blindly",
+        "verify remote state before retrying",
+        "Outcome may be unknown",
+        "safeToRepeat",
+    ] {
+        assert!(checked.contains(phrase));
+    }
+    for (task, before, apply, after) in [
+        (
+            "content-delete",
+            "content references",
+            "content delete",
+            "content meta get",
+        ),
+        (
+            "content-status-set",
+            "content references",
+            "content status set",
+            "content meta get",
+        ),
+        ("media-delete", "media unused", "media delete", "media list"),
+        (
+            "content-create",
+            "validate",
+            "content create",
+            "content get",
+        ),
+        (
+            "content-bulk",
+            "--dry-run",
+            "--stop-on-error",
+            "content get",
+        ),
+        (
+            "content-import",
+            "--dry-run",
+            "content import",
+            "content get",
+        ),
+    ] {
+        let g = data(&["task", "guide", task]);
+        let commands: Vec<_> = g["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s["command"].as_str().unwrap())
+            .collect();
+        let i = commands
+            .iter()
+            .position(|c| c.contains(apply) && !c.contains("--dry-run"))
+            .unwrap();
+        assert!(commands[..i].iter().any(|c| c.contains(before)));
+        assert!(commands[..i].iter().any(|c| c.contains("--dry-run")));
+        let j = commands.iter().rposition(|c| c.contains(after)).unwrap();
+        assert!(j > i);
+        if matches!(task, "content-import" | "content-bulk") {
+            assert!(commands[j + 1].contains("content doctor"))
+        }
+        if task == "content-create" {
+            assert!(
+                g["steps"][j]["note"]
+                    .as_str()
+                    .unwrap()
+                    .contains("do not create it again blindly")
+            )
+        }
+    }
+    let create = data(&["task", "guide", "api-create"]);
+    assert!(
+        create["steps"][0]["confirmationReason"]
+            .as_str()
+            .unwrap()
+            .contains("charges")
+    );
+    let import = data(&["task", "guide", "api-schema-import-compat"]);
+    assert!(
+        import["steps"][0]["command"]
+            .as_str()
+            .unwrap()
+            .contains("docs get")
+    );
+    assert!(
+        import["steps"][1]["command"]
+            .as_str()
+            .unwrap()
+            .contains("schema pull --format api-export")
+    );
+}
+#[test]
+fn default_docs_do_not_need_a_process_and_never_trust_corrupt_cache() {
+    let all = data(&["docs", "list"]);
+    assert_eq!(all["sourceResolved"], "mcp");
+    assert_eq!(all["total"], 85);
+    assert_eq!(
+        data(&["docs", "list", "--source", "local"])["docs"],
+        all["docs"]
+    );
+    assert_eq!(
+        data(&["docs", "list", "--source", "mcp", "--limit", "3"])["total"],
+        3
+    );
+    let hit = data(&[
+        "search",
+        "コンテンツ",
+        "--scope",
+        "docs",
+        "--category",
+        "content-api",
+        "--limit",
+        "1",
+    ]);
+    assert_eq!(hit["hits"][0]["category"], "content-api");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mcms-cli");
+    fs::create_dir(&path).unwrap();
+    fs::write(path.join("documents-0.2.5.tgz"), "tampered").unwrap();
+    let doc = &all["docs"][0];
+    let res = cli(
+        dir.path(),
+        &[
+            "docs",
+            "get",
+            "--source",
+            "local",
+            "--category",
+            doc["category"].as_str().unwrap(),
+            "--file",
+            doc["filename"].as_str().unwrap(),
+        ],
+    );
+    assert_eq!(res.status.code(), Some(2));
+    let error: Value = serde_json::from_slice(&res.stderr).unwrap();
+    assert!(
+        error["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("SHA-512")
+    );
+}

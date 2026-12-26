@@ -16,3 +16,16 @@ f.write_text(s)
 (base/'tests/fixtures/mock-doc-mcp-server.js').chmod(0o755)
 keytar=base/'node_modules/keytar'
 if keytar.exists(): keytar.rename(base/'keytar-disabled')
+v=base/'tests/e2e/exit-codes.test.ts'
+v.write_text(v.read_text().replace('toBe(pkg.version)', 'toBe(process.env.MCMS_EXPECT_VERSION ?? pkg.version)'))
+import shutil
+for name in ('record.mjs','frozen.mjs'):
+    shutil.copy(pathlib.Path(__file__).with_name(name),base/name)
+src=f.read_text()
+if 'const capture =' not in src:
+    src='''import { expect } from "vitest";
+import { watch } from "../../record.mjs";
+'''+src.replace('  const result = spawnSync(','''  const state = expect.getState()
+  const capture = process.env.MCMS_TRACE && watch(args,env,configRoot,options.stdin,{file:state.testPath?.split("/tests/").pop(), name:state.currentTestName})
+  const result = spawnSync(''').replace('  return {\n    code:', '  if (capture) capture(result);\n  return {\n    code:').replace('[CLI_ENTRY, ...args]', '[...(process.env.MCMS_TRACE ? ["--import", "./frozen.mjs"] : []),CLI_ENTRY, ...args]')
+    f.write_text(src)

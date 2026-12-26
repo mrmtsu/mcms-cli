@@ -51,7 +51,7 @@ fn success(output: Output) -> Value {
 fn clock(value: &Value) {
     let stamp = value.as_str().unwrap();
     assert!(stamp.ends_with('Z') && stamp.len() == 24);
-    chrono::DateTime::parse_from_rfc3339(stamp).unwrap();
+    stamp.parse::<jiff::Timestamp>().unwrap();
 }
 
 #[test]
