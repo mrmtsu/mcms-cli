@@ -1,0 +1,2063 @@
+[
+  {
+    "args": [
+      "api",
+      "list",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "contents": [
+          {
+            "endpoint": "articles"
+          },
+          {
+            "endpoint": "authors"
+          },
+          {
+            "endpoint": "companies"
+          },
+          {
+            "endpoint": "settings"
+          }
+        ],
+        "totalCount": 4
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "list",
+      "--json"
+    ],
+    "auth": false,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Service domain is required. Pass --service-domain or set MICROCMS_SERVICE_DOMAIN.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "info",
+      "authors",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "endpoint": "authors",
+        "name": "執筆者",
+        "apiFields": [
+          {
+            "fieldId": "name",
+            "kind": "text",
+            "required": true,
+            "isUnique": true
+          },
+          {
+            "fieldId": "company",
+            "kind": "relation",
+            "referencedApiEndpoint": "companies"
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "info",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "mock api not found",
+        "retryable": false,
+        "outcome": "failed",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "schema",
+      "inspect",
+      "settings",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "endpoint": "settings",
+        "name": "サイト設定",
+        "type": "object",
+        "apiFields": []
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "schema",
+      "inspect",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "mock api not found",
+        "retryable": false,
+        "outcome": "failed",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "schema",
+      "export",
+      "authors",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "authors-api-schema.json",
+        "format": "api-export",
+        "endpointCount": 1,
+        "endpoints": [
+          "authors"
+        ],
+        "canonicalCommand": "microcms schema pull --format api-export --endpoints authors --out authors-api-schema.json --json"
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "authors-api-schema.json": "f389c3b6dae0a9be9db53e4365eba42c35368dcfebb775291f5f9b8312b9f049"
+    }
+  },
+  {
+    "args": [
+      "api",
+      "schema",
+      "export",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "mock api not found",
+        "retryable": false,
+        "outcome": "failed",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "create",
+      "--file",
+      "data.json",
+      "--name",
+      "Blog",
+      "--endpoint",
+      "blogs",
+      "--type",
+      "LIST",
+      "--dry-run",
+      "--allow-additional-charge",
+      "--json"
+    ],
+    "auth": false,
+    "input": {
+      "apiFields": [
+        {
+          "kind": "text",
+          "name": "Title",
+          "fieldId": "title",
+          "required": true
+        }
+      ]
+    },
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "dryRun": true,
+        "operation": "api.create",
+        "file": "data.json",
+        "payload": {
+          "name": "Blog",
+          "endpoint": "blogs",
+          "type": "list",
+          "apiFields": [
+            {
+              "fieldId": "title",
+              "name": "Title",
+              "kind": "text",
+              "required": true
+            }
+          ]
+        },
+        "allowAdditionalCharge": true,
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Creates an API and may incur additional charges when --allow-additional-charge is used."
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "create",
+      "--file",
+      "data.json",
+      "--dry-run",
+      "--json"
+    ],
+    "auth": false,
+    "input": {
+      "name": "Bad",
+      "type": "list",
+      "endpoint": "bad",
+      "apiFields": [
+        {
+          "fieldId": "CreatedAt",
+          "kind": "text",
+          "name": "Created"
+        },
+        {
+          "fieldId": "tag",
+          "name": "Tag",
+          "kind": "select",
+          "selectItems": [
+            {
+              "id": "short"
+            }
+          ]
+        }
+      ],
+      "extra": true
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Invalid API create payload",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        },
+        "details": {
+          "issues": [
+            {
+              "path": "apiFields.0.fieldId",
+              "message": "reserved field ID"
+            },
+            {
+              "path": "apiFields.1.selectItems.0.id",
+              "message": "Too small: expected string to have exactly 10 characters"
+            },
+            {
+              "path": "",
+              "message": "Unrecognized key: \"extra\""
+            }
+          ]
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "create",
+      "--file",
+      "data.json",
+      "--type",
+      "UNRECOGNIZED",
+      "--dry-run",
+      "--json"
+    ],
+    "auth": false,
+    "input": {
+      "apiFields": [
+        {
+          "kind": "text",
+          "name": "Title",
+          "fieldId": "title",
+          "required": true
+        }
+      ]
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Invalid API type: UNRECOGNIZED. Expected list or object.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "api",
+      "create",
+      "--file",
+      "data.json",
+      "--dry-run",
+      "--json"
+    ],
+    "auth": false,
+    "input": {},
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Invalid API create payload",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        },
+        "details": {
+          "issues": [
+            {
+              "path": "name",
+              "message": "Invalid input: expected string, received undefined"
+            },
+            {
+              "path": "endpoint",
+              "message": "Invalid input: expected string, received undefined"
+            },
+            {
+              "path": "type",
+              "message": "Invalid option: expected one of \"list\"|\"object\""
+            },
+            {
+              "path": "apiFields",
+              "message": "Invalid input: expected array, received undefined"
+            }
+          ]
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--out",
+      "bundle.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "bundle.json",
+        "format": "microcms",
+        "endpointCount": 4,
+        "endpoints": [
+          "articles",
+          "authors",
+          "companies",
+          "settings"
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "bundle.json": "51c8bd2478384480d4c9ae4adeb3a1bfd9a8ec3b2caa7b803ad2e83c2915b210"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--format",
+      "api-export",
+      "--endpoints",
+      "authors,authors",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-schema.json",
+        "format": "api-export",
+        "endpointCount": 1,
+        "endpoints": [
+          "authors"
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-schema.json": "f389c3b6dae0a9be9db53e4365eba42c35368dcfebb775291f5f9b8312b9f049"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--format",
+      "api-export",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Format \"api-export\" requires exactly one endpoint. Specify a single endpoint via --endpoints or use `microcms api schema export <endpoint>`.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--format",
+      "json-schema",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-schema.json",
+        "format": "json-schema",
+        "endpointCount": 4,
+        "endpoints": [
+          "articles",
+          "authors",
+          "companies",
+          "settings"
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-schema.json": "3136c365a92af7d8726713908b18f37095316f7b4e3ed06225b5e99299296a89"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--format",
+      "json-schema",
+      "--include-extensions",
+      "--endpoints",
+      "articles",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-schema.json",
+        "format": "json-schema",
+        "endpointCount": 1,
+        "endpoints": [
+          "articles"
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-schema.json": "7682dfb436cffe9eeeb6eae17d9de6048a70019bc40bc4ca84c41816688e82b5"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--format",
+      "xyz",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Unknown format: \"xyz\". Use \"microcms\", \"json-schema\", or \"api-export\".",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--endpoints",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "Could not fetch the schema for \"missing\": mock api not found This command needs the schema of every included endpoint. Use an API key with Management API access.",
+        "retryable": false,
+        "outcome": "failed",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "pull",
+      "--json"
+    ],
+    "auth": false,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Could not list APIs to discover endpoints: Service domain is required. Pass --service-domain or set MICROCMS_SERVICE_DOMAIN. This command reads schemas through the Management API. Use an API key with Management API access, or pass --endpoints.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diff",
+      "--baseline",
+      "data.json",
+      "--exit-code",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 1,
+    "expected": {
+      "ok": true,
+      "data": {
+        "baseline": "data.json",
+        "hasDiff": true,
+        "summary": {
+          "endpointsAdded": 3,
+          "endpointsRemoved": 0,
+          "fieldsAdded": 4,
+          "fieldsRemoved": 0,
+          "fieldsChanged": 1
+        },
+        "endpointsAdded": [
+          "authors",
+          "companies",
+          "settings"
+        ],
+        "endpointsRemoved": [],
+        "endpoints": [
+          {
+            "endpoint": "articles",
+            "added": [
+              "body",
+              "related",
+              "reviewer",
+              "state"
+            ],
+            "removed": [],
+            "changed": [
+              {
+                "fieldId": "title",
+                "changes": [
+                  {
+                    "key": "required",
+                    "before": false,
+                    "after": true
+                  }
+                ],
+                "before": {
+                  "fieldId": "title",
+                  "kind": "text",
+                  "required": false,
+                  "allowedValues": []
+                },
+                "after": {
+                  "fieldId": "title",
+                  "kind": "text",
+                  "required": true,
+                  "allowedValues": []
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diff",
+      "--baseline",
+      "data.json",
+      "--exit-code",
+      "--relations-only",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 1,
+    "expected": {
+      "ok": true,
+      "data": {
+        "baseline": "data.json",
+        "hasDiff": true,
+        "added": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "reviewer",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "related",
+            "definitionPath": [
+              null
+            ],
+            "to": "articles",
+            "multiple": true,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "body[].product",
+            "definitionPath": [
+              "segment",
+              null
+            ],
+            "to": "products",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "authors",
+            "fieldPath": "company",
+            "definitionPath": [
+              null
+            ],
+            "to": "companies",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "companies",
+            "fieldPath": "owner",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          }
+        ],
+        "removed": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "old",
+            "multiple": false,
+            "required": false
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diff",
+      "--baseline",
+      "data.json",
+      "--schema",
+      "data.json",
+      "--relations-only",
+      "--exit-code",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "baseline": "data.json",
+        "hasDiff": false,
+        "added": [],
+        "removed": []
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diff",
+      "--baseline",
+      "data.json",
+      "--schema",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": []
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Expected a non-empty microcms bundle from schema pull.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "relations",
+      "authors",
+      "--incoming",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "format": "text",
+        "scope": {
+          "sources": [
+            "articles",
+            "authors",
+            "companies",
+            "settings"
+          ],
+          "endpoint": "authors",
+          "direction": "incoming"
+        },
+        "endpointCount": 3,
+        "endpoints": [
+          "articles",
+          "authors",
+          "companies"
+        ],
+        "externalEndpoints": [],
+        "relationCount": 3,
+        "relations": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "reviewer",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "companies",
+            "fieldPath": "owner",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "relations",
+      "products",
+      "--outgoing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Source schema unavailable for products. Use --incoming or include its schema.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "relations",
+      "--outgoing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Specify an endpoint for --incoming or --outgoing.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "relations",
+      "articles",
+      "--incoming",
+      "--outgoing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Choose either --incoming or --outgoing.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "relations",
+      "--schema",
+      "data.json",
+      "--endpoints",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Endpoint missing from bundle: missing",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diagram",
+      "--schema",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "format": "mermaid",
+        "scope": {
+          "sources": [
+            "articles"
+          ],
+          "endpoint": null,
+          "direction": "both"
+        },
+        "endpointCount": 1,
+        "endpoints": [
+          "articles"
+        ],
+        "externalEndpoints": [
+          "old"
+        ],
+        "relationCount": 1,
+        "relations": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "old",
+            "multiple": false,
+            "required": false
+          }
+        ],
+        "diagram": "flowchart LR\n  api0[\"articles\"]\n  api1[\"old (outside scope)\"]\n  api0 -->|\"author\"| api1\n"
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "schema",
+      "diagram",
+      "--format",
+      "mermaid",
+      "--out",
+      "graph.mmd",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "graph.mmd",
+        "format": "mermaid",
+        "scope": {
+          "sources": [
+            "articles",
+            "authors",
+            "companies",
+            "settings"
+          ],
+          "endpoint": null,
+          "direction": "both"
+        },
+        "endpointCount": 4,
+        "endpoints": [
+          "articles",
+          "authors",
+          "companies",
+          "settings"
+        ],
+        "externalEndpoints": [
+          "products"
+        ],
+        "relationCount": 6,
+        "relations": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "reviewer",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "related",
+            "definitionPath": [
+              null
+            ],
+            "to": "articles",
+            "multiple": true,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "body[].product",
+            "definitionPath": [
+              "segment",
+              null
+            ],
+            "to": "products",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "authors",
+            "fieldPath": "company",
+            "definitionPath": [
+              null
+            ],
+            "to": "companies",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "companies",
+            "fieldPath": "owner",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "graph.mmd": "1f24770bfe7c1a109a08760c75b56be9aa56d35f9ab209d249f070d20fe885c5"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "diagram",
+      "--format",
+      "html",
+      "--out",
+      "graph.html",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "graph.html",
+        "format": "html",
+        "scope": {
+          "sources": [
+            "articles",
+            "authors",
+            "companies",
+            "settings"
+          ],
+          "endpoint": null,
+          "direction": "both"
+        },
+        "endpointCount": 4,
+        "endpoints": [
+          "articles",
+          "authors",
+          "companies",
+          "settings"
+        ],
+        "externalEndpoints": [
+          "products"
+        ],
+        "relationCount": 6,
+        "relations": [
+          {
+            "from": "articles",
+            "fieldPath": "author",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "reviewer",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "related",
+            "definitionPath": [
+              null
+            ],
+            "to": "articles",
+            "multiple": true,
+            "required": false
+          },
+          {
+            "from": "articles",
+            "fieldPath": "body[].product",
+            "definitionPath": [
+              "segment",
+              null
+            ],
+            "to": "products",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "authors",
+            "fieldPath": "company",
+            "definitionPath": [
+              null
+            ],
+            "to": "companies",
+            "multiple": false,
+            "required": false
+          },
+          {
+            "from": "companies",
+            "fieldPath": "owner",
+            "definitionPath": [
+              null
+            ],
+            "to": "authors",
+            "multiple": false,
+            "required": false
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "graph.html": "39a1afe3092e2909aa92b0514667a6d74bdc61cb7813c5e0f3fbb04e1d6671f5"
+    }
+  },
+  {
+    "args": [
+      "schema",
+      "diagram",
+      "--format",
+      "xml",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Unknown format: \"xml\". Use \"text\", \"mermaid\" or \"html\".",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "types",
+      "generate",
+      "--schema",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "apis": [
+        {
+          "endpoint": "articles",
+          "api": {
+            "apiFields": [
+              {
+                "fieldId": "title",
+                "kind": "text"
+              },
+              {
+                "fieldId": "author",
+                "kind": "relation",
+                "referencedApiEndpoint": "old"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-types.d.ts",
+        "endpointCount": 1,
+        "warnings": [],
+        "source": "schema_file"
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-types.d.ts": "5133dc134734c336fc277556100b703bf5eaec284781201d082065c3408d7cdb"
+    }
+  },
+  {
+    "args": [
+      "types",
+      "generate",
+      "--schema",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": {},
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "No schema entries were found to generate types.",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "types",
+      "generate",
+      "--endpoints",
+      "authors,articles",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-types.d.ts",
+        "endpointCount": 2,
+        "warnings": [],
+        "source": "management_api"
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-types.d.ts": "73ecb8329acd6736d954efb161404e3f8b44b19d920fddb5d1610f32d7d57b42"
+    }
+  },
+  {
+    "args": [
+      "types",
+      "sync",
+      "--schema-out",
+      "bundle.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-types.d.ts",
+        "schemaOut": "bundle.json",
+        "endpointCount": 4,
+        "warnings": [
+          "No fields found for endpoint: settings"
+        ],
+        "source": "management_api"
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "bundle.json": "51c8bd2478384480d4c9ae4adeb3a1bfd9a8ec3b2caa7b803ad2e83c2915b210",
+      "microcms-types.d.ts": "8bd647263bc46aa53ae0f25a26fd07c676fb9053a0477f73a6f195b461594019"
+    }
+  },
+  {
+    "args": [
+      "types",
+      "sync",
+      "--endpoints",
+      "authors",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "out": "microcms-types.d.ts",
+        "schemaOut": null,
+        "endpointCount": 1,
+        "warnings": [],
+        "source": "management_api"
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {
+      "microcms-types.d.ts": "cab72e5cb93901f0836cf18c53d3fe86743981a1fd9692846fbd64783ac03285"
+    }
+  },
+  {
+    "args": [
+      "types",
+      "sync",
+      "--endpoints",
+      "missing",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "NOT_FOUND",
+        "message": "mock api not found",
+        "retryable": false,
+        "outcome": "failed",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "title": "こんにちは",
+      "state": [
+        "Live"
+      ],
+      "extra": 1
+    },
+    "code": 0,
+    "expected": {
+      "ok": true,
+      "data": {
+        "endpoint": "articles",
+        "valid": true,
+        "errors": [],
+        "warnings": [
+          "Unknown field in payload: extra"
+        ],
+        "issues": [
+          {
+            "level": "warning",
+            "code": "UNKNOWN_FIELD",
+            "path": "$.extra",
+            "field": "extra",
+            "reason": "Unknown field in payload: extra",
+            "expected": "known field",
+            "actual": "unknown field"
+          }
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "data.json",
+      "--strict-warnings",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "title": "文章",
+      "extra": 1
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Payload validation failed: Unknown field in payload: extra",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        },
+        "details": {
+          "valid": true,
+          "errors": [],
+          "warnings": [
+            "Unknown field in payload: extra"
+          ],
+          "issues": [
+            {
+              "level": "warning",
+              "code": "UNKNOWN_FIELD",
+              "path": "$.extra",
+              "field": "extra",
+              "reason": "Unknown field in payload: extra",
+              "expected": "known field",
+              "actual": "unknown field"
+            }
+          ],
+          "strictWarnings": true
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "data.json",
+      "--strict-warnings",
+      "--json"
+    ],
+    "auth": true,
+    "input": {
+      "state": "Other",
+      "extra": 1,
+      "other": false,
+      "unknown": 12
+    },
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Payload validation failed: Required field is missing: title; Field value out of range: state must be one of [Draft, Live]; Unknown field in payload: extra (+2 more)",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        },
+        "details": {
+          "valid": false,
+          "errors": [
+            "Required field is missing: title",
+            "Field value out of range: state must be one of [Draft, Live]"
+          ],
+          "warnings": [
+            "Unknown field in payload: extra",
+            "Unknown field in payload: other",
+            "Unknown field in payload: unknown"
+          ],
+          "issues": [
+            {
+              "level": "error",
+              "code": "REQUIRED_FIELD_MISSING",
+              "path": "$.title",
+              "field": "title",
+              "reason": "Required field is missing: title",
+              "expected": "present",
+              "actual": "missing"
+            },
+            {
+              "level": "warning",
+              "code": "UNKNOWN_FIELD",
+              "path": "$.extra",
+              "field": "extra",
+              "reason": "Unknown field in payload: extra",
+              "expected": "known field",
+              "actual": "unknown field"
+            },
+            {
+              "level": "warning",
+              "code": "UNKNOWN_FIELD",
+              "path": "$.other",
+              "field": "other",
+              "reason": "Unknown field in payload: other",
+              "expected": "known field",
+              "actual": "unknown field"
+            },
+            {
+              "level": "warning",
+              "code": "UNKNOWN_FIELD",
+              "path": "$.unknown",
+              "field": "unknown",
+              "reason": "Unknown field in payload: unknown",
+              "expected": "known field",
+              "actual": "unknown field"
+            },
+            {
+              "level": "error",
+              "code": "FIELD_VALUE_OUT_OF_RANGE",
+              "path": "$.state",
+              "field": "state",
+              "reason": "Field value out of range: state must be one of [Draft, Live]",
+              "expected": "value in allowed set",
+              "actual": "Other",
+              "allowedValues": [
+                "Draft",
+                "Live"
+              ]
+            }
+          ],
+          "strictWarnings": true
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": [],
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Payload must be a JSON object",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "data.json",
+      "--json"
+    ],
+    "auth": true,
+    "input": "{invalid JSON",
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Invalid JSON file: data.json",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  },
+  {
+    "args": [
+      "validate",
+      "articles",
+      "--file",
+      "missing.json",
+      "--verbose",
+      "--json"
+    ],
+    "auth": true,
+    "input": null,
+    "code": 2,
+    "expected": {
+      "ok": false,
+      "error": {
+        "code": "INVALID_INPUT",
+        "message": "Could not read file: missing.json",
+        "retryable": false,
+        "outcome": "not-started",
+        "safeToRepeat": true,
+        "nextAction": {
+          "code": "fix-input",
+          "message": "Fix the input or options before re-running; repeating unchanged will fail the same way."
+        },
+        "details": {
+          "path": "missing.json"
+        }
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    },
+    "files": {}
+  }
+]

@@ -1,0 +1,55 @@
+{
+  "nextId": 1,
+  "endpoints": {},
+  "schemas": {
+    "articles": {
+      "endpoint": "articles",
+      "name": "記事",
+      "type": "list",
+      "apiFields": [
+        {"fieldId": "title", "name": "タイトル", "kind": "text", "required": true},
+        {"fieldId": "state", "name": "状態", "kind": "select", "selectItems": [
+          {"id": "1234567890", "value": "Draft"},
+          {"id": "1234567891", "value": "Live"}
+        ]},
+        {"fieldId": "author", "name": "執筆者", "kind": "relation", "referencedApiEndpoint": "authors"},
+        {"fieldId": "reviewer", "name": "査読者", "kind": "relation", "referencedApiEndpoint": "authors"},
+        {"fieldId": "related", "kind": "relationList", "referencedApiEndpoint": "articles"},
+        {"fieldId": "body", "kind": "repeater", "customFieldCreatedAtList": ["t"]}
+      ],
+      "customFields": [
+        {
+          "fieldId": "segment",
+          "name": "段落",
+          "createdAt": "t",
+          "fields": [
+            {"fieldId": "description", "kind": "richEditorV2"},
+            {"fieldId": "product", "kind": "relation", "referencedApiEndpoint": "products"}
+          ]
+        }
+      ]
+    },
+    "authors": {
+      "endpoint": "authors",
+      "name": "執筆者",
+      "apiFields": [
+        {"fieldId": "name", "kind": "text", "required": true, "isUnique": true},
+        {"fieldId": "company", "kind": "relation", "referencedApiEndpoint": "companies"}
+      ]
+    },
+    "companies": {
+      "endpoint": "companies",
+      "name": "会社",
+      "apiFields": [
+        {"fieldId": "owner", "kind": "relation", "referencedApiEndpoint": "authors"},
+        {"fieldId": "cover", "kind": "media"}
+      ]
+    },
+    "settings": {
+      "endpoint": "settings",
+      "name": "サイト設定",
+      "type": "object",
+      "apiFields": []
+    }
+  }
+}
