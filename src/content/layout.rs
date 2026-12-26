@@ -244,7 +244,7 @@ fn write_json(path: &Path, value: &Value) -> Result<()> {
 impl Layout {
     pub fn new(root: &str, endpoint: &str) -> Result<Self> {
         check_name(endpoint)?;
-        let root = Path::new(root);
+        let root = super::joined_dir(Path::new(root));
         let dir = root.join(endpoint);
         let schema_dir = root.join("schema");
         let layout = Self {

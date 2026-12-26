@@ -98,7 +98,10 @@ def cases():
         ["get", "notes", "b"],
         ["export", "notes", "--out", "export.json"],
         ["export", "notes", "--format", "csv", "--out", "export.csv"],
+        ["export", "--all", "--format", "csv", "--out", "./backup//nested/"],
         ["pull", "notes", "--out", "managed"],
+        ["pull", "notes", "--out", "./managed"],
+        ["pull", "notes", "--out", "."],
         ["pull", "notes", "--ids", "b,a", "--out", "partial"],
     ):
         yield cmd, [], 0, True

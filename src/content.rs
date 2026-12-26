@@ -6,10 +6,28 @@ mod read;
 
 use crate::{Ctx, Error, Output, Result, client, confirm, read_json, schema};
 use serde_json::{Value, json};
+use std::path::{Component, Path, PathBuf};
 
 pub(crate) use read::list_all;
 
 const SYSTEM_FIELDS: [&str; 5] = ["id", "createdAt", "updatedAt", "publishedAt", "revisedAt"];
+
+// Match path.join when deriving child names, without resolving symlinks or
+// requiring the output directory to exist. The top-level "out" stays verbatim.
+fn joined_dir(path: &Path) -> PathBuf {
+    let mut dir = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir if dir.file_name().is_some() => {
+                dir.pop();
+            }
+            Component::ParentDir if dir.has_root() => {}
+            _ => dir.push(part.as_os_str()),
+        }
+    }
+    dir
+}
 
 pub fn run(ctx: &Ctx) -> Result<Output> {
     let endpoint = ctx.args.first().map_or("", String::as_str);
@@ -216,6 +234,24 @@ fn aggregate_recovery(succeeded: usize, failures: &[Value]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generated_paths_follow_legacy_join_without_canonicalization() {
+        for (input, expected) in [
+            (".", ""),
+            ("./old/../new", "new"),
+            ("./dir//sub/.", "dir/sub"),
+            ("../../old/../new", "../../new"),
+        ] {
+            assert_eq!(
+                joined_dir(Path::new(input)).as_os_str(),
+                Path::new(expected)
+                    .components()
+                    .collect::<PathBuf>()
+                    .as_os_str()
+            );
+        }
+    }
 
     #[test]
     fn confirmation_policies_cover_mutations_and_default() {

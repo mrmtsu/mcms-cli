@@ -207,6 +207,7 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     } else {
         path
     };
+    let dir = super::joined_dir(dir);
     let (targets, mut skipped) = targets(ctx, &mut requests)?;
     let mut exported = vec![];
     for name in targets {
