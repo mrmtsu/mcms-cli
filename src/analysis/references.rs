@@ -1,0 +1,255 @@
+use super::*;
+use index::Content;
+
+fn not_found(report: &mut Report, ep: &str, id: &str) -> Value {
+    report.warnings.push(format!("Target content \"{id}\" was not found among the published contents of \"{ep}\"; its display name is unavailable."));
+    Name::NotFound.json()
+}
+
+fn expanded<'a>(contents: &[Content<'a>], id: &str) -> Option<Name<'a>> {
+    contents.iter().flat_map(|c| &c.fields).find_map(|field| {
+        let position = field.ids.iter().position(|k| *k == id)?;
+        field.names[position]
+    })
+}
+
+fn fetch_names(
+    ctx: &Ctx,
+    ep: &str,
+    ids: &[&str],
+    field: Option<&str>,
+    report: &mut Report,
+) -> Result<HashMap<String, Value>> {
+    let mut names = HashMap::new();
+    let fields = field.map_or_else(|| "id".into(), |f| format!("id,{f}"));
+    for chunk in ids.chunks(100) {
+        let query = json!({"ids":chunk.join(","),"limit":100,"fields":fields});
+        let data = report.take(client::list_content(ctx, ep, &query)?);
+        if !data.is_object() {
+            continue;
+        }
+        let records = data["contents"]
+            .as_array()
+            .map_or(std::slice::from_ref(&data), Vec::as_slice);
+        for item in records.iter().filter(|v| v.is_object()) {
+            names
+                .entry(record_id(item, ep).to_owned())
+                .or_insert_with(|| Name::Checked(label_of(item, field)).json());
+        }
+    }
+    Ok(names)
+}
+
+fn names(
+    ctx: &Ctx,
+    data: &Dataset,
+    contents: &[Content<'_>],
+    ids: &[&str],
+    report: &mut Report,
+) -> Value {
+    let ep = ctx.args[0].as_str();
+    let mut names = json!({});
+    let mut pending = Vec::new();
+    let records = data.records.get(ep);
+    let field = data.model.label(ep);
+    let mut by_id = HashMap::new();
+    if let Some(records) = records {
+        for record in records {
+            by_id.entry(record_id(record, ep)).or_insert(record);
+        }
+    }
+    for &id in ids {
+        names[id] = if let Some(record) = by_id.get(id) {
+            Name::Checked(label_of(record, field)).json()
+        } else if let Some(expanded) = expanded(contents, id) {
+            expanded.json()
+        } else if records.is_some() {
+            not_found(report, ep, id)
+        } else if let Some(unknown) = data.unknown.iter().find(|item| item.endpoint == ep) {
+            report.warnings.push(format!(
+                "The display name of \"{ep}/{id}\" is unknown: \"{ep}\" could not be read ({}).",
+                unknown.reason
+            ));
+            Name::Unknown.json()
+        } else if ctx.get("snapshot").is_some_and(|p| !p.is_empty()) {
+            report.warnings.push(format!("The display name of \"{ep}/{id}\" is unknown: \"{ep}\" is not in the snapshot scope ({}).",data.endpoints.join(", ")));
+            Name::Unknown.json()
+        } else {
+            pending.push(id);
+            Name::Unknown.json()
+        };
+    }
+    if pending.is_empty() {
+        return names;
+    }
+    let field = if data.model.labels.contains_key(ep) {
+        field
+    } else {
+        let schema = client::get_api_info(ctx, ep)
+            .and_then(|output| Model::new(&[json!({"endpoint":ep,"api":report.take(output)})]));
+        match schema {
+            Ok(model) => model.label(ep),
+            Err(err) => {
+                for id in pending {
+                    report.warnings.push(format!("Could not fetch the schema of \"{ep}\" ({}); the display name of \"{ep}/{id}\" is unknown, not empty.",err.message));
+                }
+                return names;
+            }
+        }
+    };
+    match fetch_names(ctx, ep, &pending, field, report) {
+        Ok(mut fetched) => {
+            for id in pending {
+                names[id] = fetched
+                    .remove(id)
+                    .unwrap_or_else(|| not_found(report, ep, id));
+            }
+        }
+        Err(err) => {
+            for id in pending {
+                report.warnings.push(format!("Could not fetch the display name of \"{ep}/{id}\" ({}); it is unknown, not empty.",err.message));
+            }
+        }
+    }
+    names
+}
+
+fn references(contents: &[Content<'_>], id: &str) -> (Vec<Value>, usize) {
+    let mut seen = HashSet::new();
+    let mut items = Vec::new();
+    for c in contents {
+        for field in &c.fields {
+            for (i, &target) in field.ids.iter().enumerate() {
+                if target != id {
+                    continue;
+                }
+                seen.insert(c.node.key);
+                let multiple = field.relation.multiple;
+                items.push(json!({"endpoint":c.node.key.0,"contentId":c.node.key.1,"displayName":c.node.label,
+                    "fieldPath":field.path,"index":multiple.then_some(i),"multiple":multiple}));
+            }
+        }
+    }
+    (items, seen.len())
+}
+
+struct Plan<'a> {
+    summary: Value,
+    contents: Vec<Value>,
+    ids: Vec<&'a str>,
+    warnings: Vec<String>,
+}
+
+fn plan<'a>(
+    contents: &[Content<'a>],
+    from: &'a str,
+    to: &'a str,
+    excluded: &[String],
+    only_changed: bool,
+) -> Plan<'a> {
+    let (mut referencing, mut changed, mut duplicates, mut remaining, mut before, mut after) =
+        (0, 0, 0, 0, 0, 0);
+    let mut returned = vec![];
+    let mut by_id: HashMap<&str, IndexSet<&str>> = HashMap::new();
+    let mut ids = BTreeSet::from([from, to]);
+    for content in contents {
+        let (ep, id) = content.node.key;
+        let excluded = excluded
+            .iter()
+            .any(|e| e == id || e.strip_prefix(ep).and_then(|s| s.strip_prefix(':')) == Some(id));
+        let mut fields = Vec::new();
+        let (mut source, mut target) = (false, false);
+        let mut mentioned = vec![];
+        for f in &content.fields {
+            let has_source = f.ids.contains(&from);
+            let has_target = f.ids.contains(&to);
+            if !has_source && !has_target {
+                continue;
+            }
+            source |= has_source;
+            target |= has_target;
+            let replaced = if !excluded && has_source {
+                f.ids
+                    .iter()
+                    .map(|&id| if id == from { to } else { id })
+                    .collect::<IndexSet<_>>()
+                    .into_iter()
+                    .collect()
+            } else {
+                f.ids.clone()
+            };
+            let removed = f.ids.len() - replaced.len();
+            duplicates += removed;
+            mentioned.extend_from_slice(&f.ids);
+            fields.push(json!({"fieldPath":f.path,"multiple":f.relation.multiple,"before":f.ids,"after":replaced,"duplicatesRemoved":removed}));
+        }
+        if fields.is_empty() {
+            continue;
+        }
+        by_id.entry(id).or_default().insert(ep);
+        let changes = source && !excluded;
+        referencing += usize::from(source);
+        remaining += usize::from(source && excluded);
+        changed += usize::from(changes);
+        before += usize::from(target);
+        after += usize::from(target || changes);
+        if !only_changed || changes {
+            ids.extend(mentioned);
+            returned.push(json!({"endpoint":ep,"contentId":id,"displayName":content.node.label,"excluded":excluded,"changed":changes,"fields":fields}));
+        }
+    }
+    let mut warnings = vec![];
+    for entry in excluded.iter().filter(|s| !s.contains(':')) {
+        if let Some(endpoints) = by_id.get(entry.as_str()).filter(|e| e.len() > 1) {
+            let list = endpoints.iter().copied().collect::<Vec<_>>().join(", ");
+            warnings.push(format!("--exclude \"{entry}\" has no endpoint and matched contents in {list}. Use endpoint:contentId to exclude only one."));
+        }
+    }
+    let summary = json!({"scannedContents":contents.len(),"referencingContents":referencing,"changedContents":changed,
+        "duplicatesRemoved":duplicates,"remainingSourceContents":remaining,"targetContentsBefore":before,"targetContentsAfter":after});
+    Plan {
+        summary,
+        contents: returned,
+        ids: ids.into_iter().collect(),
+        warnings,
+    }
+}
+
+pub(super) fn append(
+    ctx: &Ctx,
+    data: &Dataset,
+    contents: &[Content<'_>],
+    report: &mut Report,
+    payload: &mut Value,
+    scope: Value,
+    unknown: usize,
+) {
+    let ep = &ctx.args[0];
+    if ctx.path == "content references" {
+        let id = &ctx.args[1];
+        let (items, count) = references(contents, id);
+        let resolved = names(ctx, data, contents, &[id], report);
+        payload["target"] = json!({"endpoint":ep,"contentId":id,"displayName":resolved[id]["displayName"],"displayNameStatus":resolved[id]["displayNameStatus"]});
+        payload["scope"] = scope;
+        payload["summary"] = json!({"referencingContents":count,"referencePlaces":items.len(),"unknownEndpoints":unknown});
+        payload["references"] = Value::Array(items);
+        return;
+    }
+    let from = ctx.get("from").unwrap_or_default();
+    let to = ctx.get("to").unwrap_or_default();
+    let excluded = csv(ctx.get("exclude"));
+    let only = ctx.has("only-changed");
+    let mut plan = plan(contents, from, to, &excluded, only);
+    let resolved = names(ctx, data, contents, &plan.ids, report);
+    report.warnings.extend(plan.warnings);
+    payload["target"] = json!({"endpoint":ep,"from":from,"to":to,
+        "fromDisplayName":resolved[from]["displayName"],"fromDisplayNameStatus":resolved[from]["displayNameStatus"],
+        "toDisplayName":resolved[to]["displayName"],"toDisplayNameStatus":resolved[to]["displayNameStatus"]});
+    payload["excluded"] = json!(excluded);
+    payload["scope"] = scope;
+    plan.summary["unknownEndpoints"] = json!(unknown);
+    payload["summary"] = plan.summary;
+    payload["filter"] = json!({"onlyChanged":only,"returnedContents":plan.contents.len()});
+    payload["entities"] = json!({(ep):resolved});
+    payload["contents"] = Value::Array(plan.contents);
+}

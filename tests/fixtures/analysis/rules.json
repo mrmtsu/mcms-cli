@@ -1,0 +1,10 @@
+{
+  "endpoints": {
+    "posts": {
+      "unique":["code"],
+      "requireFields":["name"],
+      "stale":[{"field":"status","equals":"draft","days":7,"since":"createdAt"}]
+    },
+    "news": {"requireFields":["title"]}
+  }
+}

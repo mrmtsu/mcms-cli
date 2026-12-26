@@ -1,0 +1,274 @@
+{
+  "version": "content-snapshot/v1",
+  "pulledAt": "2026-12-15T00:00:00.000Z",
+  "serviceDomain": "mock",
+  "scope": {
+    "publishedOnly": true,
+    "full": false,
+    "endpoints": [
+      {
+        "endpoint": "categories",
+        "recordCount": 4
+      },
+      {
+        "endpoint": "empty",
+        "recordCount": 0
+      },
+      {
+        "endpoint": "news",
+        "recordCount": null
+      },
+      {
+        "endpoint": "pages",
+        "recordCount": 1
+      },
+      {
+        "endpoint": "posts",
+        "recordCount": 3
+      }
+    ],
+    "unknownEndpoints": [
+      {
+        "endpoint": "news",
+        "reason": "schema: mock schema error"
+      }
+    ]
+  },
+  "apis": [
+    {
+      "endpoint": "categories",
+      "api": {
+        "apiFields": [
+          {
+            "fieldId": "name",
+            "kind": "text"
+          }
+        ]
+      }
+    },
+    {
+      "endpoint": "empty",
+      "api": {
+        "apiFields": []
+      }
+    },
+    {
+      "endpoint": "pages",
+      "api": {
+        "apiFields": [
+          {
+            "fieldId": "body",
+            "kind": "text"
+          },
+          {
+            "fieldId": "link",
+            "kind": "relation",
+            "referencedApiEndpoint": "categories"
+          }
+        ]
+      }
+    },
+    {
+      "endpoint": "posts",
+      "api": {
+        "apiFields": [
+          {
+            "fieldId": "name",
+            "kind": "text"
+          },
+          {
+            "fieldId": "title",
+            "kind": "text",
+            "required": true
+          },
+          {
+            "fieldId": "body",
+            "kind": "text"
+          },
+          {
+            "fieldId": "code",
+            "kind": "text",
+            "isUnique": true
+          },
+          {
+            "fieldId": "feature",
+            "kind": "relation",
+            "referencedApiEndpoint": "categories"
+          },
+          {
+            "fieldId": "status",
+            "kind": "select",
+            "selectItems": [
+              {
+                "id": "draft"
+              },
+              {
+                "id": "done"
+              }
+            ]
+          },
+          {
+            "fieldId": "categories",
+            "kind": "relationList",
+            "referencedApiEndpoint": "categories"
+          },
+          {
+            "fieldId": "blocks",
+            "kind": "repeater",
+            "customFieldIds": [
+              "product",
+              "event"
+            ]
+          },
+          {
+            "fieldId": "seo",
+            "kind": "custom",
+            "customFieldId": "details"
+          }
+        ],
+        "customFields": [
+          {
+            "fieldId": "product",
+            "fields": [
+              {
+                "fieldId": "link",
+                "kind": "relation",
+                "referencedApiEndpoint": "categories"
+              }
+            ]
+          },
+          {
+            "fieldId": "event",
+            "fields": [
+              {
+                "fieldId": "link",
+                "kind": "relation",
+                "referencedApiEndpoint": "tags"
+              }
+            ]
+          },
+          {
+            "fieldId": "details",
+            "fields": [
+              {
+                "fieldId": "related",
+                "kind": "relationList",
+                "referencedApiEndpoint": "categories"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "contents": [
+    {
+      "endpoint": "categories",
+      "records": [
+        {
+          "id": "A",
+          "name": "Alpha"
+        },
+        {
+          "id": "B",
+          "name": "Beta"
+        },
+        {
+          "id": "C",
+          "name": " "
+        },
+        {
+          "id": "D"
+        }
+      ]
+    },
+    {
+      "endpoint": "empty",
+      "records": []
+    },
+    {
+      "endpoint": "pages",
+      "records": [
+        {
+          "id": "p1",
+          "link": {
+            "id": "A"
+          }
+        }
+      ]
+    },
+    {
+      "endpoint": "posts",
+      "records": [
+        {
+          "id": "p1",
+          "title": "本文あり",
+          "feature": {
+            "id": "A"
+          },
+          "categories": [
+            {
+              "id": "B"
+            },
+            {
+              "id": "A"
+            },
+            {
+              "id": "C"
+            }
+          ],
+          "blocks": [
+            {
+              "fieldId": "event",
+              "link": {
+                "id": "A"
+              }
+            },
+            {
+              "fieldId": "product",
+              "link": {
+                "id": "A"
+              }
+            },
+            {
+              "fieldId": "product"
+            }
+          ],
+          "seo": {
+            "fieldId": "details",
+            "related": [
+              {
+                "id": "A"
+              },
+              {
+                "id": "B"
+              },
+              {
+                "id": "A"
+              }
+            ]
+          }
+        },
+        {
+          "id": "p2",
+          "feature": {
+            "id": "gone"
+          },
+          "categories": [
+            {
+              "id": "A"
+            }
+          ]
+        },
+        {
+          "id": "p3",
+          "categories": [
+            {
+              "id": "B"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

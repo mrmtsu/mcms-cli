@@ -1,0 +1,1619 @@
+[
+  {
+    "args": [
+      "references",
+      "categories",
+      "A",
+      "--snapshot",
+      "saved.json"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.references",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "target": {
+          "endpoint": "categories",
+          "contentId": "A",
+          "displayName": "Alpha",
+          "displayNameStatus": "resolved"
+        },
+        "scope": {
+          "candidateEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 4,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "referencingContents": 3,
+          "referencePlaces": 7,
+          "unknownEndpoints": 1
+        },
+        "references": [
+          {
+            "endpoint": "pages",
+            "contentId": "p1",
+            "displayName": null,
+            "fieldPath": "link",
+            "index": null,
+            "multiple": false
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 1,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "blocks[1].link",
+            "index": null,
+            "multiple": false
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 0,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 2,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "references",
+      "tags",
+      "A",
+      "--snapshot",
+      "saved.json"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.references",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "target": {
+          "endpoint": "tags",
+          "contentId": "A",
+          "displayName": null,
+          "displayNameStatus": "unknown"
+        },
+        "scope": {
+          "candidateEndpoints": [
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "posts"
+          ],
+          "recordsScanned": 3,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "referencingContents": 1,
+          "referencePlaces": 1,
+          "unknownEndpoints": 1
+        },
+        "references": [
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "blocks[0].link",
+            "index": null,
+            "multiple": false
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown.",
+          "The display name of \"tags/A\" is unknown: \"tags\" is not in the snapshot scope (categories, empty, news, pages, posts)."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "merge-plan",
+      "categories",
+      "--from",
+      "A",
+      "--to",
+      "B",
+      "--exclude",
+      "p1",
+      "--snapshot",
+      "saved.json"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.merge-plan",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "target": {
+          "endpoint": "categories",
+          "from": "A",
+          "to": "B",
+          "fromDisplayName": "Alpha",
+          "fromDisplayNameStatus": "resolved",
+          "toDisplayName": "Beta",
+          "toDisplayNameStatus": "resolved"
+        },
+        "excluded": [
+          "p1"
+        ],
+        "scope": {
+          "candidateEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 4,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "scannedContents": 4,
+          "referencingContents": 3,
+          "changedContents": 1,
+          "duplicatesRemoved": 0,
+          "remainingSourceContents": 2,
+          "targetContentsBefore": 2,
+          "targetContentsAfter": 3,
+          "unknownEndpoints": 1
+        },
+        "filter": {
+          "onlyChanged": false,
+          "returnedContents": 4
+        },
+        "entities": {
+          "categories": {
+            "A": {
+              "displayName": "Alpha",
+              "displayNameStatus": "resolved"
+            },
+            "B": {
+              "displayName": "Beta",
+              "displayNameStatus": "resolved"
+            },
+            "C": {
+              "displayName": null,
+              "displayNameStatus": "none"
+            }
+          }
+        },
+        "contents": [
+          {
+            "endpoint": "pages",
+            "contentId": "p1",
+            "displayName": null,
+            "excluded": true,
+            "changed": false,
+            "fields": [
+              {
+                "fieldPath": "link",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "A"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "excluded": true,
+            "changed": false,
+            "fields": [
+              {
+                "fieldPath": "feature",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "A"
+                ],
+                "duplicatesRemoved": 0
+              },
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "B",
+                  "A",
+                  "C"
+                ],
+                "after": [
+                  "B",
+                  "A",
+                  "C"
+                ],
+                "duplicatesRemoved": 0
+              },
+              {
+                "fieldPath": "blocks[1].link",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "A"
+                ],
+                "duplicatesRemoved": 0
+              },
+              {
+                "fieldPath": "seo.related",
+                "multiple": true,
+                "before": [
+                  "A",
+                  "B",
+                  "A"
+                ],
+                "after": [
+                  "A",
+                  "B",
+                  "A"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p3",
+            "displayName": null,
+            "excluded": false,
+            "changed": false,
+            "fields": [
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "B"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown.",
+          "--exclude \"p1\" has no endpoint and matched contents in pages, posts. Use endpoint:contentId to exclude only one."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "merge-plan",
+      "categories",
+      "--from",
+      "A",
+      "--to",
+      "B",
+      "--exclude",
+      "posts:p1",
+      "--only-changed",
+      "--snapshot",
+      "saved.json"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.merge-plan",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "target": {
+          "endpoint": "categories",
+          "from": "A",
+          "to": "B",
+          "fromDisplayName": "Alpha",
+          "fromDisplayNameStatus": "resolved",
+          "toDisplayName": "Beta",
+          "toDisplayNameStatus": "resolved"
+        },
+        "excluded": [
+          "posts:p1"
+        ],
+        "scope": {
+          "candidateEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 4,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "scannedContents": 4,
+          "referencingContents": 3,
+          "changedContents": 2,
+          "duplicatesRemoved": 0,
+          "remainingSourceContents": 1,
+          "targetContentsBefore": 2,
+          "targetContentsAfter": 4,
+          "unknownEndpoints": 1
+        },
+        "filter": {
+          "onlyChanged": true,
+          "returnedContents": 2
+        },
+        "entities": {
+          "categories": {
+            "A": {
+              "displayName": "Alpha",
+              "displayNameStatus": "resolved"
+            },
+            "B": {
+              "displayName": "Beta",
+              "displayNameStatus": "resolved"
+            }
+          }
+        },
+        "contents": [
+          {
+            "endpoint": "pages",
+            "contentId": "p1",
+            "displayName": null,
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "link",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "graph",
+      "--snapshot",
+      "saved.json"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.graph",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "scope": {
+          "endpoints": [
+            "categories",
+            "empty",
+            "news",
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "categories",
+            "empty",
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 8,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "nodes": 8,
+          "edges": 13,
+          "referencedNodes": 3,
+          "unreferencedNodes": 5,
+          "missingTargets": 1,
+          "unscannedTargets": 1,
+          "unknownEndpoints": 1
+        },
+        "endpointSummary": [
+          {
+            "endpoint": "categories",
+            "nodes": 4,
+            "outgoingEdges": 0,
+            "incomingEdges": 12,
+            "unreferencedNodes": 1
+          },
+          {
+            "endpoint": "empty",
+            "nodes": 0,
+            "outgoingEdges": 0,
+            "incomingEdges": 0,
+            "unreferencedNodes": 0
+          },
+          {
+            "endpoint": "news",
+            "nodes": null,
+            "outgoingEdges": null,
+            "incomingEdges": null,
+            "unreferencedNodes": null
+          },
+          {
+            "endpoint": "pages",
+            "nodes": 1,
+            "outgoingEdges": 1,
+            "incomingEdges": 0,
+            "unreferencedNodes": 1
+          },
+          {
+            "endpoint": "posts",
+            "nodes": 3,
+            "outgoingEdges": 12,
+            "incomingEdges": 0,
+            "unreferencedNodes": 3
+          }
+        ],
+        "nodes": [
+          {
+            "endpoint": "categories",
+            "contentId": "A",
+            "displayName": "Alpha",
+            "outgoingEdges": 0,
+            "incomingEdges": 7,
+            "referencingContents": 3
+          },
+          {
+            "endpoint": "categories",
+            "contentId": "B",
+            "displayName": "Beta",
+            "outgoingEdges": 0,
+            "incomingEdges": 3,
+            "referencingContents": 2
+          },
+          {
+            "endpoint": "categories",
+            "contentId": "C",
+            "displayName": null,
+            "outgoingEdges": 0,
+            "incomingEdges": 1,
+            "referencingContents": 1
+          },
+          {
+            "endpoint": "categories",
+            "contentId": "D",
+            "displayName": null,
+            "outgoingEdges": 0,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "pages",
+            "contentId": "p1",
+            "displayName": null,
+            "outgoingEdges": 1,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "outgoingEdges": 9,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "outgoingEdges": 2,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p3",
+            "displayName": null,
+            "outgoingEdges": 1,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          }
+        ],
+        "edges": [
+          {
+            "fromEndpoint": "pages",
+            "fromContentId": "p1",
+            "fromDisplayName": null,
+            "fieldPath": "link",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "blocks[0].link",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "tags",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "blocks[1].link",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": "Beta",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 1,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 2,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "C",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "none"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 1,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": "Beta",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 2,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p2",
+            "fromDisplayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": "Alpha",
+            "toDisplayNameStatus": "resolved"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p2",
+            "fromDisplayName": null,
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "gone",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "not-found"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p3",
+            "fromDisplayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": "Beta",
+            "toDisplayNameStatus": "resolved"
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); its contents and references are unknown, not zero.",
+          "Counts cover the scanned endpoints only; contents in unreadable endpoints may reference nodes counted as unreferenced here."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "graph",
+      "--snapshot",
+      "saved.json",
+      "--endpoints",
+      "posts"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.graph",
+        "serviceDomain": "mock",
+        "checkedAt": "2026-12-15T00:00:00.000Z",
+        "source": {
+          "kind": "snapshot",
+          "path": "saved.json",
+          "pulledAt": "2026-12-15T00:00:00.000Z",
+          "full": false
+        },
+        "scope": {
+          "endpoints": [
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "posts"
+          ],
+          "recordsScanned": 3,
+          "publishedOnly": true,
+          "complete": true
+        },
+        "summary": {
+          "nodes": 3,
+          "edges": 12,
+          "referencedNodes": 0,
+          "unreferencedNodes": 3,
+          "missingTargets": 0,
+          "unscannedTargets": 5,
+          "unknownEndpoints": 0
+        },
+        "endpointSummary": [
+          {
+            "endpoint": "posts",
+            "nodes": 3,
+            "outgoingEdges": 12,
+            "incomingEdges": 0,
+            "unreferencedNodes": 3
+          }
+        ],
+        "nodes": [
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "outgoingEdges": 9,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "outgoingEdges": 2,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p3",
+            "displayName": null,
+            "outgoingEdges": 1,
+            "incomingEdges": 0,
+            "referencingContents": 0
+          }
+        ],
+        "edges": [
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "blocks[0].link",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "tags",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "blocks[1].link",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 1,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 2,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "C",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 1,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p1",
+            "fromDisplayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 2,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p2",
+            "fromDisplayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "A",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p2",
+            "fromDisplayName": null,
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false,
+            "toEndpoint": "categories",
+            "toContentId": "gone",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          },
+          {
+            "fromEndpoint": "posts",
+            "fromContentId": "p3",
+            "fromDisplayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true,
+            "toEndpoint": "categories",
+            "toContentId": "B",
+            "toDisplayName": null,
+            "toDisplayNameStatus": "unknown"
+          }
+        ],
+        "unknownEndpoints": [],
+        "warnings": [
+          "Analyzed the snapshot pulled at 2026-12-15T00:00:00.000Z (saved.json); the live service may have changed since.",
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "The graph is limited to the endpoints in scope (posts); contents outside that scope appear only as edge targets, without nodes."
+        ]
+      },
+      "meta": {
+        "requestId": null,
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "doctor",
+      "--rules",
+      "rules.json",
+      "--max-examples",
+      "2"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.doctor",
+        "serviceDomain": "mock",
+        "checkedAt": "$NOW",
+        "rulesApplied": true,
+        "endpoints": [
+          {
+            "endpoint": "categories",
+            "totalCount": 4,
+            "checked": 4,
+            "findings": [
+              {
+                "check": "orphan",
+                "severity": "info",
+                "count": 3,
+                "examples": [
+                  {
+                    "id": "B",
+                    "detail": "not referenced by any checked endpoint"
+                  },
+                  {
+                    "id": "C",
+                    "detail": "not referenced by any checked endpoint"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "endpoint": "empty",
+            "totalCount": 0,
+            "checked": 0,
+            "findings": []
+          },
+          {
+            "endpoint": "news",
+            "totalCount": 1,
+            "checked": 1,
+            "findings": []
+          },
+          {
+            "endpoint": "pages",
+            "totalCount": 1,
+            "checked": 1,
+            "findings": []
+          },
+          {
+            "endpoint": "posts",
+            "totalCount": 3,
+            "checked": 3,
+            "findings": [
+              {
+                "check": "required-empty",
+                "severity": "warning",
+                "field": "title",
+                "count": 2,
+                "examples": [
+                  {
+                    "id": "p2",
+                    "detail": "required field is empty"
+                  },
+                  {
+                    "id": "p3",
+                    "detail": "required field is empty"
+                  }
+                ]
+              },
+              {
+                "check": "relation-broken",
+                "severity": "error",
+                "field": "feature",
+                "count": 1,
+                "examples": [
+                  {
+                    "id": "p2",
+                    "detail": "referenced categories id(s) not found: gone"
+                  }
+                ]
+              },
+              {
+                "check": "select-invalid",
+                "severity": "error",
+                "field": "status",
+                "count": 1,
+                "examples": [
+                  {
+                    "id": "p2",
+                    "detail": "value(s) not in schema options: other"
+                  }
+                ]
+              },
+              {
+                "check": "unique-duplicate",
+                "severity": "error",
+                "field": "code",
+                "count": 1,
+                "examples": [
+                  {
+                    "id": "p2",
+                    "detail": "duplicates p1 (schema isUnique): \"dup\""
+                  }
+                ]
+              },
+              {
+                "check": "rule-required-empty",
+                "severity": "warning",
+                "field": "name",
+                "count": 2,
+                "examples": [
+                  {
+                    "id": "p2",
+                    "detail": "field required by doctor rules is empty"
+                  },
+                  {
+                    "id": "p3",
+                    "detail": "field required by doctor rules is empty"
+                  }
+                ]
+              },
+              {
+                "check": "stale",
+                "severity": "warning",
+                "field": "status",
+                "count": 1,
+                "examples": [
+                  {
+                    "id": "p1",
+                    "detail": "status=draft for more than 7 day(s) (createdAt: 2020-01-01T00:00:00.000Z)"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "summary": {
+          "endpoints": 5,
+          "records": 9,
+          "errors": 3,
+          "warnings": 5,
+          "infos": 3
+        },
+        "warnings": [
+          "Could not fetch the schema for \"news\" (mock schema error); schema-derived checks were skipped for it. Rules checks still ran."
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "references",
+      "categories",
+      "A",
+      "--endpoints",
+      "posts"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.references",
+        "serviceDomain": "mock",
+        "checkedAt": "$NOW",
+        "source": {
+          "kind": "live"
+        },
+        "target": {
+          "endpoint": "categories",
+          "contentId": "A",
+          "displayName": "Alpha",
+          "displayNameStatus": "resolved"
+        },
+        "scope": {
+          "candidateEndpoints": [
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "posts"
+          ],
+          "recordsScanned": 3,
+          "publishedOnly": true,
+          "complete": true
+        },
+        "summary": {
+          "referencingContents": 2,
+          "referencePlaces": 6,
+          "unknownEndpoints": 0
+        },
+        "references": [
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "feature",
+            "index": null,
+            "multiple": false
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "categories",
+            "index": 1,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "blocks[1].link",
+            "index": null,
+            "multiple": false
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 0,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "fieldPath": "seo.related",
+            "index": 2,
+            "multiple": true
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "fieldPath": "categories",
+            "index": 0,
+            "multiple": true
+          }
+        ],
+        "unknownEndpoints": [],
+        "warnings": [
+          "Only published contents returned by the Content API were scanned. References from drafts are not included."
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "references",
+      "categories",
+      "Z"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.references",
+        "serviceDomain": "mock",
+        "checkedAt": "$NOW",
+        "source": {
+          "kind": "live"
+        },
+        "target": {
+          "endpoint": "categories",
+          "contentId": "Z",
+          "displayName": null,
+          "displayNameStatus": "not-found"
+        },
+        "scope": {
+          "candidateEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 4,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "referencingContents": 0,
+          "referencePlaces": 0,
+          "unknownEndpoints": 1
+        },
+        "references": [],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown.",
+          "Target content \"Z\" was not found among the published contents of \"categories\"; its display name is unavailable."
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    }
+  },
+  {
+    "args": [
+      "merge-plan",
+      "categories",
+      "--from",
+      "A",
+      "--to",
+      "B",
+      "--only-changed"
+    ],
+    "expected": {
+      "ok": true,
+      "data": {
+        "operation": "content.merge-plan",
+        "serviceDomain": "mock",
+        "checkedAt": "$NOW",
+        "source": {
+          "kind": "live"
+        },
+        "target": {
+          "endpoint": "categories",
+          "from": "A",
+          "to": "B",
+          "fromDisplayName": "Alpha",
+          "fromDisplayNameStatus": "resolved",
+          "toDisplayName": "Beta",
+          "toDisplayNameStatus": "resolved"
+        },
+        "excluded": [],
+        "scope": {
+          "candidateEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "scannedEndpoints": [
+            "pages",
+            "posts"
+          ],
+          "recordsScanned": 4,
+          "publishedOnly": true,
+          "complete": false
+        },
+        "summary": {
+          "scannedContents": 4,
+          "referencingContents": 3,
+          "changedContents": 3,
+          "duplicatesRemoved": 3,
+          "remainingSourceContents": 0,
+          "targetContentsBefore": 2,
+          "targetContentsAfter": 4,
+          "unknownEndpoints": 1
+        },
+        "filter": {
+          "onlyChanged": true,
+          "returnedContents": 3
+        },
+        "entities": {
+          "categories": {
+            "A": {
+              "displayName": "Alpha",
+              "displayNameStatus": "resolved"
+            },
+            "B": {
+              "displayName": "Beta",
+              "displayNameStatus": "resolved"
+            },
+            "C": {
+              "displayName": null,
+              "displayNameStatus": "none"
+            }
+          }
+        },
+        "contents": [
+          {
+            "endpoint": "pages",
+            "contentId": "p1",
+            "displayName": null,
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "link",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p1",
+            "displayName": "本文あり",
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "feature",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              },
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "B",
+                  "A",
+                  "C"
+                ],
+                "after": [
+                  "B",
+                  "C"
+                ],
+                "duplicatesRemoved": 1
+              },
+              {
+                "fieldPath": "blocks[1].link",
+                "multiple": false,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              },
+              {
+                "fieldPath": "seo.related",
+                "multiple": true,
+                "before": [
+                  "A",
+                  "B",
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 2
+              }
+            ]
+          },
+          {
+            "endpoint": "posts",
+            "contentId": "p2",
+            "displayName": null,
+            "excluded": false,
+            "changed": true,
+            "fields": [
+              {
+                "fieldPath": "categories",
+                "multiple": true,
+                "before": [
+                  "A"
+                ],
+                "after": [
+                  "B"
+                ],
+                "duplicatesRemoved": 0
+              }
+            ]
+          }
+        ],
+        "unknownEndpoints": [
+          {
+            "endpoint": "news",
+            "reason": "schema: mock schema error"
+          }
+        ],
+        "warnings": [
+          "Only published contents returned by the Content API were scanned. References from drafts are not included.",
+          "Could not fetch the schema for \"news\" (mock schema error); whether it references the target is unknown."
+        ]
+      },
+      "meta": {
+        "requestId": "mock-file-request",
+        "version": "0.x"
+      }
+    }
+  }
+]
