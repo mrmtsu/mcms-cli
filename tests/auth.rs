@@ -8,6 +8,8 @@ use std::{
     process::{Command, Stdio},
 };
 
+mod common;
+
 const DUMMY: &str = r#"dummy-"quoted"\key"#;
 
 struct Home(tempfile::TempDir);
@@ -23,19 +25,10 @@ impl Home {
         self.path().join("mcms-cli/config.json")
     }
     fn cli(&self, args: &[&str]) -> Command {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
+        let mut cmd = common::isolated(env!("CARGO_BIN_EXE_microcms"), self.path());
         cmd.args(args)
             .arg("--json")
-            .current_dir(self.path())
-            .env_clear()
-            .env("HOME", self.path())
-            .env("USERPROFILE", self.path())
-            .env("MICROCMS_CLI_CONFIG_HOME", self.path())
-            .env("XDG_CONFIG_HOME", self.path().join("unused"))
-            .env(
-                "MCMS_CLI_SECURITY_COMMAND",
-                self.path().join("missing-security"),
-            );
+            .env("XDG_CONFIG_HOME", self.path().join("unused"));
         #[cfg(unix)]
         cmd.env(
             "MCMS_CLI_SECURITY_COMMAND",
@@ -47,8 +40,6 @@ impl Home {
             "FAKE_QUOTED",
             DUMMY.replace('\\', "\\\\").replace('"', "\\\""),
         );
-        #[cfg(windows)]
-        cmd.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
         cmd
     }
     fn ok(&self, args: &[&str]) -> Value {
@@ -259,9 +250,10 @@ fn legacy_keytar_accounts_and_security_stdin_are_interoperable() {
     assert_eq!(status["apiKeySourceDetail"], "keychain_service");
 }
 
-#[cfg(unix)]
 #[test]
 fn keychain_failures_keep_secrets_private_and_explain_fallback() {
+    // Unix exercises a failing security process. Windows exercises a missing
+    // override, which must never fall through to Credential Manager.
     let home = Home::new();
     let command = [
         "auth",
@@ -288,6 +280,7 @@ fn keychain_failures_keep_secrets_private_and_explain_fallback() {
     assert!(doctor.to_string().contains("MICROCMS_API_KEY"));
     let multiline = invoke(&mut home.cli(&command), "dummy-value\nsecond-line", 0);
     assert_eq!(multiline["apiKeyStored"], false);
+    #[cfg(unix)]
     assert!(!home.path().join("service:mock").exists());
 }
 

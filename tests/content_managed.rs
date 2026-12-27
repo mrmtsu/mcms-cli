@@ -2,7 +2,9 @@
 //! fixtures/content-managed.json contains the byte strings from the legacy
 //! "content pull notes --out managed --all --json" output files.
 use serde_json::{Value, json};
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
+
+mod common;
 
 struct Sandbox(tempfile::TempDir);
 
@@ -29,23 +31,15 @@ impl Sandbox {
         serde_json::from_slice(&fs::read(self.dir().join(file)).unwrap()).unwrap()
     }
     fn run(&self, args: &[&str], exit: i32) -> Value {
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
-        cmd.env_clear()
-            .current_dir(self.dir())
-            .env("HOME", self.dir())
-            .env("USERPROFILE", self.dir())
-            .env("MICROCMS_CLI_CONFIG_HOME", self.dir())
+        let output = common::isolated(env!("CARGO_BIN_EXE_microcms"), self.dir())
             .env("MICROCMS_CONTENT_MOCK_FILE", self.dir().join("store.json"))
             .env("MICROCMS_SERVICE_DOMAIN", "mock")
             .env("MICROCMS_API_KEY", "test-only-fake")
             .arg("content")
             .args(args)
-            .arg("--json");
-        #[cfg(windows)]
-        if let Some(root) = std::env::var_os("SystemRoot") {
-            cmd.env("SystemRoot", root);
-        }
-        let output = cmd.output().unwrap();
+            .arg("--json")
+            .output()
+            .unwrap();
         assert_eq!(output.status.code(), Some(exit), "{args:?}: {output:?}");
         assert!(output.stderr.is_empty(), "{output:?}");
         let v: Value = serde_json::from_slice(&output.stdout).unwrap();

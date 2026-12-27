@@ -12,25 +12,18 @@ use std::{
     time::Duration,
 };
 
+mod common;
+
 const KEY: &str = "test-loopback-only-key";
 const MEDIA: &[u8] = b"\x89PNG\r\n\x1a\n\x00\xff";
 const PAYLOAD: &str = r#"{"title":"新しい記事"}"#;
 const SCHEMA: &str = r#"{"name":"Notes","endpoint":"notes","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}],"customFields":[]}"#;
 
 fn command(home: &std::path::Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
-    cmd.env_clear()
-        .current_dir(home)
-        .env("HOME", home)
-        .env("USERPROFILE", home)
-        .env("MICROCMS_CLI_CONFIG_HOME", home)
-        .env("MICROCMS_SERVICE_DOMAIN", "mock")
+    let mut cmd = common::isolated(env!("CARGO_BIN_EXE_microcms"), home);
+    cmd.env("MICROCMS_SERVICE_DOMAIN", "mock")
         .env("MICROCMS_API_KEY", KEY)
         .args(["--retry-max-delay", "100", "--json"]);
-    #[cfg(windows)]
-    if let Some(root) = std::env::var_os("SystemRoot") {
-        cmd.env("SystemRoot", root);
-    }
     cmd
 }
 

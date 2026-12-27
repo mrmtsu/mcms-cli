@@ -7,12 +7,23 @@ use std::{
     fs,
     io::{BufRead, Write},
     path::Path,
-    process::{Command, Stdio},
+    process::Stdio,
     sync::LazyLock,
 };
 
+mod common;
+
 fn fake_docs() {
-    assert!(std::env::var_os("MICROCMS_API_KEY").is_none());
+    for name in [
+        "MICROCMS_API_KEY",
+        "MICROCMS_SERVICE_DOMAIN",
+        "MCMS_CLI_SECURITY_COMMAND",
+    ] {
+        assert!(
+            std::env::var_os(name).is_none(),
+            "{name} reached docs helper"
+        );
+    }
     let mut docs = json!({"content-api":["コンテンツ一覧取得API.md","コンテンツ詳細取得API.md"],"manual":["はじめに.md"]});
     for line in std::io::stdin().lock().lines().map_while(Result::ok) {
         let q: Value = serde_json::from_str(&line).unwrap();
@@ -42,6 +53,42 @@ fn fake_docs() {
     }
 }
 type Tree = BTreeMap<String, Value>;
+
+// The CLI echoes user input and also constructs native paths with Path::join.
+// Only convert separators within a fixture path, preserving e.g. JSON '\n'.
+fn fixture_paths(text: &str, root: &str) -> String {
+    if !root.contains('\\') {
+        return text.replace(root, "$ROOT");
+    }
+    static RAW: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\$ROOT(?:[/\\][A-Za-z0-9._-]+)+").unwrap());
+    static QUOTED: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"\$ROOT(?:(?:/|\\\\)[A-Za-z0-9._-]+)+").unwrap());
+    let quoted = root.replace('\\', "\\\\");
+    let (dir, separator, pattern) = if text.contains(&quoted) {
+        (quoted.as_str(), "\\\\", &QUOTED)
+    } else {
+        (root, "\\", &RAW)
+    };
+    let text = text
+        .replace(dir, "$ROOT")
+        .replace(&root.replace('\\', "/"), "$ROOT");
+    pattern
+        .replace_all(&text, |c: &regex::Captures<'_>| {
+            c[0].replace(separator, "/")
+        })
+        .into_owned()
+}
+
+fn check_windows_paths() {
+    let root = r"C:\Users\Test Runner\.tmp";
+    let file = format!(r"{root}/p1\managed\notes.json");
+    assert_eq!(fixture_paths(&file, root), "$ROOT/p1/managed/notes.json");
+    let actual = json!({"file":format!("{file}\n"), "other":r"x\y"}).to_string();
+    let expected = json!({"file":"$ROOT/p1/managed/notes.json\n", "other":r"x\y"}).to_string();
+    assert_eq!(fixture_paths(&actual, root), expected);
+}
+
 fn capture(root: &Path, path: &Path, files: &mut Tree) {
     for item in fs::read_dir(path).unwrap() {
         let p = item.unwrap().path();
@@ -53,15 +100,15 @@ fn capture(root: &Path, path: &Path, files: &mut Tree) {
                 .replace('\\', "/")
         );
         let v = if p.is_symlink() {
-            json!({"link":fs::read_link(&p).unwrap().to_string_lossy().replace(root.to_str().unwrap(),"$ROOT")})
+            json!({"link":fixture_paths(&fs::read_link(&p).unwrap().to_string_lossy(), root.to_str().unwrap())})
         } else if p.is_dir() {
             capture(root, &p, files);
             json!({"dir":true})
         } else {
-            let s = fs::read_to_string(p)
-                .unwrap()
-                .replace(root.to_str().unwrap(), "$ROOT");
-            json!(s)
+            json!(fixture_paths(
+                &fs::read_to_string(p).unwrap(),
+                root.to_str().unwrap()
+            ))
         };
         files.insert(key, v);
     }
@@ -148,7 +195,7 @@ fn compare_stream(
     }
     compare_text(key, &a, &b)
 }
-fn replay(c: &Value, exe: &str) -> std::result::Result<(), String> {
+fn replay(c: &Value, exe: &str) -> std::result::Result<bool, String> {
     let temp = tempfile::tempdir().unwrap();
     let base = temp.path();
     let dir = base.to_str().unwrap();
@@ -163,33 +210,34 @@ fn replay(c: &Value, exe: &str) -> std::result::Result<(), String> {
         let name = translate(key);
         if value["dir"] == true {
             fs::create_dir_all(name).unwrap()
-        } else if let Some(_link) = value["link"].as_str() {
+        } else if let Some(link) = value["link"].as_str() {
             #[cfg(unix)]
-            std::os::unix::fs::symlink(translate(_link), name).unwrap();
-            #[cfg(not(unix))]
-            return Ok(());
+            std::os::unix::fs::symlink(translate(link), name).unwrap();
+            #[cfg(windows)]
+            if let Err(err) = std::os::windows::fs::symlink_file(translate(link), name) {
+                if err.raw_os_error() == Some(1314) {
+                    // ERROR_PRIVILEGE_NOT_HELD when Developer Mode is disabled.
+                    eprintln!("Skipping {}: {err}", c["test"]["name"]);
+                    return Ok(false);
+                }
+                return Err(format!("could not create fixture symlink: {err}"));
+            }
         } else {
             fs::write(name, translate(value.as_str().unwrap())).unwrap()
         }
     }
     let args: Vec<String> = serde_json::from_value(c["args"].clone()).unwrap();
     let home = translate(c["configRoot"].as_str().unwrap());
+    let home = Path::new(&home);
     let mut cmd = if args.starts_with(&["content".into(), "doctor".into()]) {
-        let mut test = Command::new(&script);
+        let mut test = common::isolated(&script, home);
         test.arg("--fixed-clock");
         test
     } else {
-        Command::new(exe)
+        common::isolated(exe, home)
     };
     cmd.current_dir(base)
-        .env_clear()
-        .env("HOME", &home)
-        .env("USERPROFILE", &home)
-        .env("MICROCMS_CLI_CONFIG_HOME", &home)
-        .env("MCMS_CLI_SECURITY_COMMAND", base.join("missing-security"))
-        .env("MICROCMS_DOC_MCP_COMMAND", &script)
-        .env("MICROCMS_MANAGEMENT_API_BASE_URL", "http://127.0.0.1:1")
-        .env("MICROCMS_CONTENT_API_BASE_URL", "http://127.0.0.1:1");
+        .env("MICROCMS_DOC_MCP_COMMAND", &script);
     for (k, v) in c["env"].as_object().unwrap() {
         cmd.env(k, translate(v.as_str().unwrap()));
     }
@@ -213,7 +261,7 @@ fn replay(c: &Value, exe: &str) -> std::result::Result<(), String> {
         return Err(format!("status {} != {}", c["status"], out.status));
     }
     for (k, v) in [("stdout", out.stdout), ("stderr", out.stderr)] {
-        let actual = String::from_utf8(v).unwrap().replace(dir, "$ROOT");
+        let actual = fixture_paths(&String::from_utf8(v).unwrap(), dir);
         compare_stream(k, &args, c[k].as_str().unwrap(), &actual)?;
     }
     let mut after = Tree::new();
@@ -240,7 +288,7 @@ fn replay(c: &Value, exe: &str) -> std::result::Result<(), String> {
             return Err(format!("changed file type: {key}"));
         }
     }
-    Ok(())
+    Ok(true)
 }
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--fixed-clock") {
@@ -256,6 +304,7 @@ fn main() {
         fake_docs();
         return;
     }
+    check_windows_paths();
     let exe =
         std::env::var("MCMS_TEST_BINARY").unwrap_or_else(|_| env!("CARGO_BIN_EXE_microcms").into());
     let cases: Vec<Value> = serde_json::from_str(include_str!("fixtures/contract.json")).unwrap();
@@ -270,14 +319,17 @@ fn main() {
             .starts_with("changed files")
     );
     let mut failures = vec![];
+    let mut skipped = 0;
     for (i, c) in cases.iter().enumerate() {
-        if let Err(e) = replay(c, &exe) {
-            failures.push(format!("case #{i} {}: {e}", c["test"]["name"]))
+        match replay(c, &exe) {
+            Ok(true) => {}
+            Ok(false) => skipped += 1,
+            Err(e) => failures.push(format!("case #{i} {}: {e}", c["test"]["name"])),
         }
     }
     eprintln!(
-        "{} of {} archived calls passed",
-        cases.len() - failures.len(),
+        "{} of {} archived calls passed, {skipped} skipped",
+        cases.len() - failures.len() - skipped,
         cases.len()
     );
     assert!(failures.is_empty(), "{}", failures.join("\n"));

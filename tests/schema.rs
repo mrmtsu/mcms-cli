@@ -3,7 +3,9 @@
 use regex::Regex;
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, fs, path::Path, process::Command};
+use std::{collections::BTreeMap, fs, path::Path};
+
+mod common;
 
 const STORE: &str = include_str!("fixtures/schema/store.json");
 
@@ -73,17 +75,9 @@ fn schema_cli_matches_typescript_envelopes_exit_codes_and_artifacts() {
             .iter()
             .map(|s| s.as_str().unwrap())
             .collect::<Vec<_>>();
-        let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
-        cmd.current_dir(home)
-            .args(&args)
-            .env_clear()
-            .env("HOME", home)
-            .env("USERPROFILE", home)
-            .env("MICROCMS_CLI_CONFIG_HOME", home)
-            .env("MICROCMS_CONTENT_MOCK_FILE", home.join("store.json"))
-            .env("MCMS_CLI_SECURITY_COMMAND", home.join("missing-security"));
-        #[cfg(windows)]
-        cmd.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
+        let mut cmd = common::isolated(env!("CARGO_BIN_EXE_microcms"), home);
+        cmd.args(&args)
+            .env("MICROCMS_CONTENT_MOCK_FILE", home.join("store.json"));
         if case["auth"] == true {
             cmd.env("MICROCMS_SERVICE_DOMAIN", "fixture")
                 .env("MICROCMS_API_KEY", "mock-only");

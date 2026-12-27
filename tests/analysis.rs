@@ -3,7 +3,9 @@
 use serde_json::Value;
 use std::fs;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Output;
+
+mod common;
 
 fn setup() -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
@@ -18,18 +20,11 @@ fn setup() -> tempfile::TempDir {
 }
 
 fn run(home: &Path, args: &[&str]) -> Output {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_microcms"));
-    cmd.current_dir(home)
-        .env_clear()
-        .env("HOME", home)
-        .env("USERPROFILE", home)
-        .env("MICROCMS_CLI_CONFIG_HOME", home)
+    common::isolated(env!("CARGO_BIN_EXE_microcms"), home)
         .env("MICROCMS_CONTENT_MOCK_FILE", home.join("store.json"))
         .env("MICROCMS_SERVICE_DOMAIN", "mock")
-        .env("MICROCMS_API_KEY", "dummy-key");
-    #[cfg(windows)]
-    cmd.env("SystemRoot", std::env::var_os("SystemRoot").unwrap());
-    cmd.arg("content")
+        .env("MICROCMS_API_KEY", "dummy-key")
+        .arg("content")
         .args(args)
         .arg("--json")
         .output()

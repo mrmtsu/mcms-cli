@@ -1,15 +1,12 @@
 use serde_json::Value;
-use std::{fs, path::Path, process::Command};
+use std::{fs, path::Path};
+
+mod common;
 
 fn cli(home: &Path, args: &[&str]) -> std::process::Output {
-    Command::new(env!("CARGO_BIN_EXE_microcms"))
+    common::isolated(env!("CARGO_BIN_EXE_microcms"), home)
         .args(args)
         .arg("--json")
-        .env_clear()
-        .env("MICROCMS_CLI_CONFIG_HOME", home)
-        .env("USERPROFILE", home)
-        .env("HOME", home)
-        .env("MCMS_CLI_SECURITY_COMMAND", home.join("no-keychain"))
         .env("PATH", "")
         .output()
         .unwrap()
@@ -29,12 +26,12 @@ fn catalog_covers_every_registered_leaf_and_help_screen() {
     assert_eq!(spec["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(spec["commands"], table["spec"]["commands"]);
     let cmds = spec["commands"].as_array().unwrap();
+    let home = tempfile::tempdir().unwrap();
     for (path, entry) in table["tree"].as_object().unwrap() {
         if entry["children"].as_array().unwrap().is_empty() {
             assert!(cmds.iter().any(|c| c["path"] == *path));
         }
-        let out = Command::new(env!("CARGO_BIN_EXE_microcms"))
-            .env_clear()
+        let out = common::isolated(env!("CARGO_BIN_EXE_microcms"), home.path())
             .args(path.split_whitespace())
             .arg("--help")
             .output()
