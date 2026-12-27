@@ -67,6 +67,24 @@ class Archive(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "cargoLockSha256"):
             pack.archive_files(self.root, key, SOURCE)
 
+    def test_embedded_source_must_match_even_with_valid_archive_checksum(self):
+        for key in ("linux-x64", "win32-x64"):
+            with self.subTest(key=key):
+                self.fixture(key, SOURCE=b"b" * 40 + b"\n")
+                with self.assertRaisesRegex(SystemExit, "Wrong archive source"):
+                    pack.archive_files(self.root, key, SOURCE)
+
+    def test_executable_must_match_its_separate_digest(self):
+        for key in ("linux-x64", "win32-x64"):
+            with self.subTest(key=key):
+                path = self.fixture(key)
+                sidecar = Path(str(path) + ".json")
+                manifest = json.loads(sidecar.read_bytes())
+                manifest["executableSha256"] = pack.digest(b"another executable")
+                sidecar.write_bytes(json.dumps(manifest).encode())
+                with self.assertRaisesRegex(SystemExit, "Native executable hash mismatch"):
+                    pack.archive_files(self.root, key, SOURCE)
+
     def test_untracked_build_inputs(self):
         subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
         (self.root / "notes.md").touch()
