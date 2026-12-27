@@ -5,6 +5,7 @@ import json
 import os
 import re
 import shutil
+import stat
 import subprocess
 import tarfile
 import tempfile
@@ -62,10 +63,11 @@ def archive_files(base, key, source_sha):
         path = base / f"microcms-{triple}" / name
     manifest = json.loads(Path(str(path) + ".json").read_text("utf8"))
     archive_hash = digest(path.read_bytes())
-    check(Path(str(path) + ".sha256").read_text("utf8").split()[0] == archive_hash,
+    check(Path(str(path) + ".sha256").read_bytes() == f"{archive_hash}  {name}\n".encode("ascii"),
           f"{name} checksum failed")
     for field, expected in [("sha256", archive_hash), ("sourceSha", source_sha),
-                            ("target", triple), ("version", VERSION)]:
+                            ("target", triple), ("version", VERSION),
+                            ("cargoLockSha256", digest((ROOT / "Cargo.lock").read_bytes()))]:
         check(manifest.get(field) == expected, f"{name} unexpected manifest {field}")
 
     # Do not extract arbitrary archive paths or follow archive links.
@@ -73,9 +75,13 @@ def archive_files(base, key, source_sha):
     names = [program, "LICENSE", "THIRD_PARTY.md", "THIRD_PARTY.txt", "SOURCE"]
     if win:
         with zipfile.ZipFile(path) as z:
+            check(sorted(z.namelist()) == sorted(names), "Unexpected ZIP members")
+            check(all(stat.S_IFMT(entry.external_attr >> 16) in (0, stat.S_IFREG)
+                      for entry in z.infolist()), "Expected regular files")
             files = {k: z.read(k) for k in names}
     else:
         with tarfile.open(path) as t:
+            check(sorted(t.getnames()) == sorted(names), "Unexpected tar members")
             check(all(t.getmember(k).isfile() for k in names), "Expected regular files")
             files = {k: t.extractfile(k).read() for k in names}
     check(files["SOURCE"] == (source_sha + "\n").encode("ascii"), "Wrong archive source")
@@ -201,7 +207,7 @@ def main():
     check(re.fullmatch("[0-9a-f]{40}", source), "Expected full source SHA")
     changes = subprocess.check_output(
         ["git", "status", "--porcelain", "--untracked-files=all", "--", "npm", "skills", "LICENSE",
-         "README.md", "README.ja.md", "package.json", "Cargo.toml"], cwd=ROOT,
+         "README.md", "README.ja.md", "package.json", "Cargo.toml", "Cargo.lock"], cwd=ROOT,
     )
     check(not changes, "Commit launcher, package metadata and Skill changes before packing")
     check(PACKAGE["version"] == VERSION, "Update package.json version to match Cargo.toml")

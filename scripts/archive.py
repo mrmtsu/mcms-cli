@@ -26,6 +26,17 @@ def command(*args):
     return subprocess.check_output(args, cwd=ROOT, text=True).strip()
 
 
+def check_source():
+    if command('git', 'status', '--porcelain', '--untracked-files=no'):
+        raise SystemExit('Tracked source is dirty. Commit it before archiving.')
+    # Cargo can compile an untracked build.rs or use local compiler settings.
+    # Unrelated notes and previous release artifacts are not build inputs.
+    extra = command('git', 'ls-files', '--others', '--exclude=.DS_Store', '--', 'src', 'assets', 'build.rs',
+                    '.cargo/config', '.cargo/config.toml', 'rust-toolchain', 'rust-toolchain.toml')
+    if extra:
+        raise SystemExit(f'Untracked build inputs must be reviewed before archiving:\n{extra}')
+
+
 def digest(data):
     return hashlib.sha256(data).hexdigest()
 
@@ -79,7 +90,8 @@ def smoke(binary, version):
     env.update(PATH='', HOME=str(temp), USERPROFILE=str(temp), MICROCMS_CLI_CONFIG_HOME=str(temp),
                MCMS_CLI_SECURITY_COMMAND=str(temp/'no-keychain'))
     def run(*args):
-        return subprocess.check_output([binary,*args],env=env,cwd=temp,text=True,timeout=30)
+        # The CLI always emits UTF-8, even under a non-UTF-8 Windows locale.
+        return subprocess.check_output([binary,*args],env=env,cwd=temp,encoding='utf-8',timeout=30)
     assert run('--version') == version+'\n'
     spec = json.loads(run('spec','--json'))
     assert spec['ok'] is True and spec['data']['version']==version
@@ -97,12 +109,11 @@ def main():
     args=parser.parse_args()
     if not __debug__:
         raise SystemExit('Run with Python assertions enabled')
+    check_source()
     host=next(line[6:] for line in command('rustc','-vV').splitlines() if line.startswith('host: '))
     if host not in TARGETS or (args.target and host!=args.target):
         raise SystemExit('Build and test on a native runner matching the target architecture')
     source=command('git','rev-parse','HEAD')
-    if command('git','status','--porcelain','--untracked-files=no'):
-        raise SystemExit('Tracked source is dirty. Commit it before archiving.')
     version=tomllib.loads((ROOT/'Cargo.toml').read_text())['package']['version']
     windows=host.endswith('msvc')
     program='microcms.exe' if windows else 'microcms'
