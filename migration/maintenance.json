@@ -1,6 +1,6 @@
 {
   "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
-  "rustc": "rustc 1.88.0 (6b00bc388 2025-06-23)\nbinary: rustc\ncommit-hash: 6b00bc3880198600130e1cf62b8f8a93494488cc\ncommit-date: 2025-06-23\nhost: aarch64-apple-darwin\nrelease: 1.88.0\nLLVM version: 20.1.5",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: aarch64-apple-darwin\nrelease: 1.101.0\nLLVM version: 23.1.8",
   "baseline": "e731cb05217e9088a27fa0724c2b1ec0b4bb80d2",
   "pr84": {
     "commit": "4b98dab44da2d88599b0fc383899e1542758312e",
@@ -84,8 +84,8 @@
     "native": {
       "requiredFileChanges": 0,
       "inferredRedistributions": 0,
-      "binaryBytes": 8602880,
-      "binarySha256": "625e4c1d22839b49d0580f66fc229fad84e7ae0072ca81677624d14daf945861",
+      "binaryBytes": 8195024,
+      "binarySha256": "ecc20ab505d367e2b4e9846e927c986ba2bd7861e0ba2cdb6673c77f6b4188bd",
       "specOkWithoutNodeBeforeAndAfter": true,
       "dependencies": {
         "cargoLockSha256": "73737787b41ffc671cd5fbc60f8639d89371f20f35cd233af71289d2d5a38805",
@@ -125,7 +125,7 @@
           "@@ -64 +64 @@",
           "-          node-version: '24'",
           "+          node-version: '24.24.1'",
-          "@@ -95 +95 @@",
+          "@@ -96 +96 @@",
           "-          node-version: '24'",
           "+          node-version: '24.24.1'"
         ]
