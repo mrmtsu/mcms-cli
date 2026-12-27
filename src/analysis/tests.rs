@@ -19,6 +19,18 @@ fn compare(before: &Value, after: &Value) -> Result<Value> {
 }
 
 #[test]
+fn duplicate_record_ids_must_not_hide_a_change() {
+    let mut before = fixture();
+    before["scope"]["full"] = json!(true);
+    before["contents"][3]["records"][0]["id"] = json!("p2");
+    let mut after = before.clone();
+    after["contents"][3]["records"][0]["title"] = json!("changed");
+    let error = compare(&before, &after).unwrap_err();
+    assert_eq!(error.exit_code, 2);
+    assert!(error.message.contains("duplicate record id"));
+}
+
+#[test]
 fn invalid_scope_is_never_treated_as_empty() {
     let s = fixture();
     for (path, value, reason) in [

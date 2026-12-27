@@ -304,6 +304,7 @@ pub(super) fn parse(mut raw: Value, path: &str) -> Result<Dataset> {
                 records.len()
             )));
         }
+        check_record_ids(ep, records).map_err(|reason| invalid(&reason))?;
     }
     for entry in raw["contents"].as_array_mut().unwrap() {
         if let Value::Array(records) = entry["records"].take() {

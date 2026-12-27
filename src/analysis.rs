@@ -17,6 +17,18 @@ mod tests;
 
 use index::{Model, Name, label_of, record_id};
 
+// A later row must never silently replace a previous one in a diff or graph.
+// Object APIs can have one record without an explicit id.
+fn check_record_ids(endpoint: &str, records: &[Value]) -> std::result::Result<(), String> {
+    let mut seen = HashSet::with_capacity(records.len());
+    for record in records {
+        if !seen.insert(record_id(record, endpoint)) {
+            return Err(format!("duplicate record id in endpoint \"{endpoint}\""));
+        }
+    }
+    Ok(())
+}
+
 fn array(v: &Value) -> &[Value] {
     v.as_array().map_or(&[], Vec::as_slice)
 }
@@ -149,6 +161,7 @@ impl Dataset {
                 break;
             }
         }
+        check_record_ids(ep, &records).map_err(|reason| Error::new("API_ERROR", reason, 1))?;
         Ok(Output::with_id(Value::Array(records), report.request_id))
     }
 
