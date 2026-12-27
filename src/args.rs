@@ -4,7 +4,7 @@ use serde_json::{Value, json};
 fn failure(ctx: &Ctx, path: &str, kind: &str, reason: String) -> Result<Option<i32>> {
     let message = format!("error: {reason}");
     if !ctx.json {
-        eprintln!("{message}\n\n{}", help(path))
+        eprint!("{message}\n\n{}", help(path))
     }
     if !path.is_empty() {
         return Ok(Some(1));
@@ -39,11 +39,115 @@ fn show(ctx: &Ctx) -> Result<Option<i32>> {
     }
     Ok(Some(0))
 }
+// A command that also has a handler (content snapshot) accepts operands
+// directly. Only command groups implicitly register the help subcommand.
+fn group(path: &str) -> bool {
+    !CATALOG["tree"][path]["children"]
+        .as_array()
+        .unwrap()
+        .is_empty()
+        && !CATALOG["spec"]["commands"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|cmd| cmd["path"] == path)
+}
+fn missing_command(ctx: &Ctx) -> Result<Option<i32>> {
+    if !ctx.json {
+        eprint!("{}", help(&ctx.path));
+    }
+    if ctx.path.is_empty() {
+        return Err(
+            Error::invalid("(outputHelp)").details(json!({"commanderCode":"commander.help"}))
+        );
+    }
+    Ok(Some(1))
+}
+
+// Match the previous CLI's typo hints, including adjacent transpositions.
+// Bound both dimensions by the catalog entry before allocating any rows.
+fn typo_distance(typed: &str, candidate: &str) -> Option<usize> {
+    let target: Vec<_> = candidate.encode_utf16().collect();
+    let n = target.len();
+    if n <= 1 || typed.len() > 3 * (n + 3) {
+        return None;
+    }
+    let input: Vec<_> = typed.encode_utf16().collect();
+    if input.len().abs_diff(n) > 3 {
+        return None;
+    }
+    let mut previous: Vec<_> = (0..=n).collect();
+    let mut older = previous.clone();
+    for (i, ch) in input.iter().enumerate() {
+        let mut current = vec![i + 1];
+        for (j, expected) in target.iter().enumerate() {
+            let mut cost = (previous[j] + usize::from(ch != expected))
+                .min(1 + current[j].min(previous[j + 1]));
+            if i > 0 && j > 0 && ch == &target[j - 1] && input[i - 1] == *expected {
+                cost = cost.min(older[j - 1] + 1);
+            }
+            current.push(cost);
+        }
+        older = previous;
+        previous = current;
+    }
+    let distance = previous[n];
+    (distance <= 3 && distance * 5 < 3 * n.max(input.len())).then_some(distance)
+}
+
+fn suggestion(path: &str, word: &str, option: bool) -> String {
+    let mut candidates = Vec::new();
+    let mut prefix = "";
+    let mut typed = word;
+    if option {
+        let Some(flag) = word.strip_prefix("--") else {
+            return String::new();
+        };
+        prefix = "--";
+        typed = flag;
+        candidates.push("help");
+        let mut parent = path;
+        loop {
+            candidates.extend(options(parent).map(name));
+            if parent.is_empty() {
+                break;
+            }
+            parent = parent.rsplit_once(' ').map_or("", |(p, _)| p);
+        }
+    } else {
+        candidates.extend(
+            CATALOG["tree"][path]["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter_map(Value::as_str),
+        );
+        if group(path) {
+            candidates.push("help");
+        }
+    }
+    let matches: Vec<_> = candidates
+        .iter()
+        .filter_map(|s| typo_distance(typed, s).map(|d| (d, s)))
+        .collect();
+    let Some(best) = matches.iter().map(|(d, _)| d).min() else {
+        return String::new();
+    };
+    let mut hints: Vec<_> = matches
+        .iter()
+        .filter(|(d, _)| d == best)
+        .map(|(_, s)| format!("{prefix}{s}"))
+        .collect();
+    hints.sort_by(|a, b| crate::locale_cmp(a, b));
+    hints.dedup();
+    let plural = if hints.len() > 1 { "one of " } else { "" };
+    format!("\n(Did you mean {plural}{}?)", hints.join(", "))
+}
+
 pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
     let tree = &CATALOG["tree"];
     let mut tokens = argv.iter();
     let mut literal = false;
-    let mut help_command = false;
     while let Some(arg) = tokens.next() {
         if !literal {
             match arg.as_str() {
@@ -58,9 +162,20 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
                     }
                     return Ok(Some(0));
                 }
-                "help" if !tree[&ctx.path]["children"].as_array().unwrap().is_empty() => {
-                    help_command = true;
-                    continue;
+                "help" if group(&ctx.path) => {
+                    if let Some(sub) = tokens.find(|token| !token.starts_with('-')) {
+                        let path = join(&ctx.path, sub);
+                        if !tree[&ctx.path]["children"]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .any(|name| name == sub.as_str())
+                        {
+                            return missing_command(ctx);
+                        }
+                        ctx.path = path;
+                    }
+                    return show(ctx);
                 }
                 _ => {}
             }
@@ -88,7 +203,7 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
                         ctx,
                         &ctx.path,
                         "unknownOption",
-                        format!("unknown option '{arg}'"),
+                        format!("unknown option '{arg}'{}", suggestion(&ctx.path, arg, true)),
                     );
                 };
                 let v = if flags(opt).contains('<') {
@@ -108,32 +223,27 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
                 continue;
             }
             let path = join(&ctx.path, arg);
-            if tree.get(&path).is_some() && ctx.args.is_empty() {
+            if !arg.contains(' ') && tree.get(&path).is_some() && ctx.args.is_empty() {
                 ctx.path = path;
                 continue;
             }
-            if !tree[&ctx.path]["children"].as_array().unwrap().is_empty()
-                && ctx.path != "content snapshot"
-            {
+            if group(&ctx.path) {
                 return failure(
                     ctx,
                     &ctx.path,
                     "unknownCommand",
-                    format!("unknown command '{arg}'"),
+                    format!(
+                        "unknown command '{arg}'{}",
+                        suggestion(&ctx.path, arg, false)
+                    ),
                 );
             }
         }
         ctx.args.push(arg.clone());
     }
-    if help_command {
-        return show(ctx);
-    }
     let cmd = &tree[&ctx.path];
-    if !cmd["children"].as_array().unwrap().is_empty() && ctx.path != "content snapshot" {
-        if !ctx.json {
-            eprint!("{}", help(&ctx.path))
-        }
-        return Ok(Some(1));
+    if group(&ctx.path) {
+        return missing_command(ctx);
     }
     for opt in options("").chain(options(&ctx.path)) {
         if let Some(v) = opt["default"].as_str() {
@@ -175,7 +285,7 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
                 "too many arguments for '{command}'. Expected {n} argument{} but got {}: {}.",
                 if n == 1 { "" } else { "s" },
                 ctx.args.len(),
-                ctx.args[n..].join(" ")
+                ctx.args[n..].join(", ")
             ),
         );
     }

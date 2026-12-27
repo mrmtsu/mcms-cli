@@ -225,3 +225,54 @@ fn default_docs_do_not_need_a_process_and_never_trust_corrupt_cache() {
             .contains("SHA-512")
     );
 }
+
+#[test]
+fn parser_preserves_root_errors_suggestions_and_nested_help() {
+    let dir = tempfile::tempdir().unwrap();
+    let invoke = |args: &[&str], exit| {
+        let out = common::isolated(env!("CARGO_BIN_EXE_microcms"), dir.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert_eq!(out.status.code(), Some(exit));
+        out
+    };
+    let registry: Value = serde_json::from_str(include_str!("../assets/commands.json")).unwrap();
+    let help = |path: &str| registry["tree"][path]["help"].as_str().unwrap();
+    assert_eq!(
+        invoke(&[], 2).stderr,
+        format!("{}[INVALID_INPUT] (outputHelp)\n", help("")).as_bytes()
+    );
+    for (arg, message) in [
+        (
+            "--jsno",
+            "error: unknown option '--jsno'\n(Did you mean --json?)",
+        ),
+        (
+            "cont",
+            "error: unknown command 'cont'\n(Did you mean one of config, content?)",
+        ),
+    ] {
+        let out = invoke(&[arg, "--json"], 2);
+        assert!(out.stdout.is_empty());
+        let result: Value = serde_json::from_slice(&out.stderr).unwrap();
+        assert_eq!(result["ok"], false);
+        assert_eq!(result["error"]["message"], message);
+    }
+    assert_eq!(
+        invoke(&["help", "content", "list"], 0).stdout,
+        help("content").as_bytes()
+    );
+    assert_eq!(
+        invoke(&["content", "help", "list"], 0).stdout,
+        help("content list").as_bytes()
+    );
+    assert_eq!(
+        invoke(&["content", "gte"], 1).stderr,
+        format!(
+            "error: unknown command 'gte'\n(Did you mean get?)\n\n{}",
+            help("content")
+        )
+        .as_bytes()
+    );
+}

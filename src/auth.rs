@@ -207,7 +207,7 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
     if ctx.has("plain") && ctx.has("table") {
         return Err(Error::invalid("Use either --plain or --table, not both"));
     }
-    if ctx.json && (ctx.has("plain") || ctx.has("table")) {
+    if ctx.has("json") && (ctx.has("plain") || ctx.has("table")) {
         return Err(Error::invalid(
             "--json cannot be combined with --plain or --table",
         ));
@@ -233,6 +233,10 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
             ));
         }
     }
+    // Fallback errors follow raw argv. Parsed options distinguish a literal
+    // "--json" field name from the actual output flag.
+    ctx.json = ctx.has("json");
+    ctx.verbose = ctx.has("verbose");
     Ok(())
 }
 fn doctor(ctx: &Ctx) -> Value {

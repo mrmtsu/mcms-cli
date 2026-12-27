@@ -35,6 +35,49 @@ examples={
 'media upload':'item.json --dry-run','media delete':'--url https://example.org/a.png --dry-run',
 'schema pull':'--out pulled.json','schema diff':'--baseline schema.json','schema diagram':'--format mermaid','types generate':'--schema schema.json --out types.d.ts','types sync':'--out synced.d.ts',
 'validate':'notes --file item.json','docs get':'--category manual --file はじめに.md','search':'schema --scope spec','task suggest':'delete','task guide':'content-delete'}
+# Exercise the handler's own error in addition to global option validation.
+# Reads without a failing handler are checked separately against loopback HTTP.
+invalid = {
+    'auth login': '--api-key-stdin --prompt',
+    'auth status': '--profile ../bad',
+    'auth profile add': 'name --service-domain /bad',
+    'auth profile use': 'absent',
+    'auth profile remove': 'absent',
+    'api create': '--file missing.json --dry-run',
+    'completion install': 'unknown-shell',
+    'content pull': 'notes --out tree --format unknown',
+    'content list': 'notes --limit 0',
+    'content get': 'notes missing',
+    'content doctor': '--rules missing.json',
+    'content snapshot diff': 'missing.json snapshot.json',
+    'content references': 'notes a --snapshot missing.json',
+    'content merge-plan': 'notes --from a --to a',
+    'content graph': '--snapshot missing.json',
+    'content diff': 'notes missing --draft-key dk',
+    'content import': 'notes --file missing.json --dry-run',
+    'content bulk': '--file missing.json --dry-run',
+    'content export': 'notes --out export.json --format unknown',
+    'content create': 'notes --file missing.json --dry-run',
+    'content update': 'notes a --file missing.json --dry-run',
+    'content status set': 'notes a --status unknown --dry-run',
+    'content meta list': 'notes --limit 0',
+    'media list': '--limit 0',
+    'media unused': '--max-examples -1',
+    'media upload': 'missing.jpg --dry-run',
+    'media delete': '--url invalid --dry-run',
+    'schema pull': '--out pull.json --format unknown',
+    'schema diff': '--baseline missing.json',
+    'schema relations': '--format unknown',
+    'schema diagram': '--format unknown',
+    'types generate': '--schema missing.json --out types.d.ts',
+    'validate': 'notes --file missing.json',
+    'docs get': '--category manual --file はじめに.md --max-chars 0',
+    'docs list': '--source unknown',
+    'search': 'a --scope unknown',
+    'task suggest': 'delete --limit 0',
+    'task guide': 'unknown-task',
+}
+
 class ReadOnly(BaseHTTPRequestHandler):
     def log_message(self,*_): pass
     def do_GET(self):
@@ -73,7 +116,7 @@ def run(folder,bin,args,bad=False):
     files={str(p.relative_to(folder)):freeze(p.read_text().replace(str(folder),'$ROOT')) if p.is_file() else None for p in folder.rglob('*')}
     return (raw.returncode,*values,files,server.log)
 
-def exercise(base,args,bad=False):
+def exercise(base,args,bad=False, *, status=None):
     result=[]
     for i,b in enumerate(([NODE,str(OLD)],[str(NEW)])):
         with tempfile.TemporaryDirectory() as p:
@@ -88,6 +131,9 @@ def exercise(base,args,bad=False):
                 raise ValueError(f'{name} {dif}')
             off=next((i for i,(l,r) in enumerate(zip(str(x),str(y))) if l!=r),0)
             raise ValueError(f'{name}: {str(x)[off:off+100]!r} vs {str(y)[off:off+100]!r}')
+    if status is not None:
+        assert a[0]==status,(args,a[0])
+        return
     if a[0]!=(2 if bad else 0):raise ValueError(f'unexpected status {a[0]} {a[2][:150]}')
     if '--json' in args and args[:2]!=['completion','endpoints']:assert json.loads(a[2 if bad else 1])['ok'] is (not bad)
 
@@ -103,13 +149,31 @@ def check(root):
         for bad in (False,True):
             try:exercise(root,args+(['--retry','11'] if bad else []),bad)
             except Exception as e:failures.append((path,bad,str(e)))
+        if path in invalid:
+            try: exercise(root,path.split()+split(invalid[path])+['--json'],True)
+            except Exception as e: failures.append((path, 'specific', str(e)))
         print(path, 'FAIL' if failures and failures[-1][0]==path else 'PASS')
     for path in CATALOG['tree']:
         exercise(root,path.split()+['--help'])
     for args in [['--profile','local','--json','content','get','notes','a'],['content','--plain','list','notes','--select=id,title'],['content','list','notes','--table','--select','title,id'],['--json','--retry=1','content','list','notes'],['task','suggest','ｄｅｌｅｔｅ','--json'],['content','list','notes','--no-color']]:
         exercise(root,args)
+    parser_cases = {
+        '': 2, '--json': 2, '--json --verbose': 2, 'help': 0,
+        'help unknown --json --verbose': 2, 'help content list': 0,
+        'content help list': 0, 'content help bad': 1, 'content --json': 1,
+        'content snapshot help diff': 1, 'content gte': 1, 'content list -x': 1,
+        'content list --wat': 1, 'spec --jsno': 1, '--jsno --json --verbose': 2,
+        'copntent --json': 2, 'cont --json': 2, '--hepl --json': 2,
+        'spec --select': 2, 'spec --select --json --plain': 0,
+        'spec extra': 1, 'spec --json --select': 2, 'auth profile help add': 0,
+        '--foo=arg --json': 2, 'task foo': 1, 'content list --unknown --json': 1,
+    }
+    for string, code in parser_cases.items():
+        try: exercise(root,split(string),code!=0,status=code)
+        except Exception as e: failures.append((string, 'parser', str(e)))
     if failures:raise SystemExit(str(failures))
-    print(len(SPEC),'paths × success + invalid input,',len(CATALOG['tree']),'help screens, 6 global/output cases')
+    assert set(invalid) <= {c['path'] for c in SPEC}
+    print(len(SPEC),'paths × success + invalid input,',len(invalid),'specific failures,',len(CATALOG['tree']),'help screens, 6 global/output cases,',len(parser_cases),'parser cases')
 if __name__=='__main__':
     with HTTPServer(('127.0.0.1',0),ReadOnly) as server,tempfile.TemporaryDirectory() as base:
         origin=f'http://127.0.0.1:{server.server_port}'
