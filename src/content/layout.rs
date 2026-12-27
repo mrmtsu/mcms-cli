@@ -71,7 +71,7 @@ pub(super) struct Layout {
 }
 
 // Service-provided endpoint names and response IDs must be single path components.
-fn check_name(name: &str) -> Result<()> {
+pub(super) fn check_name(name: &str) -> Result<()> {
     if matches!(name, "" | "." | "..") || name.contains(['/', '\\', ':', '\0']) {
         return Err(Error::invalid(format!(
             "Unsafe managed path component: {name}"

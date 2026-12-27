@@ -95,6 +95,67 @@ fn invalid_manifest_cannot_turn_an_update_into_a_create() {
     assert_eq!(s.read("managed/schema/notes.json")["keep"], "untouched");
 }
 
+#[test]
+fn empty_explicit_filters_cannot_expand_a_push_to_every_record() {
+    let s = Sandbox::legacy();
+    s.save(
+        "managed/notes/records/a.json",
+        &json!({"title":"local edit"}),
+    );
+    s.assert_rejected(&["push", "", "--dir", "managed"], "Endpoint");
+    s.assert_rejected(&["push", "notes", "--dir", ""], "--dir");
+    for (option, value) in [
+        ("--id", ""),
+        ("--ids", ""),
+        ("--ids", " , "),
+        ("--endpoints", ""),
+        ("--endpoints", " , "),
+    ] {
+        s.assert_rejected(&["push", "--dir", "managed", option, value], option);
+        s.assert_rejected(
+            &[
+                "push",
+                "--dir",
+                "managed",
+                option,
+                value,
+                "--execute",
+                "--force",
+            ],
+            option,
+        );
+    }
+}
+
+#[test]
+fn full_pull_cannot_turn_a_missing_remote_record_into_a_local_create() {
+    let s = Sandbox::legacy();
+    let mut store = s.read("store.json");
+    store["endpoints"]["notes"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("a");
+    s.save("store.json", &store);
+    s.save("managed/schema/notes.json", &json!({"keep":"local schema"}));
+    s.save(
+        "managed/notes/records/b.json",
+        &json!({"title":"local edit"}),
+    );
+    let files = [
+        "managed/schema/notes.json",
+        "managed/notes/_manifest.json",
+        "managed/notes/records/a.json",
+        "managed/notes/records/b.json",
+    ];
+    let snapshot = || files.map(|path| fs::read(s.dir().join(path)).unwrap());
+    let before = snapshot();
+    s.assert_rejected(&["pull", "notes", "--out", "managed"], "notes/a");
+    assert_eq!(snapshot(), before);
+    let preview = s.run(&["push", "notes", "--dir", "managed", "--only-changed"], 0);
+    assert_eq!(preview["endpoints"][0]["counts"]["create"], 0);
+    assert_eq!(preview["endpoints"][0]["counts"]["update"], 1);
+}
+
 #[cfg(unix)]
 #[test]
 fn symlinked_record_cannot_hide_a_delete_conflict() {

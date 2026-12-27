@@ -3,26 +3,28 @@
 use super::layout::{self, Layout, Local, Manifest};
 use super::{Requests, aggregate_recovery, api_error, list_all, nonempty, read, recovery};
 use crate::{Ctx, Error, Output, Result, client, locale_cmp, now, schema};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs};
 
-fn csv(option: Option<&str>) -> Vec<String> {
-    option
-        .unwrap_or_default()
+fn csv(name: &str, value: &str) -> Result<Vec<String>> {
+    let items: Vec<_> = value
         .split(',')
         .map(str::trim)
         .filter(|s| !s.is_empty())
         .map(str::to_owned)
         .collect::<IndexSet<_>>()
         .into_iter()
-        .collect()
+        .collect();
+    if items.is_empty() {
+        return Err(Error::invalid(format!("--{name} must not be empty.")));
+    }
+    Ok(items)
 }
 
 fn selectors(ctx: &Ctx) -> Result<Vec<String>> {
-    let ids = ctx.get("ids").filter(|s| !s.is_empty());
-    if let Some(id) = ctx.get("id").filter(|s| !s.is_empty()) {
-        if ids.is_some() {
+    if let Some(id) = ctx.get("id") {
+        if ctx.has("ids") {
             return Err(Error::invalid("Do not pass --id together with --ids."));
         }
         if id.trim().is_empty() {
@@ -30,23 +32,28 @@ fn selectors(ctx: &Ctx) -> Result<Vec<String>> {
         }
         return Ok(vec![id.trim().to_owned()]);
     }
-    Ok(csv(ids))
+    match ctx.get("ids") {
+        Some(value) => csv("ids", value),
+        None => Ok(Vec::new()),
+    }
 }
 
 fn endpoints(ctx: &Ctx, endpoint: &str, dir: &str) -> Result<Vec<String>> {
-    let option = ctx.get("endpoints").filter(|s| !s.is_empty());
-    if !endpoint.is_empty() {
-        if option.is_some() {
+    if !ctx.args.is_empty() {
+        if endpoint.trim().is_empty() {
+            return Err(Error::invalid("Endpoint must not be empty."));
+        }
+        if ctx.has("endpoints") {
             return Err(Error::invalid(
                 "Do not pass [endpoint] together with --endpoints.",
             ));
         }
         return Ok(vec![endpoint.into()]);
     }
-    let mut names = csv(option);
-    if !names.is_empty() {
-        return Ok(names);
+    if let Some(value) = ctx.get("endpoints") {
+        return csv("endpoints", value);
     }
+    let mut names = Vec::new();
     if let Ok(entries) = fs::read_dir(dir) {
         for entry in entries {
             let entry = entry?;
@@ -132,8 +139,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     for name in targets {
         let paths = Layout::new(out, &name)?;
         let info = fetch_schema(ctx, &name, &mut requests)?;
-        let (existing, _) = paths.load()?;
-        paths.save_schema(&info)?;
+        let (existing, locals) = paths.load()?;
         let time = now();
         let records: Vec<_> = if full {
             let mut page = requests.track(list_all(ctx, &name, &json!({}))?);
@@ -151,19 +157,38 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                 .collect::<Result<_>>()?
         };
         let count = records.len();
+        let mut incoming = IndexMap::with_capacity(count);
         let mut manifest = Manifest::new(&name);
-        if !full {
-            manifest.records = existing.records
-        }
-        for item in records {
+        for item in &records {
             let id = nonempty(&item["id"]).ok_or_else(|| {
                 api_error(format!(
                     "Content response did not include id for endpoint: {name}"
                 ))
             })?;
-            let normalized = layout::payload(&info, &item);
+            layout::check_name(id)?;
+            if incoming.insert(id, item).is_some() {
+                return Err(api_error(format!("Duplicate content id: {name}/{id}")));
+            }
+        }
+        if full {
+            // Removing a manifest entry while leaving its record on disk
+            // would make the next push recreate the missing remote record.
+            for local in &locals {
+                let id = local.id.as_str();
+                if existing.records.contains_key(id) && !incoming.contains_key(id) {
+                    return Err(Error::invalid(format!(
+                        "Previously managed record missing from full pull: {name}/{id}. Check content sync-status or pull into a new directory."
+                    )));
+                }
+            }
+        } else {
+            manifest.records = existing.records
+        }
+        paths.save_schema(&info)?;
+        for (id, item) in incoming {
+            let normalized = layout::payload(&info, item);
             paths.save_record(id, &normalized, None)?;
-            manifest.upsert(id, &normalized, &item);
+            manifest.upsert(id, &normalized, item);
         }
         manifest.save(&paths, &time)?;
         results.push(json!({"endpoint":name,"count":count,"manifestPath":paths.manifest,"schemaPath":paths.schema,"fullSync":full}));
@@ -439,7 +464,10 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
 }
 
 pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
-    let dir = ctx.get("dir").unwrap_or_default();
+    let dir = ctx
+        .get("dir")
+        .filter(|s| !s.is_empty())
+        .ok_or_else(|| Error::invalid("--dir must not be empty."))?;
     let names = endpoints(ctx, endpoint, dir)?;
     let ids = selectors(ctx)?;
     let operation = ctx.path.replace(' ', ".");
