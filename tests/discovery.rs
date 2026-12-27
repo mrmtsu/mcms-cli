@@ -226,6 +226,60 @@ fn default_docs_do_not_need_a_process_and_never_trust_corrupt_cache() {
     );
 }
 
+#[cfg(unix)]
+#[test]
+fn external_docs_accept_blank_lines_and_preserve_tool_errors() {
+    use std::os::unix::fs::PermissionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let home = temp.path();
+    let helper = home.join("mock-docs");
+    fs::write(&helper, r#"#!/bin/sh
+read -r init
+printf '\r\n%s\n' '{"id":1,"jsonrpc":"2.0","result":{}}'
+read -r notification
+read -r general
+printf '%s\n' '{"id":2,"jsonrpc":"2.0","result":"general"}'
+read -r query
+case "$query" in
+  *list_documents*) printf '%s\n' '{"id":3,"jsonrpc":"2.0","result":"{\"categories\":[{\"category\":\"sample\",\"files\":[\"Test.MD\"]}]}"}' ;;
+  *search_document*) printf '%s\n' '{"id":3,"jsonrpc":"2.0","error":{"message":"Not found","data":{"category":"sample"}}}' ;;
+esac
+"#).unwrap();
+    fs::set_permissions(&helper, fs::Permissions::from_mode(0o700)).unwrap();
+    let run = |args: &[&str]| {
+        common::isolated(env!("CARGO_BIN_EXE_microcms"), home)
+            .args(args)
+            .args(["--source", "mcp", "--json"])
+            .env("MICROCMS_DOC_MCP_COMMAND", &helper)
+            .output()
+            .unwrap()
+    };
+    let out = run(&["search", "test", "--scope", "docs"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let response: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(response["ok"], true);
+    assert_eq!(response["data"]["hits"][0]["title"], "Test");
+    let out = run(&[
+        "docs",
+        "get",
+        "--category",
+        "sample",
+        "--file",
+        "missing.md",
+    ]);
+    assert_eq!(out.status.code(), Some(2));
+    let response: Value = serde_json::from_slice(&out.stderr).unwrap();
+    assert_eq!(response["ok"], false);
+    assert_eq!(
+        response["error"]["message"],
+        r#"MCP tool call failed (search_document): Not found ({"category":"sample"})"#
+    );
+}
+
 #[test]
 fn parser_preserves_root_errors_suggestions_and_nested_help() {
     let dir = tempfile::tempdir().unwrap();

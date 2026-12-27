@@ -136,4 +136,3 @@ Choose the rendering technology from the runtime environment and the user's pref
 - Use `assets/commands.json` as the primary source of truth for command behavior.
 - Assume the JSON envelope contract: `ok/data/meta` for success, `ok/error/meta` for failure.
 - The packaged skill is derived from repository sources and should be regenerated, not hand-edited.
-

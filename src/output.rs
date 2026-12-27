@@ -139,13 +139,36 @@ fn quote(s: &str) -> String {
     } else {
         '\''
     };
-    let s = s
-        .replace('\\', "\\\\")
-        .replace(q, &format!("\\{q}"))
-        .replace('\n', "\\n")
-        .replace('\r', "\\r")
-        .replace('\t', "\\t");
-    format!("{q}{s}{q}")
+    let mut out = String::with_capacity(s.len() + 2);
+    out.push(q);
+    for c in s.chars() {
+        match c {
+            '\n' => out.push_str("\\n"),
+            '\r' => out.push_str("\\r"),
+            '\t' => out.push_str("\\t"),
+            '\u{8}' => out.push_str("\\b"),
+            '\u{c}' => out.push_str("\\f"),
+            c if c.is_control() => out.push_str(&format!("\\x{:02X}", c as u32)),
+            _ => {
+                if c == q || c == '\\' {
+                    out.push('\\');
+                }
+                out.push(c);
+            }
+        }
+    }
+    out.push(q);
+    out
+}
+
+fn inspect_len(text: &str) -> usize {
+    // quote escapes input control characters. Only our own color codes remain.
+    let mut chunks = text.split('\x1b');
+    let mut width = len(chunks.next().unwrap_or_default());
+    for chunk in chunks {
+        width += len(chunk.split_once('m').map_or(chunk, |(_, visible)| visible));
+    }
+    width
 }
 fn inspect(v: &Value, depth: usize, color: bool) -> String {
     let style = |s: String, c: u8| {
@@ -193,10 +216,39 @@ fn inspect(v: &Value, depth: usize, color: bool) -> String {
         return format!("{l}{r}");
     }
     let short = format!("{l} {} {r}", parts.join(", "));
-    if !short.contains('\n') && len(&short) + depth * 2 <= 80 {
+    // Node's compact inspect reserves nine additional units within breakLength.
+    if !short.contains('\n') && inspect_len(&short) + depth * 2 + 9 <= 80 {
         return short;
     }
     let indent = "  ".repeat(depth);
     let body = parts.join(&format!(",\n{indent}  "));
     format!("{l}\n{indent}  {body}\n{indent}{r}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn inspect_wraps_by_visible_length_in_both_color_modes() {
+        let rows = json!([{"id": "a", "title": "A"}, {"id": "b", "title": "B"}]);
+        let styled = inspect(&rows, 1, true);
+        assert!(styled.contains("\x1b[32m'a'\x1b[39m"));
+        assert!(!styled.contains('\n'));
+        for color in [false, true] {
+            // Measured with the legacy CLI's Node 24 util.inspect options.
+            let title = |n| inspect(&json!({"title": "x".repeat(n)}), 0, color);
+            assert!(!title(58).contains('\n'));
+            assert!(title(59).contains('\n'));
+        }
+    }
+
+    #[test]
+    fn inspect_escapes_control_sequences_from_keys_and_values() {
+        let row = json!({"\x1b[2J": "\x1b[31mhello\u{9b}\u{8}\u{c}"});
+        assert_eq!(
+            inspect(&row, 0, false),
+            r"{ '\x1B[2J': '\x1B[31mhello\x9B\b\f' }"
+        );
+    }
 }

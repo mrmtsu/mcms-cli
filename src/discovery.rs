@@ -85,7 +85,7 @@ pub fn skill() -> String {
         .map(|t| text(&guide(t, true)["markdown"]).to_owned())
         .collect::<Vec<_>>()
         .join("\n\n");
-    let template = include_str!("../assets/skill.md");
+    let template = concat!(include_str!("../assets/skill.md"), "\n");
     for line in template.lines().filter_map(|s| s.strip_prefix("microcms ")) {
         assert!(
             CATALOG["spec"]["commands"]
@@ -217,7 +217,10 @@ fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
         let mut p = Provider::new(source)?;
         resolved = p.source;
         for (cat, file) in p.list(category, 200)? {
-            let title = file.strip_suffix(".md").unwrap_or(&file);
+            let title = file
+                .rsplit_once('.')
+                .filter(|(_, ext)| ext.eq_ignore_ascii_case("md"))
+                .map_or(file.as_str(), |(name, _)| name);
             hits.push(json!({"kind":"doc","title":title,"ref":format!("{cat}/{file}"),"snippet":format!("{cat} {file}"),"score":0,"source":resolved,"category":cat,"filename":file,"recommendedCommands":[format!("microcms docs get --category {cat} --file \"{file}\" --json"),format!("microcms search \"{title}\" --scope docs --category {cat} --json")]}))
         }
         warnings = p.warnings;

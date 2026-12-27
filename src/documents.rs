@@ -52,7 +52,7 @@ impl Provider {
                 ));
             }
             for row in result["categories"].as_array().into_iter().flatten() {
-                if let Some(cat) = row["category"].as_str() {
+                if let Some(cat) = row["category"].as_str().filter(|cat| !cat.is_empty()) {
                     add(&mut docs, cat, &row["files"])
                 }
             }
@@ -220,23 +220,29 @@ impl Drop for Rpc {
         let _ = self.child.wait();
     }
 }
-fn frame(input: &mut impl BufRead) -> Option<Value> {
+const MAX_FRAME: u64 = 16_777_216;
+
+fn frame_line(input: &mut impl BufRead) -> Option<String> {
     let mut line = String::new();
-    if input.read_line(&mut line).ok()? == 0 {
-        return None;
+    let size = input
+        .by_ref()
+        .take(MAX_FRAME + 1)
+        .read_line(&mut line)
+        .ok()?;
+    (size != 0 && size as u64 <= MAX_FRAME).then_some(line)
+}
+
+fn frame(input: &mut impl BufRead) -> Option<Value> {
+    let mut line = frame_line(input)?;
+    while line.trim().is_empty() {
+        line = frame_line(input)?;
     }
     if line.to_lowercase().starts_with("content-length:") {
         let size: usize = line.split_once(':')?.1.trim().parse().ok()?;
-        if size > 16_777_216 {
+        if size as u64 > MAX_FRAME {
             return None;
         }
-        loop {
-            line.clear();
-            input.read_line(&mut line).ok()?;
-            if line.trim().is_empty() {
-                break;
-            }
-        }
+        while !frame_line(input)?.trim().is_empty() {}
         let mut data = vec![0; size];
         input.read_exact(&mut data).ok()?;
         serde_json::from_slice(&data).ok()
@@ -244,6 +250,7 @@ fn frame(input: &mut impl BufRead) -> Option<Value> {
         serde_json::from_str(&line).ok()
     }
 }
+
 impl Rpc {
     fn launch_error(command: &str, err: std::io::Error) -> Error {
         let reason = if err.kind() == std::io::ErrorKind::NotFound {
@@ -257,12 +264,14 @@ impl Rpc {
     }
 
     fn open(command: &str) -> Result<Self> {
-        let mut cmd = if matches!(
-            std::path::Path::new(command)
-                .extension()
-                .and_then(|s| s.to_str()),
-            Some("js" | "mjs" | "cjs")
-        ) {
+        let extension = std::path::Path::new(command)
+            .extension()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        let mut cmd = if ["js", "mjs", "cjs"]
+            .iter()
+            .any(|ext| extension.eq_ignore_ascii_case(ext))
+        {
             let mut cmd = Command::new("node");
             cmd.arg(command);
             cmd
@@ -341,7 +350,14 @@ impl Rpc {
             if reply["id"] != self.seq {
                 continue;
             }
-            if let Some(reason) = reply["error"]["message"].as_str() {
+            if let Some(error) = reply.get("error").filter(|err| !err.is_null()) {
+                let mut reason = error["message"]
+                    .as_str()
+                    .unwrap_or("MCP request failed")
+                    .to_owned();
+                if let Some(data) = error.get("data") {
+                    reason.push_str(&format!(" ({})", crate::js_json::compact_json(data)));
+                }
                 return Err(Error::invalid(reason));
             }
             return Ok(reply["result"].take());
@@ -367,5 +383,28 @@ impl Rpc {
             )));
         }
         Ok(text.join("\n"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_length_prefixed_and_line_delimited_frames_on_one_pipe() {
+        let first = r#"{"id":1,"result":"文書"}"#;
+        let wire = format!(
+            "\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{first}\r\n  \n{{\"id\":2}}\n",
+            first.len()
+        );
+        let mut input = wire.as_bytes();
+        assert_eq!(frame(&mut input).unwrap()["result"], "文書");
+        assert_eq!(frame(&mut input).unwrap()["id"], 2);
+        assert_eq!(frame(&mut input), None);
+        assert_eq!(
+            frame(&mut b"Content-Length: 16777217\r\n\r\n".as_slice()),
+            None
+        );
+        assert_eq!(frame(&mut b"Content-Length: 8\r\n\r\n{}".as_slice()), None);
     }
 }
