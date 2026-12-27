@@ -29,15 +29,15 @@ pub fn read(account: &str, verbose: bool) -> Option<String> {
         let mut c = Command::new(bin);
         c.args(["find-generic-password", "-s", SERVICE, "-a", account, "-w"]);
         c
-    } else if let Some(bin) = secret_tool() {
-        let mut c = Command::new(bin);
-        c.args(["lookup", "service", SERVICE, "account", account]);
-        c
     } else {
         #[cfg(windows)]
         return windows::read(account);
         #[cfg(not(windows))]
-        return None;
+        {
+            let mut c = Command::new(secret_tool()?);
+            c.args(["lookup", "service", SERVICE, "account", account]);
+            c
+        }
     };
     let out = cmd.stdin(Stdio::null()).output().ok()?;
     if !out.status.success() {

@@ -229,6 +229,15 @@ fn replay(c: &Value, exe: &str) -> std::result::Result<bool, String> {
     let args: Vec<String> = serde_json::from_value(c["args"].clone()).unwrap();
     let home = translate(c["configRoot"].as_str().unwrap());
     let home = Path::new(&home);
+    // Docker's x86 emulator creates empty cache directories at exec time.
+    // Seed them before measuring the delta. Contents and removals still count.
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    let before = {
+        fs::create_dir_all(home.join(".cache/rosetta")).unwrap();
+        let mut initial = Tree::new();
+        capture(base, base, &mut initial);
+        initial
+    };
     let mut cmd = if args.starts_with(&["content".into(), "doctor".into()]) {
         let mut test = common::isolated(&script, home);
         test.arg("--fixed-clock");

@@ -61,6 +61,9 @@ def invoke(binary, root, args, *, code=0, ok=True):
     env = {key: os.environ[key] for key in ("SystemRoot",) if key in os.environ}
     env.update(HOME=str(root), USERPROFILE=str(root),
                MICROCMS_CLI_CONFIG_HOME=str(root), MICROCMS_API_KEY=KEY,
+               MCMS_CLI_SECURITY_COMMAND=str(root / "no-security"),
+               MICROCMS_MANAGEMENT_API_BASE_URL="http://127.0.0.1:1",
+               MICROCMS_CONTENT_API_BASE_URL="http://127.0.0.1:1",
                MICROCMS_CONTENT_MOCK_FILE=str(root / "store.json"),
                MICROCMS_SERVICE_DOMAIN="mock")
     result = subprocess.run([*binary, "content", *args, "--json"],

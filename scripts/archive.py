@@ -144,9 +144,21 @@ def main():
         check=work/'consumer'
         check.mkdir()
         if windows:
-            with zipfile.ZipFile(path) as z: z.extractall(check)
+            with zipfile.ZipFile(path) as z:
+                assert z.namelist() == list(files)
+                for name in files:
+                    (check/name).write_bytes(z.read(name))
         else:
-            with tarfile.open(path) as tar: tar.extractall(check,filter='data')
+            # The writer produces exactly these regular files. Read by trusted
+            # name, even on Python versions without tarfile's extraction filter.
+            with tarfile.open(path) as tar:
+                assert tar.getnames() == list(files)
+                for name in files:
+                    member = tar.getmember(name)
+                    assert member.isfile()
+                    assert member.mode == (0o755 if name == program else 0o644)
+                    (check/name).write_bytes(tar.extractfile(member).read())
+                    (check/name).chmod(member.mode)
         assert all((check/name).read_bytes()==data for name,data in files.items())
         smoke(check/program,version)
     manifest={'sourceSha':source,'version':version,'target':host,'rustc':command('rustc','-V'),

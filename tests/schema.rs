@@ -59,7 +59,10 @@ fn schema_cli_matches_typescript_envelopes_exit_codes_and_artifacts() {
         serde_json::from_str(include_str!("fixtures/schema/cases.json")).unwrap();
     for case in cases {
         let temp = tempfile::tempdir().unwrap();
-        let home = temp.path();
+        // Keep runtime caches in HOME apart from generated schema artifacts.
+        let work = temp.path().join("work");
+        fs::create_dir(&work).unwrap();
+        let home = work.as_path();
         fs::write(home.join("store.json"), STORE).unwrap();
         let input = match &case["input"] {
             Value::Null => None,
@@ -76,7 +79,8 @@ fn schema_cli_matches_typescript_envelopes_exit_codes_and_artifacts() {
             .map(|s| s.as_str().unwrap())
             .collect::<Vec<_>>();
         let mut cmd = common::isolated(env!("CARGO_BIN_EXE_microcms"), home);
-        cmd.args(&args)
+        cmd.env("HOME", temp.path())
+            .args(&args)
             .env("MICROCMS_CONTENT_MOCK_FILE", home.join("store.json"));
         if case["auth"] == true {
             cmd.env("MICROCMS_SERVICE_DOMAIN", "fixture")

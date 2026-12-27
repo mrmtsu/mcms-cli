@@ -245,6 +245,17 @@ fn frame(input: &mut impl BufRead) -> Option<Value> {
     }
 }
 impl Rpc {
+    fn launch_error(command: &str, err: std::io::Error) -> Error {
+        let reason = if err.kind() == std::io::ErrorKind::NotFound {
+            format!("spawn {command} ENOENT")
+        } else {
+            err.to_string()
+        };
+        Error::invalid(format!(
+            "MCP tool call failed (fetch_general): Failed to launch MCP server command \"{command}\": {reason}"
+        ))
+    }
+
     fn open(command: &str) -> Result<Self> {
         let mut cmd = if matches!(
             std::path::Path::new(command)
@@ -256,6 +267,15 @@ impl Rpc {
             cmd.arg(command);
             cmd
         } else {
+            // Under some process emulators, spawning a missing absolute path
+            // can appear to succeed until the first write to the child's pipe.
+            let path = std::path::Path::new(command);
+            if path.is_absolute() && matches!(path.try_exists(), Ok(false)) {
+                return Err(Self::launch_error(
+                    command,
+                    std::io::ErrorKind::NotFound.into(),
+                ));
+            }
             Command::new(command)
         };
         cmd.env_clear();
@@ -276,10 +296,12 @@ impl Rpc {
                 cmd.env(k, val);
             }
         }
-        let mut child=cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().map_err(|e|{
-            let reason=if e.kind()==std::io::ErrorKind::NotFound{format!("spawn {command} ENOENT")}else{e.to_string()};
-            Error::invalid(format!("MCP tool call failed (fetch_general): Failed to launch MCP server command \"{command}\": {reason}"))
-        })?;
+        let mut child = cmd
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .map_err(|err| Self::launch_error(command, err))?;
         let mut input = BufReader::new(child.stdout.take().unwrap());
         let (tx, read) = mpsc::sync_channel(8);
         std::thread::spawn(move || {

@@ -1,0 +1,33 @@
+# TypeScript 版との互換性
+
+比較元は公開版に #90 と #91 を加えた `e731cb05217e9088a27fa0724c2b1ec0b4bb80d2`。
+比較対象は `0.13.0-rc.1`。ここに挙げる変更は CLI の挙動であり、microCMS の製品仕様を示すものではない。
+
+## 変更点と確認方法
+
+| 場面 | 旧版の例 | Rust 版の例と理由 | 影響と試験 |
+|---|---|---|---|
+| 版の取得 | `spec --json` の `data.version` は `0.12.0` | `0.13.0-rc.1`。実際にビルドした版を返す | `meta.version` は両版とも `0.x`。版ごとに期待値を検査してから比較する。[paths.py](paths.py)、[discovery.rs](../tests/discovery.rs) |
+| 実行環境 | Node の最低パッチ版を起動時に検査 | 直接配布物にはこの処理がない。npm 版だけが薄い Node ランチャーを経由する | npm の optionalDependencies を省いた環境では再導入方法を案内する。[no-node.sh](../scripts/no-node.sh)、[pack.py](../npm/pack.py) |
+| 資格情報 | keytar がなく macOS でもない環境では `config doctor` が keytar 導入を勧めた | OS のストアや `--api-key-stdin`、Linux では `secret-tool` を案内する。macOS は security、Windows は Credential Manager を直接使用する | 保存先の名前は `mcms-cli` と `profile:work` または `service:mock` の組み合わせを維持。ストアの有無によって available と警告は変わる。[auth_compare.py](auth_compare.py)、[auth.rs](../tests/auth.rs) |
+| 文書一覧 | `docs list --source local --json` は空の一覧 | 0.2.5 の索引から85件。入れ子の1件も正確なパスで取得可能 | オフラインの一覧と検索が利用可能。空の一覧を前提にした呼出元は件数を確認する。[discovery.rs](../tests/discovery.rs)、[check_docs.py](check_docs.py) |
+| 文書本文 | 依存パッケージに同梱されたサーバーから `docs get` が本文を取得 | 本文の再配布許諾は確認できず、利用者の初回取得時に固定 tarball の SHA-512 を検証。未取得かつオフラインなら終了2とキャッシュ案内 | [事前準備](guide.ja.md) が必要。既存の `sourceResolved: "mcp"` はデータソース名として維持する。通常はプロセスを起動しない。明示した外部コマンドが JS の場合だけ Node が必要。[contract.rs](../tests/contract.rs) の偽プロセス、[check_docs.py](check_docs.py) |
+| 転送 | 307 を受けた旧版の GET と POST が別のループバック先へ進んだ | 3xx は追跡しない。資格情報と書き込み本文の転送を防ぐ | 自動転送を前提にしない。POST は `outcome: "unknown"` と `safeToRepeat: false`。確認してから再実行する。[http_compare.py](http_compare.py) |
+| エラー詳細 | API がキーを含む文をエラー本文に返すと、その値が詳細に残り得た | 例として `key=[redacted]` を返す。再試行診断の URL からクエリを除く | 詳細から認証情報を復元できると仮定しない。入力したコンテンツやファイル自体の機密性には引き続き注意する。[http.rs](../tests/http.rs) |
+| 管理ファイル | 外部の ID をファイル名に組み立て、移動先が既存でも上書きし得た | `../escaped`、区切り文字やコロンを含む名前、管理ファイルのリンク、不正なマニフェスト、作成後に別のローカル記録と衝突する ID を拒否する | 対象ファイルを確認し、修復する。作成済みなら `landedOperation` を確認し、重複作成を避ける。[layout.rs](../src/content/layout.rs)、[content_managed.rs](../tests/content_managed.rs) |
+| スキーマ図 | dagre が HTML 内のノード座標と経路を生成 | Rust の配置処理で横長・縦長の SVG を生成。座標、曲線、図全体の寸法が変わる | ラベル、順序、参照、エスケープ、操作スクリプトを保持。座標だけを検証後に置換する。[schema.rs](../tests/schema.rs)、[graph.rs](../src/schema/graph.rs) |
+| 端末の整形 | Node の `util.inspect` が幅に応じて折り返した | Rust で色とインデントを描画する | 複雑な入れ子や大きな配列では折り返しや色の位置まで同じとは限らない。機械処理は `--json` を使う。[output.rs](../src/output.rs)、[paths.py](paths.py) |
+
+## 維持した境界
+
+- 引数なしのトップレベルは終了2。例として `--json --verbose` だけなら
+  `error.details.commanderCode` は `commander.help`。一部のサブコマンドの
+  引数解析失敗は従来どおり終了1で、`--json` 指定時には出力が空になる。
+  補完の `completion endpoints` はシェル用のテキストを返す。
+- `--exit-code` 付きの差分検出や一部の bulk 結果では `ok: true` でも終了0とは限らない。
+  終了コード、出力先、`ok`、処理別の結果を個別に検査する。
+- API が書き込みを受理した直後の切断、結果不明のタイムアウト、取り込みの途中停止、
+  全件競合、更新後の読み戻し失敗を区別する。終了コードだけで再実行しない。
+  旧版に戻しても、不確定な書き込みの状態は変化しない。
+- POSIX の一時ディレクトリで profile、設定の権限、managed JSON、snapshot の読み書きを確認した。
+  [旧61テストファイルとの対応](test-map.md) と [実行結果・未実行環境](results.md) を参照。
