@@ -1,0 +1,253 @@
+{
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "rustc": "rustc 1.101.0 (4fe83d837 2026-12-22)\nbinary: rustc\ncommit-hash: 4fe83d837d4fb63f0c49e9bf5c74ea07cb8ced25\ncommit-date: 2026-12-22\nhost: aarch64-apple-darwin\nrelease: 1.101.0\nLLVM version: 23.1.8",
+  "baseline": "e731cb05217e9088a27fa0724c2b1ec0b4bb80d2",
+  "pr84": {
+    "commit": "4b98dab44da2d88599b0fc383899e1542758312e",
+    "changedFiles": 10,
+    "changes": {
+      ".github/workflows/ci.yml": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "M"
+      },
+      "CHANGELOG.ja.md": {
+        "additions": 6,
+        "deletions": 0,
+        "migrationStatus": "M"
+      },
+      "CHANGELOG.md": {
+        "additions": 6,
+        "deletions": 0,
+        "migrationStatus": "M"
+      },
+      "CONTRIBUTING.md": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "M"
+      },
+      "README.ja.md": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "M"
+      },
+      "README.md": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "M"
+      },
+      "package-lock.json": {
+        "additions": 7,
+        "deletions": 7,
+        "migrationStatus": "D"
+      },
+      "package.json": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "M"
+      },
+      "src/core/node-version.ts": {
+        "additions": 1,
+        "deletions": 1,
+        "migrationStatus": "D"
+      },
+      "tests/unit/node-version.test.ts": {
+        "additions": 2,
+        "deletions": 1,
+        "migrationStatus": "D"
+      }
+    },
+    "additions": 27,
+    "deletions": 14,
+    "scope": "Node 26.15.0 to 26.15.1 plus cross-spawn and semver. migrationStatus is git diff --name-status from the TS baseline to this checkout."
+  },
+  "simulation": {
+    "from": "24.24.0",
+    "to": "24.24.1",
+    "hypothetical": true
+  },
+  "rust": {
+    "version": "0.13.0-rc.1",
+    "scanScope": [
+      "src",
+      "Cargo.toml",
+      "Cargo.lock",
+      "npm",
+      "package.json",
+      "package-lock.json",
+      ".github/workflows",
+      "README.md",
+      "README.ja.md",
+      "CONTRIBUTING.md"
+    ],
+    "oldPatchPins": [],
+    "native": {
+      "requiredFileChanges": 0,
+      "inferredRedistributions": 0,
+      "binaryBytes": 8295136,
+      "binarySha256": "d3475a196a1b708f42d71f1251c6932d36929944b53755457fe11a501660479c",
+      "specOkWithoutNodeBeforeAndAfter": true,
+      "dependencies": {
+        "cargoLockSha256": "73737787b41ffc671cd5fbc60f8639d89371f20f35cd233af71289d2d5a38805",
+        "hostDirectNormal": 16,
+        "hostNormalNameVersionPairs": 131,
+        "lockedExternalIncludingBuildDevAndOtherTargets": 188,
+        "method": "cargo tree --locked --offline --edges normal on this host, excluding root. These crates are build inputs. They are not npm install counts."
+      }
+    },
+    "npm": {
+      "runtimeDependencies": 0,
+      "optionalPlatformPackages": 5,
+      "requiredLauncherChanges": 0,
+      "inferredPackageReleases": 0,
+      "userAction": "Update Node separately for the launcher. Direct installs skip Node."
+    },
+    "nodeJobs": {
+      "ci": {
+        "selector": "24.x",
+        "jobs": 2,
+        "requiredFileChangesWithFloatingSelector": 0,
+        "optionalExactPinDiff": [
+          "--- a/.github/workflows/ci.yml",
+          "+++ b/.github/workflows/ci.yml",
+          "@@ -88 +88 @@",
+          "-          node-version: '24.x'",
+          "+          node-version: '24.24.1'",
+          "@@ -116 +116 @@",
+          "-          node-version: '24.x'",
+          "+          node-version: '24.24.1'"
+        ]
+      },
+      "npm": {
+        "selector": "24",
+        "jobs": 2,
+        "requiredFileChangesWithFloatingSelector": 0,
+        "optionalExactPinDiff": [
+          "--- a/.github/workflows/npm.yml",
+          "+++ b/.github/workflows/npm.yml",
+          "@@ -64 +64 @@",
+          "-          node-version: '24'",
+          "+          node-version: '24.24.1'",
+          "@@ -96 +96 @@",
+          "-          node-version: '24'",
+          "+          node-version: '24.24.1'"
+        ]
+      }
+    },
+    "scope": "The transition comparison and npm smoke tests use ci.yml. npm.yml packages and publishes. Existing selectors admit a new patch but can select an older cached runtime. For an enforced patch, verify the runner version or pin explicitly as simulated. No job was dispatched. A Node-only update leaves native and npm artifacts unchanged. Security updates to compiled Rust dependencies may require rebuilding all platforms and redistributing binaries."
+  },
+  "tsInstall": {
+    "command": "npm ci --omit=dev --ignore-scripts --no-audit --no-fund",
+    "node": "v24.24.0",
+    "nodeExecutableBytes": 122846176,
+    "nodeExecutableSha256": "83f766c7d54f39f0f8f99bf6ae4364c1db505399c2fb270155d3d975d2789c37",
+    "npm": "11.21.3",
+    "packageVersion": "0.12.0",
+    "packageLockSha256": "6c53d452c2d3e4b53e63b2d6ea61dea67b563666fff30fd60bdfc77e50ca3435",
+    "directDependencies": 5,
+    "directOptionalDependencies": 1,
+    "installedPackageLocations": 135,
+    "uniqueNameVersionPairs": 134,
+    "regularFiles": 4150,
+    "nodeModulesBytes": 20760440,
+    "includedHiddenLockBytes": 60227,
+    "keytarInstalled": true,
+    "nativeBindingFiles": 0,
+    "method": "Logical bytes, including hidden lock, excluding symlinks, npm cache and CLI. Lifecycle scripts skipped. Optional native builds may increase the installed size. Node is shared and measured separately. npm itself is excluded."
+  },
+  "tsSimulation": {
+    "changedFiles": 10,
+    "changelogsIncluded": 2,
+    "diffs": {
+      ".github/workflows/ci.yml": [
+        "--- a/.github/workflows/ci.yml",
+        "+++ b/.github/workflows/ci.yml",
+        "@@ -17 +17 @@",
+        "-        node: [22.24.0, 24.24.0, 26.15.1]",
+        "+        node: [22.24.0, 24.24.1, 26.15.1]"
+      ],
+      "CHANGELOG.ja.md": [
+        "--- a/CHANGELOG.ja.md",
+        "+++ b/CHANGELOG.ja.md",
+        "@@ -8,0 +9,4 @@",
+        "+",
+        "+### セキュリティ",
+        "+",
+        "+- Node.js 24.x の最小対応バージョンを 24.24.1 に引き上げた。"
+      ],
+      "CHANGELOG.md": [
+        "--- a/CHANGELOG.md",
+        "+++ b/CHANGELOG.md",
+        "@@ -8,0 +9,4 @@",
+        "+",
+        "+### Security",
+        "+",
+        "+- Require Node.js 24.24.1 or newer on the 24.x line."
+      ],
+      "CONTRIBUTING.md": [
+        "--- a/CONTRIBUTING.md",
+        "+++ b/CONTRIBUTING.md",
+        "@@ -7 +7 @@",
+        "-1. Install a supported Node.js release: 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.1 or newer 26.x.",
+        "+1. Install a supported Node.js release: 22.24.0 or newer 22.x, 24.24.1 or newer 24.x, or 26.15.1 or newer 26.x."
+      ],
+      "README.ja.md": [
+        "--- a/README.ja.md",
+        "+++ b/README.ja.md",
+        "@@ -20 +20 @@",
+        "-前提は Node.js 22.24.0 以降の 22.x、24.24.0 以降の 24.x、または 26.15.1 以降の 26.x と、bash や zsh などのシェルです。",
+        "+前提は Node.js 22.24.0 以降の 22.x、24.24.1 以降の 24.x、または 26.15.1 以降の 26.x と、bash や zsh などのシェルです。"
+      ],
+      "README.md": [
+        "--- a/README.md",
+        "+++ b/README.md",
+        "@@ -20 +20 @@",
+        "-You need Node.js 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.1 or newer 26.x, and a shell such as bash or zsh.",
+        "+You need Node.js 22.24.0 or newer 22.x, 24.24.1 or newer 24.x, or 26.15.1 or newer 26.x, and a shell such as bash or zsh."
+      ],
+      "package-lock.json": [
+        "--- a/package-lock.json",
+        "+++ b/package-lock.json",
+        "@@ -30 +30 @@",
+        "-        \"node\": \"^22.24.0 || ^24.24.0 || ^26.15.1\"",
+        "+        \"node\": \"^22.24.0 || ^24.24.1 || ^26.15.1\""
+      ],
+      "package.json": [
+        "--- a/package.json",
+        "+++ b/package.json",
+        "@@ -29 +29 @@",
+        "-    \"node\": \"^22.24.0 || ^24.24.0 || ^26.15.1\"",
+        "+    \"node\": \"^22.24.0 || ^24.24.1 || ^26.15.1\""
+      ],
+      "src/core/node-version.ts": [
+        "--- a/src/core/node-version.ts",
+        "+++ b/src/core/node-version.ts",
+        "@@ -3 +3 @@",
+        "-  [24, [24, 0]],",
+        "+  [24, [24, 1]],"
+      ],
+      "tests/unit/node-version.test.ts": [
+        "--- a/tests/unit/node-version.test.ts",
+        "+++ b/tests/unit/node-version.test.ts",
+        "@@ -10 +10,2 @@",
+        "-    [\"24.24.0\", true],",
+        "+    [\"24.24.0\", false],",
+        "+    [\"24.24.1\", true],"
+      ]
+    },
+    "additions": 17,
+    "deletions": 8,
+    "isSupportedNodeVersion": {
+      "before": {
+        "24.24.0": true,
+        "24.24.1": true
+      },
+      "after": {
+        "24.24.0": false,
+        "24.24.1": true
+      }
+    },
+    "inferredNpmReleasesForNewGuard": 1,
+    "scope": "Hypothetical patch only. Real guard executed with version strings. Shipping the changed guard would require rebuilding and publishing the CLI. Users also update their Node runtime. No release or runtime update performed."
+  }
+}
