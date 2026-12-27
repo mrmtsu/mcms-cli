@@ -46,8 +46,11 @@ server state before repeating any write whose outcome was uncertain.
    matching `v<VERSION>` tag, explicit `publish`, and the protected environment.
    Publishing uses OIDC (Node ≥22.14.0 and npm ≥11.5.1) with the five native
    packages first. Prereleases use `next`. If publishing stops partway, inspect
-   the registry versions and integrity values before any retry. Published versions
-   cannot be overwritten.
+   the registry versions and integrity values before any retry. The workflow
+   preflights all six packages and skips a published version only if its
+   SHA-512 integrity matches the verified local tarball. A mismatch stops the
+   entire run before any new publication. Run `python3 -B npm/test_publish_plan.py`
+   for offline checks of partial releases using temporary package metadata.
 4. Public npm packages from a public repository can carry [npm provenance](https://docs.npmjs.com/generating-provenance-statements/).
    Inspect the package page for the expected workflow and source revision after
    publication. In a project with the local dependency and lockfile, run
@@ -87,7 +90,9 @@ Node.js なしで使えます。
    実際の公開には、版と一致する `v<VERSION>` タグ、明示的な `publish` 指定、保護環境の承認が必要です。
    OIDC での公開には Node 22.14.0 以上、npm 11.5.1 以上を使います。OS 別の 5 件を先に公開し、
    プレリリースでは `next` を使います。中断時は各版の公開状況と整合性を確認してください。
-   公開済みの版は上書きできません。
+   公開作業を再開すると、6 件を事前に照合し、公開済みで SHA-512 が一致するものだけを
+   スキップします。不一致があれば新たな公開を始める前に停止します。中断時の処理は
+   `python3 -B npm/test_publish_plan.py` で一時データを使ってオフライン検証できます。
 4. 公開リポジトリから公開パッケージを配布した後、[provenance](https://docs.npmjs.com/generating-provenance-statements/)
    のワークフローとコミットを npm 上で確認します。ローカル依存とロックファイルのあるプロジェクトで
    `npm audit signatures` を実行し、実行ファイルも検証済み直接配布版と照合します。

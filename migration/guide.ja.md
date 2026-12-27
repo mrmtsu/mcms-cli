@@ -14,10 +14,10 @@
 | 環境 | ターゲット | 確認状況 |
 | --- | --- | --- |
 | macOS Apple シリコン | `aarch64-apple-darwin` | 手元で実行済み |
-| macOS Intel | `x86_64-apple-darwin` | CI 対象 |
-| Linux x64 | `x86_64-unknown-linux-gnu` | CI 対象 |
-| Linux arm64 | `aarch64-unknown-linux-gnu` | CI 対象 |
-| Windows x64 | `x86_64-pc-windows-msvc` | CI 対象 |
+| macOS Intel | `x86_64-apple-darwin` | Apple シリコン上の Rosetta で実行済み |
+| Linux x64 | `x86_64-unknown-linux-gnu` | Debian 12 と Ubuntu 22.04 のコンテナでエミュレーション実行済み |
+| Linux arm64 | `aarch64-unknown-linux-gnu` | Debian 12 と Ubuntu 22.04 のコンテナで実行済み |
+| Windows x64 | `x86_64-pc-windows-msvc` | クロス環境で cargo check と Clippy を実施。Windows 上の実行は CI で確認予定 |
 
 Linux は [Ubuntu 22.04 の glibc 2.35](https://packages.ubuntu.com/jammy/libc6) をビルド環境として想定しています。古い libc と musl は
 未検証です。アーカイブには単一の実行ファイル、`LICENSE`、`THIRD_PARTY.md`、
@@ -95,7 +95,10 @@ microcms config doctor --json
 
 資格情報のサービス名は `mcms-cli`、アカウント名は `profile:<name>` と `service:<domain>` です。
 macOS は `/usr/bin/security`、Linux は `secret-tool` とロック解除済みの Secret Service、
-Windows は資格情報マネージャーを利用します。旧版との相互読み取りは隔離した代替環境で検証しました。
+Windows は資格情報マネージャーを利用します。新旧版の相互読み取りは隔離した代替環境で確認しました。
+Linux arm64 では一時的な GNOME Keyring 上で実際の keytar 7.9.0 と両形式のアカウントを
+相互に読み書きしました。macOS キーチェーンと Windows 資格情報マネージャーとの相互運用は
+未確認です。[検証結果](results.md) に詳細を記載しています。
 `apiKeyAvailable` が `false` なら選択したアカウントと OS の権限を確認します。
 必要に応じて `--api-key-stdin` を使うか、シークレット管理から `MICROCMS_API_KEY` を渡します。
 設定ファイル、シェル履歴、ログにはキーを残さないでください。

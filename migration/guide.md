@@ -16,10 +16,10 @@ You can run the new binary by absolute path before changing PATH.
 | Platform | Target | Test status |
 | --- | --- | --- |
 | macOS Apple silicon | `aarch64-apple-darwin` | Run locally |
-| macOS Intel | `x86_64-apple-darwin` | CI target |
-| Linux x64 | `x86_64-unknown-linux-gnu` | CI target |
-| Linux arm64 | `aarch64-unknown-linux-gnu` | CI target |
-| Windows x64 | `x86_64-pc-windows-msvc` | CI target |
+| macOS Intel | `x86_64-apple-darwin` | Run under Rosetta on Apple silicon |
+| Linux x64 | `x86_64-unknown-linux-gnu` | Run in emulated Debian 12 and Ubuntu 22.04 containers |
+| Linux arm64 | `aarch64-unknown-linux-gnu` | Run in Debian 12 and Ubuntu 22.04 containers |
+| Windows x64 | `x86_64-pc-windows-msvc` | Cross-checked with cargo check and Clippy. Execution pending on Windows CI |
 
 Linux builds target [Ubuntu 22.04 with glibc 2.35](https://packages.ubuntu.com/jammy/libc6). Older libc versions and
 musl remain unverified. Each archive contains one executable plus `LICENSE`,
@@ -101,7 +101,10 @@ take precedence over profile and service credentials.
 The OS service name remains `mcms-cli`. Accounts are `profile:<name>` and
 `service:<domain>`. macOS uses `/usr/bin/security`. Linux needs `secret-tool` and
 an unlocked Secret Service session for stored credentials. Windows uses Credential
-Manager. Interoperability tests used isolated substitutes for the OS credential store.
+Manager. Cross-version tests used isolated adapters. On Linux arm64, a separate test
+read and wrote both account formats in a disposable GNOME Keyring with the actual
+keytar 7.9.0 binding. Native interoperability with macOS Keychain and Windows
+Credential Manager remains unverified. See the [test report](results.md).
 If `apiKeyAvailable` is false, check the selected account and OS permissions.
 Use `--api-key-stdin` or inject `MICROCMS_API_KEY` from a secret manager.
 Keep secrets out of configuration files, command history and logs.

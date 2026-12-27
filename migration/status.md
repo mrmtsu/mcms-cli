@@ -28,3 +28,13 @@
 - 0e1dc8c でパス置換、デバッグ情報の分離無効、macOSリンカーの設定を変更した。初期の2ビルドは 288524aa… と 40efabc5… で不一致。変更後は別々の新規ビルド先で SHA-256 一致。dd62ffa の macOS arm64 実行ファイルは b7618e98fca87c65226b332878dd64ef13687f9acf817f2fa6bab49d5e8361f2。npm版も同一。アーカイブはリポジトリ直下 artifacts/。
 - 入力ミスのサジェスト、ヘルプ位置、余分な改行、引数なしの終了コード、値としての --json の差を修正。展開した macOS arm64 配布候補で199/199、旧E2E・契約は両版137/137、全57パス成功・異常、固有失敗38件、help 74件、出力等6件、引数26件、HTTP16+42+2、content54と双方向、auth19+8の比較合格。npm 公開済み0.12.0実物のSHA-512を検証し、管理JSONと偽認証の双方向切替も合格。
 - 188 crateのライセンスとRustSec 1691件を照合、警告・脆弱性0件。#84相当の模擬パッチで旧版10ファイル、本体とnpmランチャーの必須変更・再配布0件を確認。macOS x64 (Rosetta) と Docker 内の Linux 2種を追加検証中。残りは別OSの結果、最新 stable の検査、測定と最終報告、main 再照合、最終コミットでの梱包。
+
+## 候補 ac6ed98 での再検証
+- Linux の Python 3.11.2 では tarfile の filter 引数が使えなかった。検証用の展開は梱包した5ファイルとファイル種別・モードを検査し、固定ファイル名で取り出す方式に修正。Linux x64 エミュレーションで HOME に自動生成された Rosetta キャッシュの空ディレクトリを試験の初期状態に分離した。存在しない絶対パスの文書プロセスが子プロセス起動後の失敗になったため、起動前にも確認する。Rust 1.101.0 の Clippy 警告を解消し、Windows の認証コードの分岐を維持。
+- macOS arm64 で Rust 1.101.0 の fmt、clippy（全ターゲット警告0）、cargo test、Skill 検査、release ビルドを Node・npm・npx・tsx なしで完走。Linux arm64、Rosetta 上の macOS x64 でも通常71件と契約199/199件合格。契約は終了0〜6を網羅し、旧61テストファイルの名前と対応表が全件一致。
+- この時点で最新 origin/main は e731cb05217e9088a27fa0724c2b1ec0b4bb80d2。次に配布物の照合、Linux x64 と Windows の確認、最終計測・報告を行う。
+
+## 追加検証と公開前検査
+- Linux x64 で補完試験の HOME が設定ディレクトリと異なる4件のキャッシュ判定を修正。変更はテストのみ。単体45件・統合26件・契約199件が再実行で合格。macOS arm64、Rosetta、Linux arm64 と合わせ4種類で展開、起動、独立再ビルドに成功。Windows x64 は cargo check と Clippy に合格したが起動未確認。
+- Linux arm64 の一時 Secret Service で旧版の keytar 7.9.0 と直接相互読取。profile と service の両方向4件合格。migration/keytar-linux.sh の再実行でも合格。macOS arm64 と Linux arm64/x64 の npm オフライン導入・npx 合格。4種の npm バイナリが直接配布と一致。
+- npm の中断再開では、準備した6件すべての公開状況と SHA-512 を最初に照合し、不一致で停止するよう変更。python3 -B npm/test_publish_plan.py の模擬試験と actionlint 合格。公開は行っていない。

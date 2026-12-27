@@ -233,7 +233,10 @@ fn replay(c: &Value, exe: &str) -> std::result::Result<bool, String> {
     // Seed them before measuring the delta. Contents and removals still count.
     #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
     let before = {
-        fs::create_dir_all(home.join(".cache/rosetta")).unwrap();
+        // Completion fixtures override HOME separately from the config root.
+        let runtime_home = c["env"]["HOME"].as_str().map(translate);
+        let cache_home = runtime_home.as_deref().map(Path::new).unwrap_or(home);
+        fs::create_dir_all(cache_home.join(".cache/rosetta")).unwrap();
         let mut initial = Tree::new();
         capture(base, base, &mut initial);
         initial
