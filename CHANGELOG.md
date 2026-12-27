@@ -29,6 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The standalone CLI drops the previous Node.js version checks and npm runtime dependencies. Install a rebuilt executable to pick up Rust and dependency fixes. Keep Node.js patched when using the npm launcher.
 - API requests do not follow redirects. Writes with an unconfirmed outcome are never automatically retried. The CLI verifies documentation archives with SHA-512 and reads their contents without executing packaged code.
 - Credential helpers no longer inherit `MICROCMS_API_KEY`. The CLI redacts the key from API error field names, error strings and request IDs. With `MICROCMS_CONTENT_MOCK_FILE` set, operations outside the mock can only use a local API.
+- Managed sync rejects empty selectors and stops a full pull before a missing remote record can become a new local create. Snapshot comparisons reject duplicate record IDs within an endpoint.
 - Managed JSON now rejects inconsistent manifest entries and symbolic links to record files before a push. Restore the manifest before retrying. Deleting it can turn updates into creates.
 
 ## [0.12.0] - 2026-12-16

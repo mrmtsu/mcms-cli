@@ -152,6 +152,12 @@ microcms content verify notes --dir ./managed --json
 microcms content push notes --dir ./managed --json
 ```
 
+Leave selectors out to cover all records. Empty `--id`, `--ids` and
+`--endpoints` values are rejected. If a full pull cannot find a previously
+managed record still present locally, it stops before overwriting that
+endpoint. Check `content sync-status` and pull to a fresh directory to compare.
+Earlier endpoints in a multi-endpoint pull may already have been saved.
+
 Check `data.hasFailures` and the action for every record in `data.endpoints`.
 If the CLI rejects a symbolic link or an inconsistent `_manifest.json`, inspect
 your files and restore a valid copy. Removing the manifest can turn updates

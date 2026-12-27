@@ -16,6 +16,8 @@
 | キーの扱い | API がキーをエラー本文やリクエスト ID に含めると、その値が出力に残り得た | エラーの項目名、文字列、成功時を含むリクエスト ID のキーを `[redacted]` に置き換える。再試行診断の URL からクエリを除き、認証ヘルパーの環境から `MICROCMS_API_KEY` を除く | 成功時のコンテンツやエクスポートしたファイル自体には引き続き注意する。[http.rs](../tests/http.rs)、[auth.rs](../tests/auth.rs) |
 | モック | `MICROCMS_CONTENT_MOCK_FILE` で扱えない操作は通常の API に送信し得た | 追加の API 通信は `127.0.0.1` と `localhost` のみ許可する | テストでは API のベース URL と認証ヘルパーを個別に設定する。文書の取得は別経路。[client.rs](../src/client.rs)、[SECURITY.md](../SECURITY.md) |
 | 管理ファイル | 外部の ID をファイル名に組み立て、移動先が既存でも上書きし得た | `../escaped`、区切り文字やコロンを含む名前、管理ファイルのリンク、作成後に別のローカル記録と衝突する ID を拒否する。`_manifest.json` の `records` の型や ID、件数が不正な場合は終了2で停止する | 対象ファイルを確認し、修復する。作成済みなら `landedOperation` を確認し、重複作成を避ける。[layout.rs](../src/content/layout.rs)、[content_managed.rs](../tests/content_managed.rs) |
+| 同期対象 | 空の ID 指定などが全件に拡大し、全件取得後に消えた ID のファイルが新規作成候補になり得た | 明示的な空指定や全件取得での管理済みローカルレコードの欠落は終了2。後者は該当 API の保存前に停止 | `content sync-status` と別ディレクトリの取得結果を照合する。[回帰試験](../tests/content_managed.rs) |
+| スナップショット | 同一 API 内で ID が重複すると後の値が前の値を隠し得た | ファイル入力は終了2。取得時の重複はその API を未確認として扱う | 更新が落ち着いた時点で再取得する。[試験](../src/analysis/tests.rs) |
 | スキーマ図 | dagre が HTML 内のノード座標と経路を生成 | Rust の配置処理で横長・縦長の SVG を生成。座標、曲線、図全体の寸法が変わる | ラベル、順序、参照、エスケープ、操作スクリプトを保持。座標だけを検証後に置換する。[schema.rs](../tests/schema.rs)、[graph.rs](../src/schema/graph.rs) |
 | 文字コード | Node が OS 引数を文字列へ変換 | UTF-8 として解釈できない引数は、値を表示せず終了2。JSON では INVALID_INPUT | 引数の文字コードを確認する。[auth.rs](../tests/auth.rs) |
 | 端末の整形 | Node の `util.inspect` が幅に応じて折り返した | Rust で色とインデントを描画する | 複雑な入れ子や大きな配列では折り返しや色の位置まで同じとは限らない。機械処理は `--json` を使う。[output.rs](../src/output.rs)、[paths.py](paths.py) |

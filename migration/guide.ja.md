@@ -146,6 +146,11 @@ microcms content verify notes --dir ./managed --json
 microcms content push notes --dir ./managed --json
 ```
 
+全件を対象とするときは絞り込みを省きます。`--id`、`--ids`、`--endpoints` に空の値は指定できません。
+全件取得で、手元に残っている管理済みレコードを取得できないと、その API の上書き前に停止します。
+`content sync-status` で状態を調べ、別のディレクトリに取得して照合してください。
+複数 API を取得した場合、先に処理した API のファイルは更新されている場合があります。
+
 `data.hasFailures` と `data.endpoints` の各レコードの操作を確認します。シンボリックリンクや
 `_manifest.json` の不整合で止まった場合はファイルを調べて正常な状態に戻してください。
 マニフェストを削除すると、更新が新規作成に変わる場合があります。計画を確認してから
