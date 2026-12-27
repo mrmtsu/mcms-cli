@@ -15,6 +15,7 @@ on:
 permissions:
   contents: read
   actions: read
+  attestations: read
 
 jobs:
   verify:
@@ -43,6 +44,21 @@ jobs:
             [[ "$GITHUB_REF" == "refs/tags/v$(jq -r .version package.json)" ]]
           fi
           gh run download "$SOURCE_RUN" --pattern 'microcms-*' --dir artifacts
+      - name: Match the published native archives and provenance
+        if: inputs.publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "$GITHUB_REF_NAME" --pattern 'microcms-*' --dir published
+          shopt -s nullglob
+          files=(artifacts/microcms-*/microcms-*)
+          test "${#files[@]}" -eq 15
+          for file in "${files[@]}"; do
+            original="published/${file##*/}"
+            cmp "$original" "$file"
+            gh attestation verify "$original" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
+          done
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
           node-version: '24'

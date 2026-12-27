@@ -41,7 +41,8 @@ server state before repeating any write whose outcome was uncertain.
    Setup and external authorization are outstanding.
 3. On a GitHub-hosted runner, dispatch `npm.yml` with the successful `release.yml`
    workflow run ID for the identical commit. Leave `publish` off to verify only.
-   Inspect the six tarballs and their hashes. An approved publish requires a
+   Inspect the six tarballs and their hashes. Publishing also compares each archive
+   and sidecar with the existing GitHub Release and verifies its source attestation. An approved publish requires a
    matching `v<VERSION>` tag, explicit `publish`, and the protected environment.
    Publishing uses OIDC (Node ≥22.14.0 and npm ≥11.5.1) with the five native
    packages first. Prereleases use `next`. If publishing stops partway, inspect
@@ -82,6 +83,7 @@ Node.js なしで使えます。
    直接公開を許可します。レジストリトークンは使いません。これらの外部設定は未実施です。
 3. 同じコミットで成功した `release.yml` の実行 ID を指定して GitHub ホストランナーで
    `npm.yml` を起動します。`publish` をオフにして 6 件のアーカイブとハッシュを確認します。
+   公開時には GitHub Release にある配布物・付属ファイルと照合し、各来歴証明のソース SHA も検証します。
    実際の公開には、版と一致する `v<VERSION>` タグ、明示的な `publish` 指定、保護環境の承認が必要です。
    OIDC での公開には Node 22.14.0 以上、npm 11.5.1 以上を使います。OS 別の 5 件を先に公開し、
    プレリリースでは `next` を使います。中断時は各版の公開状況と整合性を確認してください。

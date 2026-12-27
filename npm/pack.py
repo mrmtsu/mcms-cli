@@ -70,7 +70,7 @@ def archive_files(base, key, source_sha):
 
     # Do not extract arbitrary archive paths or follow archive links.
     program = "microcms.exe" if win else "microcms"
-    names = [program, "LICENSE", "THIRD_PARTY.md", "THIRD_PARTY.txt"]
+    names = [program, "LICENSE", "THIRD_PARTY.md", "THIRD_PARTY.txt", "SOURCE"]
     if win:
         with zipfile.ZipFile(path) as z:
             files = {k: z.read(k) for k in names}
@@ -78,6 +78,7 @@ def archive_files(base, key, source_sha):
         with tarfile.open(path) as t:
             check(all(t.getmember(k).isfile() for k in names), "Expected regular files")
             files = {k: t.extractfile(k).read() for k in names}
+    check(files["SOURCE"] == (source_sha + "\n").encode("ascii"), "Wrong archive source")
     check(digest(files[program]) == manifest["executableSha256"], "Native executable hash mismatch")
     return files, program
 
@@ -198,6 +199,11 @@ def main():
     artifacts = args.artifacts.resolve()
     source = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     check(re.fullmatch("[0-9a-f]{40}", source), "Expected full source SHA")
+    changes = subprocess.check_output(
+        ["git", "status", "--porcelain", "--untracked-files=all", "--", "npm", "skills", "LICENSE",
+         "README.md", "README.ja.md", "package.json", "Cargo.toml"], cwd=ROOT,
+    )
+    check(not changes, "Commit launcher, package metadata and Skill changes before packing")
     check(PACKAGE["version"] == VERSION, "Update package.json version to match Cargo.toml")
     check(PACKAGE["optionalDependencies"] == {NAME + "-" + k: VERSION for k in TARGETS},
           "Pin every native package to the Cargo version")
