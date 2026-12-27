@@ -1,6 +1,6 @@
 //! Expectations from e731cb0's dist/cli.js with the synthetic store in
 //! tests/fixtures/analysis. Only a live scan's UTC clock is variable.
-use serde_json::Value;
+use serde_json::{Value, json};
 use std::fs;
 use std::path::Path;
 use std::process::Output;
@@ -120,6 +120,52 @@ fn snapshot_roundtrip_including_existing_file_mode() {
         ],
     ));
     assert!(fs::read_to_string(path).unwrap().contains("expanded body"));
+}
+
+#[test]
+fn numeric_values_match_legacy_diffs_doctor_and_snapshot_bytes() {
+    let dir = setup();
+    let home = dir.path();
+    let first = json!({"n":1.0,"nested":[0.0,{"value":2.0}],"meta":{"a":2,"2":1},"money":1e-7});
+    let second = json!({"n":1,"nested":[0,{"value":2}],"meta":{"2":1,"a":2},"money":1e-7});
+    let store = json!({
+        "endpoints":{"notes":{"a": first, "b": second}},
+        "schemas":{"notes":{"apiFields":[{"fieldId":"n","kind":"number","isUnique":true}]}},
+        "drafts":{"notes":{"a":{"draft":second}}}
+    });
+    fs::write(home.join("store.json"), store.to_string()).unwrap();
+    let diff = success(run(home, &["diff", "notes", "a", "--draft-key", "draft"]));
+    assert_eq!(diff["data"]["changed"], json!([]));
+    let doctor = success(run(home, &["doctor", "notes"]));
+    let finding = &doctor["data"]["endpoints"][0]["findings"][0];
+    assert_eq!(finding["check"], "unique-duplicate");
+    assert_eq!(
+        finding["examples"][0]["detail"],
+        "duplicates a (schema isUnique): 1"
+    );
+
+    success(run(home, &["snapshot", "--full", "--out", "full.json"]));
+    let raw = fs::read_to_string(home.join("full.json")).unwrap();
+    assert!(raw.ends_with('}'));
+    assert!(raw.contains("\"n\": 1,"));
+    assert!(raw.contains("\"money\": 1e-7"));
+    assert!(raw.find("\"2\": 1").unwrap() < raw.find("\"a\": 2").unwrap());
+    let mut other: Value = serde_json::from_str(&raw).unwrap();
+    other["contents"][0]["records"][0]["nested"] = first["nested"].clone();
+    fs::write(home.join("other.json"), other.to_string()).unwrap();
+    let args = ["snapshot", "diff", "full.json", "other.json", "--exit-code"];
+    let result = success(run(home, &args));
+    assert_eq!(result["data"]["hasDiff"], false);
+    other["contents"][0]["records"][0]["nested"][1]["value"] = json!("2");
+    fs::write(home.join("other.json"), other.to_string()).unwrap();
+    let out = run(home, &args);
+    assert_eq!(out.status.code(), Some(1));
+    let result: Value = serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(result["ok"], true);
+    assert_eq!(
+        result["data"]["changedContents"][0]["changedFields"],
+        json!(["nested"])
+    );
 }
 
 #[test]

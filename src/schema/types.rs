@@ -1,6 +1,6 @@
 use super::{
     Bundle, Ctx, Error, Output, Result,
-    fields::{allowed, fields, hint, kind, multiple, string},
+    fields::{allowed, fields, flag, hint, kind, multiple, string},
     normalize_schemas, read_json, save, save_json, selected,
 };
 use serde_json::{Value, json};
@@ -128,7 +128,7 @@ fn generate(input: &Value) -> (String, usize, Vec<String>) {
         writeln!(map, "  {}: {name};", json!(endpoint)).unwrap();
         writeln!(code, "export interface {name} {{\n  id?: string;").unwrap();
         let items = fields(api);
-        if items.is_empty() {
+        if !items.iter().any(|f| f.is_object() || f.is_array()) {
             warnings.push(format!("No fields found for endpoint: {endpoint}"));
         }
         let mut seen = HashSet::new();
@@ -136,7 +136,7 @@ fn generate(input: &Value) -> (String, usize, Vec<String>) {
             if let Some(id) = string(&field["fieldId"])
                 && seen.insert(id)
             {
-                let optional = if field["required"] == true { "" } else { "?" };
+                let optional = if flag(&field["required"]) { "" } else { "?" };
                 writeln!(
                     code,
                     "  {}{optional}: {};",
@@ -166,11 +166,18 @@ mod tests {
                 {"fieldId":"status","kind":"select","selectItems":[{"value":"draft"},{"value":"published"}]},
                 {"fieldId":"my-tags","kind":"select","multipleSelect":true,"options":["one","two"]}
             ]}},
-            {"endpoint":"empty","api":{}}
+            {"endpoint":"empty","api":{}},
+            {"endpoint":"invalid","api":{"apiFields":[null,false,42]}}
         ]});
         let (code, count, warnings) = generate(&input);
-        assert_eq!(count, 2);
-        assert_eq!(warnings, ["No fields found for endpoint: empty"]);
+        assert_eq!(count, 3);
+        assert_eq!(
+            warnings,
+            [
+                "No fields found for endpoint: empty",
+                "No fields found for endpoint: invalid"
+            ]
+        );
         assert!(code.contains("export interface PostsContent {\n  id?: string;\n  title: string;\n  views?: number;\n  status?: \"draft\" | \"published\";\n  \"my-tags\"?: (\"one\" | \"two\")[];"));
         assert!(code.contains("\"posts\": PostsContent;"));
         assert!(code.ends_with("MicroCMSEndpointMap[E];\n"));

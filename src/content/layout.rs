@@ -2,6 +2,7 @@
 //! formatted file. Key collation and number formatting must agree with the old CLI.
 
 use super::{SYSTEM_FIELDS, nonempty, object_file};
+use crate::js_json::{canonical_json, json_file};
 use crate::{Error, Result, locale_cmp, read_json, schema};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -12,77 +13,8 @@ use std::{
     path::{Path, PathBuf},
 };
 
-fn newline(text: &mut String, depth: usize, pretty: bool) {
-    if pretty {
-        text.push('\n');
-        for _ in 0..depth {
-            text.push_str("  ")
-        }
-    }
-}
-
-// JSON.stringify enumerates array-index names ahead of ordinary string keys.
-fn index_key(name: &str) -> u32 {
-    if name.starts_with('+') || name.len() > 1 && name.starts_with('0') {
-        return u32::MAX;
-    }
-    name.parse().unwrap_or(u32::MAX)
-}
-
-fn render(text: &mut String, v: &Value, depth: usize, pretty: bool) {
-    match v {
-        Value::Object(map) => {
-            text.push('{');
-            let mut keys: Vec<_> = map.keys().collect();
-            if pretty {
-                keys.sort_by_key(|k| index_key(k))
-            } else {
-                keys.sort_by(|l, r| locale_cmp(l, r))
-            }
-            for (i, key) in keys.iter().enumerate() {
-                if i > 0 {
-                    text.push(',')
-                }
-                newline(text, depth + 1, pretty);
-                text.push_str(&serde_json::to_string(key).unwrap());
-                text.push_str(if pretty { ": " } else { ":" });
-                render(text, &map[*key], depth + 1, pretty);
-            }
-            if !map.is_empty() {
-                newline(text, depth, pretty)
-            }
-            text.push('}');
-        }
-        Value::Array(values) => {
-            text.push('[');
-            for (i, value) in values.iter().enumerate() {
-                if i > 0 {
-                    text.push(',')
-                }
-                newline(text, depth + 1, pretty);
-                render(text, value, depth + 1, pretty);
-            }
-            if !values.is_empty() {
-                newline(text, depth, pretty)
-            }
-            text.push(']');
-        }
-        Value::Number(n) => text.push_str(ryu_js::Buffer::new().format(n.as_f64().unwrap())),
-        _ => text.push_str(&v.to_string()),
-    }
-}
-
 pub(super) fn hash(value: &Value) -> String {
-    let mut text = String::new();
-    render(&mut text, value, 0, false);
-    format!("{:x}", Sha256::digest(text.as_bytes()))
-}
-
-pub(super) fn json_file(value: &Value) -> String {
-    let mut text = String::new();
-    render(&mut text, value, 0, true);
-    text.push('\n');
-    text
+    format!("{:x}", Sha256::digest(canonical_json(value)))
 }
 
 pub(super) fn payload(schema: &Value, record: &Value) -> Value {
@@ -195,20 +127,51 @@ impl Manifest {
         if !raw.is_object() {
             return Err(Error::invalid("Managed manifest must be a JSON object"));
         }
-        for key in ["formatVersion", "endpoint", "pulledAt", "schemaPath"] {
-            if raw[key].is_string() {
-                manifest.headers[key] = raw[key].clone()
+        // Missing files are allowed for a new workspace. Silently dropping a
+        // damaged entry in an existing file would turn an update into a create.
+        let invalid = |reason: &str| {
+            Error::invalid(format!(
+                "Invalid managed manifest {}: {reason}",
+                paths.manifest.display()
+            ))
+        };
+        let records = raw["records"]
+            .as_array()
+            .ok_or_else(|| invalid("records must be an array"))?;
+        for key in ["formatVersion", "endpoint"] {
+            if raw.get(key).is_some_and(|v| *v != manifest.headers[key]) {
+                return Err(invalid(&format!("unexpected {key}")));
             }
         }
-        for entry in raw["records"].as_array().into_iter().flatten() {
-            let Some(id) = entry["id"].as_str().filter(|s| !s.is_empty()) else {
-                continue;
-            };
-            manifest.records.insert(id.into(),json!({"id":id,
-                "file":entry["file"].as_str().map(str::to_owned).unwrap_or_else(||format!("records/{id}.json")),
+        if raw
+            .get("totalCount")
+            .is_some_and(|n| n.as_f64() != Some(records.len() as f64))
+        {
+            return Err(invalid("totalCount does not match records"));
+        }
+        for key in ["pulledAt", "schemaPath"] {
+            if raw[key].is_string() {
+                manifest.headers[key] = raw[key].clone();
+            }
+        }
+        for entry in records {
+            let id = nonempty(&entry["id"]).ok_or_else(|| invalid("missing record id"))?;
+            check_name(id)?;
+            if manifest.records.contains_key(id) {
+                return Err(invalid(&format!("duplicate record id: {id}")));
+            }
+            let file = format!("records/{id}.json");
+            if entry.get("file").is_some_and(|path| path != &file) {
+                return Err(invalid(&format!("unexpected file for record: {id}")));
+            }
+            manifest.records.insert(
+                id.into(),
+                json!({"id":id,
+                "file":file,
                 "sha256":entry["sha256"].as_str().unwrap_or_default(),
                 "remoteUpdatedAt":entry["remoteUpdatedAt"].as_str(),
-                "remotePublishedAt":entry["remotePublishedAt"].as_str()}));
+                "remotePublishedAt":entry["remotePublishedAt"].as_str()}),
+            );
         }
         Ok(manifest)
     }
@@ -257,6 +220,7 @@ impl Layout {
         for path in [
             &dir,
             &schema_dir,
+            &layout.schema,
             &layout.manifest,
             &layout.records,
             &layout.deletions,
@@ -320,8 +284,11 @@ impl Layout {
             for entry in entries {
                 let entry = entry?;
                 let filename = entry.file_name().to_string_lossy().into_owned();
-                if entry.file_type()?.is_file() && filename.ends_with(".json") {
-                    files.push(filename)
+                if filename.ends_with(".json") {
+                    ensure_not_symlink(&entry.path())?;
+                    if entry.file_type()?.is_file() {
+                        files.push(filename)
+                    }
                 }
             }
             files.sort_by(|a, b| locale_cmp(a, b));
@@ -371,6 +338,12 @@ mod tests {
     #[test]
     fn legacy_hash_uses_collation_and_js_numbers() {
         // sha256Json from e731cb0 with en-US locale.
+        let coordinates: Value =
+            serde_json::from_str(r#"{"data":[121.48886955472557,30.626678665930854]}"#).unwrap();
+        assert_eq!(
+            hash(&coordinates),
+            "709616f28f63571713764adf963d14cd563fb2ec2ba00572a06df38d6180ccba"
+        );
         let data = json!({"title":"hello","a":0.000001,"z":1e22,"authorId":"1","author_id":"2","Á":[true,{"id":12,"一覧":[],"日本語":"○","updatedAt":"a"}]});
         assert_eq!(
             hash(&data),

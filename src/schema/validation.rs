@@ -1,4 +1,5 @@
-use super::fields::{allowed, fields, kind, multiple, value_type};
+use super::fields::{allowed, fields, flag, kind, multiple, value_type};
+use crate::js_json::index_key;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -101,7 +102,7 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             continue;
         };
         known.insert(key, field);
-        if field["required"] == true && !object.contains_key(key) {
+        if flag(&field["required"]) && !object.contains_key(key) {
             issues.push(issue(
                 "REQUIRED_FIELD_MISSING",
                 key,
@@ -111,10 +112,13 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             ));
         }
     }
+    // Both Object.keys and Object.entries enumerate array indices first.
+    let mut entries: Vec<_> = object.iter().collect();
+    entries.sort_by_key(|(key, _)| index_key(key));
     if !known.is_empty() {
-        for key in object
-            .keys()
-            .filter(|key| !known.contains_key(key.as_str()))
+        for &(key, _) in entries
+            .iter()
+            .filter(|(key, _)| !known.contains_key(key.as_str()))
         {
             issues.push(issue(
                 "UNKNOWN_FIELD",
@@ -125,7 +129,7 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             ));
         }
     }
-    for (key, value) in object {
+    for (key, value) in entries {
         let Some(field) = known.get(key.as_str()) else {
             continue;
         };

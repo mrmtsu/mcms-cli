@@ -1,7 +1,7 @@
 //! Draft-07 export compatible with @mrmtsu/microcms-schema-adapter 0.1.0.
 //! Custom field references use creation timestamps in this format. Definitions
 //! may be reused, so recursion is guarded per path, never across siblings.
-use super::{Error, Result, array};
+use super::{Error, Result, array, fields::flag};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -11,7 +11,7 @@ pub(super) fn convert(apis: &[Value], extensions: bool) -> Result<Value> {
         let schema = &entry["api"];
         let definitions = array(&schema["customFields"])
             .iter()
-            .map(|def| (def["createdAt"].as_str(), def))
+            .map(|def| (def.get("createdAt"), def))
             .collect();
         let mut adapter = Adapter {
             definitions,
@@ -36,9 +36,10 @@ fn type_error(message: &str) -> Error {
 }
 
 struct Adapter<'a> {
-    definitions: HashMap<Option<&'a str>, &'a Value>,
+    // Keep numeric, string, null and missing keys distinct, as in the adapter's Map.
+    definitions: HashMap<Option<&'a Value>, &'a Value>,
     extensions: bool,
-    active: Vec<Option<&'a str>>,
+    active: Vec<Option<&'a Value>>,
 }
 
 impl<'a> Adapter<'a> {
@@ -48,7 +49,7 @@ impl<'a> Adapter<'a> {
         for field in fields {
             let id = field["fieldId"].as_str().unwrap_or("undefined");
             properties[id] = self.property(field)?;
-            if field["required"] == true {
+            if flag(&field["required"]) {
                 required.push(id);
             }
         }
@@ -67,8 +68,7 @@ impl<'a> Adapter<'a> {
         Ok(result)
     }
 
-    fn custom(&mut self, timestamp: &'a Value) -> Result<Option<Value>> {
-        let id = timestamp.as_str();
+    fn custom(&mut self, id: Option<&'a Value>) -> Result<Option<Value>> {
         let Some(def) = self.definitions.get(&id).copied() else {
             return Ok(None);
         };
@@ -98,7 +98,7 @@ impl<'a> Adapter<'a> {
                 })?;
                 let options: Vec<_> = items.iter().map(|item| &item["value"]).collect();
                 let item = json!({"type":"string","enum":options});
-                if f["multipleSelect"] == true {
+                if flag(&f["multipleSelect"]) {
                     json!({"type":"array","items":item})
                 } else {
                     item
@@ -134,7 +134,7 @@ impl<'a> Adapter<'a> {
                 }
             }
             "custom" => self
-                .custom(&f["customFieldCreatedAt"])?
+                .custom(f.get("customFieldCreatedAt"))?
                 .unwrap_or_else(|| json!({"type":"object"})),
             "repeater" => {
                 let ids = f["customFieldCreatedAtList"]
@@ -142,7 +142,7 @@ impl<'a> Adapter<'a> {
                     .ok_or_else(|| type_error("createdAtList is not iterable"))?;
                 let mut schemas = vec![];
                 for id in ids {
-                    if let Some(obj) = self.custom(id)? {
+                    if let Some(obj) = self.custom(Some(id))? {
                         schemas.push(obj);
                     }
                 }
@@ -209,6 +209,23 @@ mod tests {
             many["blogs"]["properties"]["title"],
             json!({"type":"string","x-microcms-field-id":"title","x-microcms-field-name":"Title","x-microcms-kind":"text"})
         );
+    }
+
+    #[test]
+    fn custom_field_keys_do_not_alias_distinct_timestamps() {
+        let entry = json!({"endpoint":"posts","api":{
+            "apiFields":[{"fieldId":"body","kind":"repeater","customFieldCreatedAtList":[1,"1",2]}],
+            "customFields":[
+                {"createdAt":1,"fields":[{"fieldId":"first","kind":"text"}]},
+                {"createdAt":"1","fields":[{"fieldId":"second","kind":"text"}]},
+                {"createdAt":2,"fields":[{"fieldId":"third","kind":"text"}]}
+            ]
+        }});
+        let schema = convert(&[entry], false).unwrap();
+        let choices = &schema["properties"]["body"]["items"]["oneOf"];
+        for (i, id) in ["first", "second", "third"].into_iter().enumerate() {
+            assert_eq!(choices[i]["properties"][id]["type"], "string");
+        }
     }
 
     #[test]

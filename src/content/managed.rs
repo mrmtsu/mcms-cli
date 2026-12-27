@@ -132,8 +132,8 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     for name in targets {
         let paths = Layout::new(out, &name)?;
         let info = fetch_schema(ctx, &name, &mut requests)?;
-        paths.save_schema(&info)?;
         let (existing, _) = paths.load()?;
+        paths.save_schema(&info)?;
         let time = now();
         let records: Vec<_> = if full {
             let mut page = requests.track(list_all(ctx, &name, &json!({}))?);
@@ -418,9 +418,7 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
                     Ok(result) => results.push(result),
                     Err(mut e) => {
                         let succeeded = results.len();
-                        if e.visibility != "always" {
-                            e.visibility = "verbose-only"
-                        }
+                        e.hide_api_details();
                         results.push(json!({"endpoint":plan.paths.endpoint,"action":item.action.name(),
                             "id":item.local.id,"file":item.local.file,"status":"failed","error":e.to_json(ctx.verbose)}));
                         let verdict = aggregate_recovery(succeeded, &[e.recovery]);

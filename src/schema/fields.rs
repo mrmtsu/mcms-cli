@@ -45,10 +45,22 @@ pub(super) fn hint(field: &Value) -> Option<String> {
         .find(|t| !t.is_empty())
 }
 
+// Legacy exports can use numeric flags. Validation, type generation and write
+// normalization used Boolean(value), whereas diagrams require literal true.
+pub(super) fn flag(value: &Value) -> bool {
+    match value {
+        Value::Null => false,
+        Value::Bool(b) => *b,
+        Value::Number(n) => n.as_f64() != Some(0.0),
+        Value::String(s) => !s.is_empty(),
+        Value::Object(_) | Value::Array(_) => true,
+    }
+}
+
 pub fn multiple(field: &Value) -> bool {
     ["multiple", "isMultiple", "multipleSelect"]
         .iter()
-        .any(|k| field[k] == true)
+        .any(|k| flag(&field[k]))
 }
 
 pub fn allowed(field: &Value) -> Vec<String> {
@@ -100,6 +112,19 @@ pub fn normalize_payload(payload: &Value, schema: &Value) -> Value {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn numeric_flags_preserve_multi_select_values() {
+        let schema = json!({"fields":[
+            {"fieldId":"tags","kind":"select","isMultiple":1},
+            {"fieldId":"state","kind":"select","multiple":0}
+        ]});
+        let data = json!({"tags":["one","two"],"state":["one","two"]});
+        assert_eq!(
+            normalize_payload(&data, &schema),
+            json!({"tags":["one","two"],"state":["one"]})
+        );
+    }
 
     #[test]
     fn normalize_select_keeps_multiselect_and_does_not_mutate_input() {

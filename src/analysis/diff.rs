@@ -180,7 +180,13 @@ fn changed_fields(a: &Value, b: &Value) -> Vec<String> {
     };
     keys(a)
         .union(&keys(b))
-        .filter(|k| k.as_str() != "id" && a.get(*k) != b.get(*k))
+        .filter(|k| {
+            k.as_str() != "id"
+                && match (a.get(*k), b.get(*k)) {
+                    (Some(x), Some(y)) => !crate::js_json::same_json(x, y, false),
+                    _ => true,
+                }
+        })
         .cloned()
         .collect()
 }

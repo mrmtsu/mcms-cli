@@ -8,7 +8,7 @@ pub struct Error {
     pub retryable: bool,
     pub details: Option<Value>,
     pub always_details: Option<Value>,
-    pub visibility: &'static str,
+    hide_api_details: bool,
     pub recovery: Value,
 }
 impl Error {
@@ -20,7 +20,7 @@ impl Error {
             retryable: false,
             details: None,
             always_details: None,
-            visibility: "verbose",
+            hide_api_details: false,
             recovery: derive(code, None, false),
         }
     }
@@ -56,12 +56,16 @@ impl Error {
         err.recovery = derive(err.code, None, read);
         err
     }
+    /// Nested operations expose recovery metadata, but only show the
+    /// individual API responses when the caller asks for verbose output.
+    pub(crate) fn hide_api_details(&mut self) {
+        self.hide_api_details = true;
+    }
+
     pub fn to_json(&self, verbose: bool) -> Value {
         let mut v = json!({"code":self.code,"message":self.message,"retryable":self.retryable});
         merge(&mut v, &self.recovery);
-        let visible = verbose
-            || self.visibility == "always"
-            || (self.visibility == "verbose" && self.code == "API_ERROR");
+        let visible = verbose || (self.code == "API_ERROR" && !self.hide_api_details);
         if visible && let Some(d) = &self.details {
             v["details"] = d.clone()
         }

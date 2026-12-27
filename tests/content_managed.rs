@@ -31,7 +31,16 @@ impl Sandbox {
         serde_json::from_slice(&fs::read(self.dir().join(file)).unwrap()).unwrap()
     }
     fn run(&self, args: &[&str], exit: i32) -> Value {
-        let output = common::isolated(env!("CARGO_BIN_EXE_microcms"), self.dir())
+        let output = self.invoke(args);
+        assert_eq!(output.status.code(), Some(exit), "{args:?}: {output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+        let v: Value = serde_json::from_slice(&output.stdout).unwrap();
+        assert_eq!(v["ok"], true);
+        assert!(!v.to_string().contains("test-only-fake"));
+        v["data"].clone()
+    }
+    fn invoke(&self, args: &[&str]) -> std::process::Output {
+        common::isolated(env!("CARGO_BIN_EXE_microcms"), self.dir())
             .env("MICROCMS_CONTENT_MOCK_FILE", self.dir().join("store.json"))
             .env("MICROCMS_SERVICE_DOMAIN", "mock")
             .env("MICROCMS_API_KEY", "test-only-fake")
@@ -39,13 +48,18 @@ impl Sandbox {
             .args(args)
             .arg("--json")
             .output()
-            .unwrap();
-        assert_eq!(output.status.code(), Some(exit), "{args:?}: {output:?}");
-        assert!(output.stderr.is_empty(), "{output:?}");
-        let v: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(v["ok"], true);
-        assert!(!v.to_string().contains("test-only-fake"));
-        v["data"].clone()
+            .unwrap()
+    }
+    fn assert_rejected(&self, args: &[&str], message: &str) {
+        let store = self.read("store.json");
+        let output = self.invoke(args);
+        assert_eq!(output.status.code(), Some(2), "{args:?}: {output:?}");
+        assert!(output.stdout.is_empty());
+        let v: Value = serde_json::from_slice(&output.stderr).unwrap();
+        assert_eq!(v["ok"], false);
+        assert_eq!(v["error"]["code"], "INVALID_INPUT");
+        assert!(v["error"]["message"].as_str().unwrap().contains(message));
+        assert_eq!(self.read("store.json"), store);
     }
     fn preview(&self, id: &str) {
         let before = self.read("store.json");
@@ -54,6 +68,44 @@ impl Sandbox {
         assert_eq!(data["totalRecords"], 1);
         assert_eq!(self.read("store.json"), before);
     }
+}
+
+#[test]
+fn invalid_manifest_cannot_turn_an_update_into_a_create() {
+    let s = Sandbox::legacy();
+    let path = "managed/notes/_manifest.json";
+    let original = s.read(path);
+    for (key, value) in [
+        ("/records", json!({})),
+        ("/records/0/id", Value::Null),
+        ("/records/0/id", json!("b")),
+        ("/records/0/file", json!("records/b.json")),
+        ("/endpoint", json!("posts")),
+        ("/formatVersion", json!("managed-json/v2")),
+        ("/totalCount", json!(0)),
+    ] {
+        let mut broken = original.clone();
+        *broken.pointer_mut(key).unwrap() = value;
+        s.save(path, &broken);
+        s.assert_rejected(&["push", "notes", "--dir", "managed"], "manifest");
+        assert_eq!(s.read(path), broken);
+    }
+    s.save("managed/schema/notes.json", &json!({"keep":"untouched"}));
+    s.assert_rejected(&["pull", "notes", "--out", "managed"], "manifest");
+    assert_eq!(s.read("managed/schema/notes.json")["keep"], "untouched");
+}
+
+#[cfg(unix)]
+#[test]
+fn symlinked_record_cannot_hide_a_delete_conflict() {
+    let s = Sandbox::legacy();
+    let record = s.dir().join("managed/notes/records/a.json");
+    let original = s.dir().join("original.json");
+    fs::rename(&record, &original).unwrap();
+    std::os::unix::fs::symlink(original, record).unwrap();
+    fs::create_dir_all(s.dir().join("managed/notes/deletions")).unwrap();
+    s.save("managed/notes/deletions/a.json", &json!({}));
+    s.assert_rejected(&["push", "notes", "--dir", "managed"], "symbolic link");
 }
 
 #[test]

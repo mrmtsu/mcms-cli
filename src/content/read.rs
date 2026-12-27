@@ -166,7 +166,7 @@ fn export_page(path: &Path, format: &str, endpoint: &str, mut page: Value) -> Re
         let mut payload =
             json!({"endpoint":endpoint,"totalCount":page["totalCount"],"exportedAt":now()});
         payload["contents"] = page["contents"].take();
-        super::layout::json_file(&payload)
+        crate::js_json::json_file(&payload)
     };
     if let Some(parent) = path.parent() {
         fs::create_dir_all(parent)?
@@ -240,8 +240,7 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
 fn stringify(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
-        Value::Number(n) => ryu_js::Buffer::new().format(n.as_f64().unwrap()).to_owned(),
-        _ => v.to_string(),
+        _ => crate::js_json::compact_json(v),
     }
 }
 
@@ -257,7 +256,9 @@ fn csv(rows: &[Value]) -> String {
     let mut columns = IndexSet::new();
     for row in rows {
         if let Some(fields) = row.as_object() {
-            for (key, value) in fields {
+            let mut entries: Vec<_> = fields.iter().collect();
+            entries.sort_by_key(|(key, _)| crate::js_json::index_key(key));
+            for (key, value) in entries {
                 if !value.is_object() && !value.is_array() {
                     columns.insert(key.as_str());
                 }
@@ -315,7 +316,9 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
         match (before.get(key), after.get(key)) {
             (None, Some(v)) => added.push(json!({"field":key,"value":v})),
             (Some(v), None) => removed.push(json!({"field":key,"value":v})),
-            (Some(a), Some(b)) if a != b => changed.push(json!({"field":key,"before":a,"after":b})),
+            (Some(a), Some(b)) if !crate::js_json::same_json(a, b, true) => {
+                changed.push(json!({"field":key,"before":a,"after":b}))
+            }
             _ => {}
         }
     }
@@ -416,5 +419,9 @@ mod tests {
         );
         assert_eq!(csv(&[json!(1.0), json!(false)]), "value\n1\nfalse\n");
         assert_eq!(csv(&[json!({"nested":[]})]), "");
+        assert_eq!(
+            csv(&[json!({"id":"row","10":1.0,"2":0.000001,"01":true})]),
+            "2,10,id,01\n0.000001,1,row,true\n"
+        );
     }
 }

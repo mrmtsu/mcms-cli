@@ -117,7 +117,7 @@ fn save(path: &Path, doc: &Value) -> Result<()> {
     }
     file.set_len(0)?;
     let mut writer = std::io::BufWriter::new(file);
-    serde_json::to_writer_pretty(&mut writer, doc)?;
+    crate::js_json::write_pretty(&mut writer, doc)?;
     writer.flush()?;
     Ok(())
 }

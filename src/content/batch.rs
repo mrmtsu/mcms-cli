@@ -149,9 +149,7 @@ fn progress_error(mut err: Error, results: Vec<Value>, total: usize) -> Error {
             ),
         );
     }
-    if err.visibility != "always" {
-        err.visibility = "verbose-only"
-    }
+    err.hide_api_details();
     err.always(json!({"importProgress":{"completed":completed,"total":total,"results":results}}))
 }
 
@@ -464,9 +462,7 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
                     e.code
                 ));
                 result["status"] = json!("failed");
-                if e.visibility != "always" {
-                    e.visibility = "verbose-only"
-                }
+                e.hide_api_details();
                 result["error"] = e.to_json(ctx.verbose);
                 failures.push(e.recovery);
                 if stop {

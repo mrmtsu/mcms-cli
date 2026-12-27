@@ -11,9 +11,9 @@ mod validation;
 
 use crate::{Ctx, Error, Output, Result, client, confirm, locale_cmp, now, read_json};
 use fields::{array, string};
-use indexmap::IndexSet;
+use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
-use std::{collections::HashMap, fs, path::Path};
+use std::{fs, path::Path};
 
 pub use diagram::diagram_model;
 pub use fields::{allowed, fields, kind, multiple, normalize_payload};
@@ -44,7 +44,10 @@ fn save(path: &str, data: impl AsRef<[u8]>) -> Result<()> {
 }
 
 fn save_json(path: &str, data: &Value) -> Result<()> {
-    save(path, serde_json::to_vec_pretty(data)?)
+    // Schema files use JSON.stringify(..., null, 2) with no final newline.
+    let mut bytes = Vec::new();
+    crate::js_json::write_pretty(&mut bytes, data)?;
+    save(path, bytes)
 }
 
 fn create_api(ctx: &Ctx) -> Result<Output> {
@@ -113,7 +116,8 @@ pub fn api_entries(data: &Value) -> Vec<Value> {
             .iter()
             .find_map(|k| data[k].as_array())
     });
-    let mut by_id = HashMap::new();
+    // Keep insertion order for distinct names that compare equal in the locale.
+    let mut by_id = IndexMap::new();
     for item in items.into_iter().flatten() {
         let Some(endpoint) = endpoint_name(item) else {
             continue;
@@ -141,7 +145,7 @@ pub fn api_endpoints(data: &Value) -> Vec<String> {
 /// Type generation and full diffs accept legacy single schemas and arrays.
 /// Relation analysis requires a validated bundle and cannot silently skip data.
 fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
-    let mut entries = HashMap::new();
+    let mut entries = IndexMap::new();
     for item in array(&input["apis"]) {
         if let Some(id) = string(&item["endpoint"]) {
             entries.insert(
@@ -194,7 +198,7 @@ impl Bundle {
         if !domain.is_null() && !domain.is_string() {
             return Err(invalid());
         }
-        let mut entries = indexmap::IndexMap::new();
+        let mut entries = IndexMap::new();
         for entry in array(&input["apis"]) {
             let id = string(&entry["endpoint"]).ok_or_else(invalid)?;
             let fields = entry["api"]["apiFields"].as_array().ok_or_else(invalid)?;
@@ -352,6 +356,16 @@ mod tests {
                 json!({"endpoint":"tags","name":"Tags","type":"list"})
             ]
         );
+    }
+
+    #[test]
+    fn collation_ties_keep_input_order_and_last_value() {
+        let input = json!([{"id":"é"},{"id":"e\u{301}"},{"id":"é","name":"last"}]);
+        let entries = api_entries(&input);
+        assert_eq!(entries[0], json!({"endpoint":"é","name":"last"}));
+        assert_eq!(entries[1]["endpoint"], "e\u{301}");
+        let schemas = normalize_schemas(&input);
+        assert_eq!(schemas, [("é", &input[2]), ("e\u{301}", &input[1])]);
     }
 
     #[test]

@@ -315,7 +315,7 @@ fn checks(
             if empty(value) {
                 continue;
             }
-            let value = value.to_string();
+            let value = crate::js_json::compact_json(value);
             if let Some(first) = seen.get(&value) {
                 add(
                     "unique-duplicate",

@@ -10,6 +10,7 @@ mod credentials;
 mod discovery;
 mod documents;
 mod error;
+mod js_json;
 mod mock;
 mod output;
 mod schema;
