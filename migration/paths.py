@@ -137,7 +137,59 @@ def exercise(base,args,bad=False, *, status=None):
     if a[0]!=(2 if bad else 0):raise ValueError(f'unexpected status {a[0]} {a[2][:150]}')
     if '--json' in args and args[:2]!=['completion','endpoints']:assert json.loads(a[2 if bad else 1])['ok'] is (not bad)
 
+def option_cases():
+    # One handler-level check per registered option, using the same initial
+    # files and synthetic credentials on both sides. Some options are already
+    # mandatory in a command's base case.
+    values = {
+        'name': 'Example', 'endpoint': 'notes', 'type': 'list', 'service-domain': 'mock',
+        'profile': 'local', 'api-key': KEY, 'id': 'a', 'ids': 'a,b', 'endpoints': 'notes',
+        'interval': '0', 'limit': '1', 'offset': '1', 'orders': '-createdAt', 'q': 'a b',
+        'filters': 'title[equals]A', 'fields': 'id,title', 'depth': '2', 'draft-key': 'dk',
+        'max-examples': '1', 'snapshot': 'snapshot.json', 'exclude': 'missing',
+        'source': 'mcp', 'category': 'manual', 'max-chars': '10', 'file-name': 'a b.png',
+        'token': 'page2', 'schema': 'schema.json', 'out': 'result.txt', 'schema-out': 'copy.json',
+        'retry': '1', 'timeout': '4000', 'retry-max-delay': '1234', 'select': 'id,title',
+    }
+    formats = {'content pull': 'managed-json', 'content export': 'json',
+               'schema pull': 'json-schema', 'schema relations': 'mermaid'}
+    for path, entry in CATALOG['tree'].items():
+        for option in entry['options']:
+            flag = next(x for x in option['flags'].split() if x.startswith('--'))
+            key = flag[2:]
+            if not path:
+                args = ['content', 'list', 'notes']
+            else:
+                args = path.split() + split(examples.get(path, ''))
+            if key == 'version':
+                yield path, flag, [flag], False
+                continue
+            if key not in ('plain', 'table', 'no-color', 'select'):
+                args.append('--json')
+            if key == 'endpoints' and path in ('content verify', 'content push', 'content sync-status'):
+                args.remove('notes')
+            if key == 'all' and path == 'content export':
+                args.remove('notes')
+            if key in ('incoming', 'outgoing'):
+                args.insert(2, 'notes')
+            if key in ('api-key', 'prompt'):
+                args = [a for a in args if a != '--api-key-stdin']
+            if flag not in args:
+                args.append(flag)
+                if '<' in option['flags']:
+                    if key == 'format':
+                        args.append(formats[path])
+                    elif key == 'rules':
+                        args.append('rules.json')
+                    elif key == 'scope':
+                        args.append('spec')
+                    else:
+                        args.append(values[key])
+            yield path, flag, args, key == 'prompt'
+
+
 def check(root):
+    (root/"rules.json").write_text("{}")
     for file,data in seeds.items():
         path=root/file;path.parent.mkdir(parents=True,exist_ok=True);path.write_text(json.dumps(data))
     for args in ['content pull notes --out tree','schema pull --out schema.json','content snapshot --out snapshot.json']:
@@ -153,6 +205,19 @@ def check(root):
             try: exercise(root,path.split()+split(invalid[path])+['--json'],True)
             except Exception as e: failures.append((path, 'specific', str(e)))
         print(path, 'FAIL' if failures and failures[-1][0]==path else 'PASS')
+    checked = 0
+    for path, flag, args, bad in option_cases():
+        try:
+            if flag == '--version':
+                for cli, version in [([NODE, str(OLD)], "0.12.0"), ([str(NEW)], VERSION)]:
+                    result = run(root, cli, args)
+                    assert result[:3] == (0, version + "\n", "")
+            else:
+                exercise(root, args, bad)
+            checked += 1
+        except Exception as e:
+            failures.append((path, flag, str(e)))
+    print(checked, 'registered option checks passed')
     for path in CATALOG['tree']:
         exercise(root,path.split()+['--help'])
     for args in [['--profile','local','--json','content','get','notes','a'],['content','--plain','list','notes','--select=id,title'],['content','list','notes','--table','--select','title,id'],['--json','--retry=1','content','list','notes'],['task','suggest','ｄｅｌｅｔｅ','--json'],['content','list','notes','--no-color']]:

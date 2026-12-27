@@ -1,6 +1,7 @@
 #!/bin/sh
 # Optional transition gate. The main suite is self-contained.
 set -eu
+python3 -c 'import sys; sys.exit("Python assertions are required") if not __debug__ else None'
 base=${1:?pass an isolated baseline prepared with migration/baseline.sh}
 rust=${2:-"$PWD/target/release/microcms"}
 test -e "$base/dist/cli.js"

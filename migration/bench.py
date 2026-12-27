@@ -35,6 +35,7 @@ def data(home,n):
     return hashes
 
 def measure(cli,seq,env,home,buf):
+    outputs=[]
     elapsed=peak=0
     for args in seq:
         buf.seek(0);buf.truncate()
@@ -52,8 +53,13 @@ def measure(cli,seq,env,home,buf):
             assert body['ok'] is True and body['meta']['version']=='0.x'
             if args[:3]==['content','snapshot','diff']:
                 assert body['data']['hasDiff'] is True
-        else:assert result.startswith(b'Usage: microcms')
-    return {'ms':elapsed/1e6,'rssBytes':peak*(1 if sys.platform=='darwin' else 1024)}
+            if args[0]=='spec':
+                assert body['data'].pop('version')==('0.12.0' if len(cli)==2 else json.loads((ROOT/'package.json').read_bytes())['version'])
+            outputs.append(body)
+        else:
+            assert result.startswith(b'Usage: microcms')
+            outputs.append(result)
+    return {'ms':elapsed/1e6,'rssBytes':peak*(1 if sys.platform=='darwin' else 1024)},outputs
 
 def summary(samples):
     return {key:{'median':median(vals),'p95':sorted(vals)[ceil(.95*len(vals))-1]} for key in samples[0] for vals in [[sample[key] for sample in samples]]}
@@ -87,7 +93,7 @@ def main():
             'rustc':output('rustc','-Vv'),'cargo':output('cargo','-V'),'release':'--locked --offline --release --bin microcms',
             'binarySha256':sha256(binary.read_bytes()).hexdigest(),'binaryBytes':binary.stat().st_size,
             'baseline':'e731cb05217e9088a27fa0724c2b1ec0b4bb80d2','recordsPerSnapshot':args.records+5,'mockRecords':100,
-            'warmups':5,'runs':args.runs,'cases':cases,'first':{},'samples':{},'summary':{}}
+            'order':'alternate TS-first and Rust-first', 'warmups':5,'runs':args.runs,'cases':cases,'first':{},'samples':{},'summary':{}}
     source = binary.with_name('SOURCE')
     if source.is_file():
         result['sourceSha'] = source.read_text().strip()
@@ -101,10 +107,12 @@ def main():
         for key,seq in cases.items():
             first={};samples={'ts':[],'rust':[]}
             for i in range(args.runs+6):
-                for label in commands:
-                    pair=measure(commands[label],seq,env,home,buf)
+                outputs={}
+                for label in commands if i%2==0 else reversed(commands):
+                    pair,outputs[label]=measure(commands[label],seq,env,home,buf)
                     if i==0:first[label]=pair
                     if i>=6:samples[label].append(pair)
+                assert outputs['ts']==outputs['rust'], (key,i,'different results')
             result['first'][key]=first
             result['samples'][key]=samples
             result['summary'][key]={k:summary(v) for k,v in samples.items()}

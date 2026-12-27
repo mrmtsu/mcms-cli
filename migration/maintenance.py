@@ -223,7 +223,7 @@ def native(home, binary, env):
             "userAction": "Update Node separately for the launcher. Direct installs skip Node.",
         },
         "nodeJobs": jobs,
-        "scope": "The transition comparison uses ci.yml. npm.yml packages and publishes. "
+        "scope": "The transition comparison and npm smoke tests use ci.yml. npm.yml packages and publishes. "
                  "Existing selectors admit a new patch but can select an older cached runtime. "
                  "For an enforced patch, verify the runner version or pin explicitly as simulated. "
                  "No job was dispatched. A Node-only update leaves native and npm artifacts "
