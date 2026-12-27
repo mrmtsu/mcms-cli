@@ -127,3 +127,4 @@
 - Linux x64 で補完試験の HOME が設定ディレクトリと異なる4件のキャッシュ判定を修正。変更はテストのみ。単体45件・統合26件・契約199件が再実行で合格。macOS arm64、Rosetta、Linux arm64 と合わせ4種類で展開、起動、独立再ビルドに成功。Windows x64 は cargo check と Clippy に合格したが起動未確認。
 - Linux arm64 の一時 Secret Service で旧版の keytar 7.9.0 と直接相互読取。profile と service の両方向4件合格。migration/keytar-linux.sh の再実行でも合格。macOS arm64 と Linux arm64/x64 の npm オフライン導入・npx 合格。4種の npm バイナリが直接配布と一致。
 - npm の中断再開では、準備した6件すべての公開状況と SHA-512 を最初に照合し、不一致で停止するよう変更。python3 -B npm/test_publish_plan.py の模擬試験と actionlint 合格。公開は行っていない。
+- 996997a でベンチマークの生データ、保守負担、結果と合否表を記録。12/27 22:45 JST に再取得した main は変更なし。Node を除いた検査・ビルド、188件のライセンスと更新された RustSec 1,695件の照合、4種のアーカイブと5件の npm パッケージの検算を完了。Skill 生成結果との一致を保つためテンプレート末尾に旧形式の空行を残しており、基準との git diff --check はこの空行1件を報告する。
