@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tarfile
@@ -27,6 +28,30 @@ def command(*args):
 
 def digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def macho_differences(first, second):
+    """Classify a mismatch without patching the executable or accepting a partial digest."""
+    if len(first) != len(second) or first[:4] != bytes.fromhex('cffaedfe'):
+        return 'unclassified'
+    offset = 32
+    spans = []
+    for _ in range(struct.unpack_from('<I', first, 16)[0]):
+        cmd, size = struct.unpack_from('<II', first, offset)
+        if cmd == 0x1B and size == 24:  # LC_UUID
+            spans.append((offset+8, offset+size))
+        if cmd == 0x1D and size == 16:  # LC_CODE_SIGNATURE
+            start, length = struct.unpack_from('<II', first, offset+8)
+            spans.append((start, start+length))
+        offset += size
+    previous = 0
+    for start, end in sorted(spans):
+        if first[previous:start] != second[previous:start]:
+            return 'other'
+        previous = end
+    if first[previous:] != second[previous:]:
+        return 'other'
+    return 'confined to LC_UUID and ad hoc code signature'
 
 
 def pack(files, windows):
@@ -91,7 +116,7 @@ def main():
     flags = [f"--remap-path-prefix={Path(os.getenv('CARGO_HOME', Path.home()/'.cargo')).resolve()}=/cargo",
              f"--remap-path-prefix={ROOT}=/workspace"]
     if host.endswith('apple-darwin'):
-        flags.append('-Clink-arg=-Wl,-reproducible')
+        flags.extend(['-Csplit-debuginfo=off', '-Clink-arg=-Wl,-reproducible,-S'])
     if windows:
         flags.append('-Clink-arg=/Brepro')
     env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS=chr(31).join(flags), CARGO_NET_OFFLINE='true')
@@ -105,6 +130,8 @@ def main():
         if args.rebuild:
             rebuilt=compile_in(work/'second')
             rebuild={'sha256':digest(rebuilt),'identical':binary==rebuilt}
+            if not rebuild['identical'] and host.endswith('apple-darwin'):
+                rebuild['difference'] = macho_differences(binary, rebuilt)
             print('Pre-signing rebuild',rebuild,flush=True)
         notice=work/'THIRD_PARTY.txt'
         subprocess.run([sys.executable,'scripts/audit.py','--licenses-only','--notices',notice],cwd=ROOT,check=True)
