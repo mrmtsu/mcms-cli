@@ -15,15 +15,23 @@ out of reports. Do not open a public issue for an unpatched vulnerability.
   Store only domain and profile metadata in the config file. Rotate exposed keys.
 - Treat `MCMS_CLI_SECURITY_COMMAND` and `MICROCMS_DOC_MCP_COMMAND` as executable
   inputs. Only use trusted programs. Keep both out of untrusted project settings.
-  A custom credential helper handles secrets. A custom documentation provider
-  runs with the user's filesystem access.
+  The CLI removes `MICROCMS_API_KEY` from the credential helper's environment,
+  but that helper still receives keys through stdin when saving credentials.
+  A custom documentation provider runs with the user's filesystem access.
 - API clients restrict origins, reject redirects and disable transport retries.
   Dry-runs may read metadata. If a write has an unknown or partial result,
   inspect recovery fields and read back state before repeating any operation.
   Treat exported files, verbose diagnostics and draft URLs as sensitive.
-- Use disposable stores and fake keys in tests. A temporary HOME alone does
-  not isolate the system credential store. The optional comparison suppresses
-  npm install scripts and disables native keytar before differential tests.
+- Use a temporary configuration root, fake keys and a disposable credential
+  helper in tests. A temporary HOME alone does not isolate the system credential
+  store. Set `MCMS_CLI_SECURITY_COMMAND` to a fake helper or an absent absolute
+  path before invoking either CLI. The [TypeScript comparison](migration/baseline.sh)
+  disables npm install scripts and keytar before running any archived tests.
+- `MICROCMS_CONTENT_MOCK_FILE` only simulates supported API operations.
+  Additional API requests require an explicit base URL on `127.0.0.1` or
+  `localhost`. The mock file does not isolate credentials, external commands
+  or documentation downloads. Prefer the embedded index and a verified local
+  cache with `--source local` for offline documentation tests.
 
 ## Respond to an advisory
 
@@ -75,7 +83,11 @@ Test damaged and missing caches. Never execute package code during indexing.
 
 ## Release controls
 
+Build from a clean checkout. The archive script rejects changed tracked files
+and untracked inputs such as `build.rs` and files under `src/` and `assets/`.
 The five native jobs use [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+For each target, a separate npm job verifies the archive and exercises the
+local packages through an offline installation and npx.
 Dispatch `release.yml` with publishing off. Check the target, source commit,
 toolchain, archive and executable digests, notices and second-build comparison
 in every manifest. Investigate any `rebuild.identical: false` before approval.
@@ -85,8 +97,10 @@ metadata, including macOS ad hoc signatures, can affect byte identity.
 Protect release tags and the `releases` environment before authorizing a publish.
 Review changes to workflows and pinned actions. Only the separate tag-gated
 publish job can write releases and [GitHub attestations](https://github.com/actions/attest).
-It checks all five archives, attests the archives and sidecars and verifies
-the source revision before upload. Verify downloads against a trusted revision
+It checks the exact checksum line including the archive name, compares the
+embedded `SOURCE` with the workflow commit and hashes the archived executable
+against its manifest. It attests all five archives and their sidecars and
+verifies the source revision before upload. Verify downloads against a trusted revision
 using `gh attestation verify FILE --repo mrmtsu/mcms-cli --source-digest COMMIT`
 and the [archive verification steps](migration/guide.md). A checksum alone
 cannot authenticate the publisher. Platform code signing, notarization and

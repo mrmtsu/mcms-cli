@@ -1,5 +1,7 @@
 # Rust 移行の検証結果
 
+以下は初回移行時の記録。レビューで修正した版は[独立レビュー](review.md)を参照。
+
 ## 比較条件
 
 基準は `e731cb05217e9088a27fa0724c2b1ec0b4bb80d2` から `git archive` した TypeScript 版の

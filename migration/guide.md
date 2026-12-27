@@ -13,13 +13,16 @@ Keep the previous installation on disk until you have verified the candidate.
 Use `command -v microcms` or PowerShell's `Get-Command microcms` to record its path.
 You can run the new binary by absolute path before changing PATH.
 
-| Platform | Target | Test status |
+| Platform | Target | Local checks during migration |
 | --- | --- | --- |
 | macOS Apple silicon | `aarch64-apple-darwin` | Run locally |
 | macOS Intel | `x86_64-apple-darwin` | Run under Rosetta on Apple silicon |
 | Linux x64 | `x86_64-unknown-linux-gnu` | Run in emulated Debian 12 and Ubuntu 22.04 containers |
 | Linux arm64 | `aarch64-unknown-linux-gnu` | Run in Debian 12 and Ubuntu 22.04 containers |
-| Windows x64 | `x86_64-pc-windows-msvc` | Cross-checked with cargo check and Clippy. Execution pending on Windows CI |
+| Windows x64 | `x86_64-pc-windows-msvc` | Cross-checked with cargo check and Clippy |
+
+See [Native CI](https://github.com/mrmtsu/mcms-cli/actions/workflows/ci.yml) for
+the native and npm jobs on each platform. Check the run for your commit.
 
 Linux builds target [Ubuntu 22.04 with glibc 2.35](https://packages.ubuntu.com/jammy/libc6). Older libc versions and
 musl remain unverified. Each archive contains one executable plus `LICENSE`,
@@ -29,23 +32,24 @@ can use OS libraries and the system credential store. Node.js is unnecessary.
 ## Verify and run a local archive
 
 Place the archive, its `.sha256` file and its `.json` manifest side by side.
-Check the source commit against a trusted checkout. SHA-256 checks for changed
-bytes. To verify provenance after attestations are published, use
-[`gh attestation verify`](https://cli.github.com/manual/gh_attestation_verify)
-before extraction, for example `gh attestation verify "$archive" --repo mrmtsu/mcms-cli`.
+Check `sourceSha` in the manifest against a trusted checkout. SHA-256 detects
+changed bytes. After attestations are published, verify the archive and both
+sidecars before extraction with
+[`gh attestation verify FILE --repo mrmtsu/mcms-cli --source-digest COMMIT`](https://cli.github.com/manual/gh_attestation_verify).
+Use the full trusted commit SHA for `COMMIT`.
 
 In bash or zsh, run the following from the archive directory. Set `target` to the
-matching row above. Use `sha256sum -c` instead of `shasum -a 256 -c` on Linux if
-needed. Stop at the first failure.
+matching row above. On Linux you can use `sha256sum` in place of `shasum -a 256`.
+Check the digest and filename together. Stop at the first failure.
 
 ```bash
 target=aarch64-apple-darwin
 archive="microcms-0.13.0-rc.1-$target.tar.gz"
-shasum -a 256 -c "$archive.sha256"
-cat "$archive.json"
-candidate=$(mktemp -d)
-tar -xzf "$archive" -C "$candidate"
-cat "$candidate/SOURCE"
+shasum -a 256 "$archive" | cmp - "$archive.sha256" &&
+cat "$archive.json" &&
+candidate=$(mktemp -d) &&
+tar -xzf "$archive" -C "$candidate" &&
+cat "$candidate/SOURCE" &&
 shasum -a 256 "$candidate/microcms"
 ```
 
@@ -67,9 +71,9 @@ For PowerShell, run the following from the archive directory.
 ```powershell
 $file = 'microcms-0.13.0-rc.1-x86_64-pc-windows-msvc.zip'
 $manifest = Get-Content "$file.json" -Raw | ConvertFrom-Json
-$expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
+$expected = (Get-Content "$file.sha256" -Raw).TrimEnd()
 $actual = (Get-FileHash $file -Algorithm SHA256).Hash
-if ($actual -ne $expected -or $actual -ne $manifest.sha256) { throw 'Archive mismatch' }
+if ("$actual  $file" -ne $expected -or $actual -ne $manifest.sha256) { throw 'Archive mismatch' }
 $bin = Join-Path $env:LOCALAPPDATA 'mcms-cli\0.13.0-rc.1'
 Expand-Archive $file -DestinationPath $bin
 if ((Get-Content "$bin\SOURCE") -ne $manifest.sourceSha) { throw 'Source mismatch' }
@@ -107,7 +111,9 @@ keytar 7.9.0 binding. Native interoperability with macOS Keychain and Windows
 Credential Manager remains unverified. See the [test report](results.md).
 If `apiKeyAvailable` is false, check the selected account and OS permissions.
 Use `--api-key-stdin` or inject `MICROCMS_API_KEY` from a secret manager.
-Keep secrets out of configuration files, command history and logs.
+Keep secrets out of configuration files, command history and logs. Running
+`auth login` again can replace the stored key. Changing HOME or the config
+directory alone does not isolate the [OS credential store](../SECURITY.md#protect-credentials-and-writes).
 
 Existing completion scripts invoke `microcms`. To refresh, back up custom edits
 and run `microcms completion install zsh --json` (or `bash` / `fish`). Follow
@@ -138,12 +144,25 @@ an external provider for `--source auto` or `mcp`. Use `--source local` to avoid
 
 ## Writes and rollback
 
-The CLI reuses managed JSON, snapshots and profiles in place. Check existing
-files with `content verify` before a push. Run writes through `--dry-run` and
-check exit status, `.ok`, destination and payload. A server may have accepted
+The CLI reuses managed JSON, snapshots and profiles in place. Preview managed
+changes without `--execute`. Substitute your own endpoint and directory.
+
+```bash
+microcms content verify notes --dir ./managed --json
+microcms content push notes --dir ./managed --json
+```
+
+Check `data.hasFailures` and the action for every record in `data.endpoints`.
+If the CLI rejects a symbolic link or an inconsistent `_manifest.json`, inspect
+your files and restore a valid copy. Removing the manifest can turn updates
+into creates. Only add `--execute` after reviewing the plan. For other API
+writes, use `--dry-run` first.
+
+Check exit status, `.ok`, destination and payload. A server may have accepted
 a write even if the connection closed. For unknown or partial results, inspect
 `error.nextAction`, `error.details.importProgress`, `error.details.landedOperation`
-or the bulk results. Read back affected records before retrying. Switching to
+or the bulk results. For a managed push, check `data.execution.results` and
+its per-record errors. Read back affected records before retrying. Switching to
 a previous version does not resolve an uncertain write.
 
 To roll back, open a new shell without the temporary PATH change or invoke the

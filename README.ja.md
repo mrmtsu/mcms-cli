@@ -40,7 +40,7 @@ microcms auth login --profile my-service --prompt --json
 microcms auth status --profile my-service --json
 ```
 
-`auth login` は OS の資格情報ストアを利用します。`apiKeyStored` が `false` なら、`--api-key-stdin` またはシークレット管理から渡した `MICROCMS_API_KEY` を使用してください。以降は `my-service` を確認したプロファイル名に読み替えます。
+`auth login` は OS の資格情報ストアにある既存のキーを上書きすることがあります。`data.apiKeyStored` が `false` なら、コマンドごとに `--api-key-stdin` で標準入力からキーを渡すか、シークレット管理から `MICROCMS_API_KEY` を渡します。以降は `my-service` を確認したプロファイル名に読み替えます。
 
 3. 読み取り専用でチェックする
 
@@ -100,7 +100,9 @@ JSON にはコンテンツやメディアの情報が含まれます。AI やチ
 
 `--json` は成功時に stdout へ `ok`、`data`、`meta` を、失敗時に stderr へ `ok`、`error`、`meta` を出します。終了コードは `0` 成功、`1` その他のエラー、`2` 入力、`3` 認証、`4` 権限、`5` 通信またはタイムアウト、`6` 競合です。差分コマンドで `--exit-code` を指定すると、差分がある場合に `ok: true` のまま `1` を返します。
 
-書き込み前には必ず同じ引数で `--dry-run` を実行し、対象と変更内容を確認します。`error.outcome` が `unknown` または `partial`、あるいは `error.safeToRepeat` が `false` の場合は再送を止め、`error.nextAction` と実際の状態を確認してください。
+`ok` が `true` でも終了コードを確認します。一部の引数エラーでは JSON が出ず、bulk では `data.results` に個別の失敗が含まれることがあります。
+
+書き込み前には `--dry-run` で対象と変更内容を確認します。managed JSON では [`content push` に `--execute` を付けずに実行](./migration/guide.ja.md#書き込みと旧版への戻し方)して計画を確認します。`error.outcome` が `unknown` または `partial`、あるいは `error.safeToRepeat` が `false` の場合は再送を止め、`error.nextAction` と実際の状態を確認してください。
 
 ## 認証の落とし穴
 

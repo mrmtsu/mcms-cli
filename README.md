@@ -40,7 +40,7 @@ microcms auth login --profile my-service --prompt --json
 microcms auth status --profile my-service --json
 ```
 
-`auth login` uses the OS credential store. If `apiKeyStored` is `false`, use `--api-key-stdin` or supply `MICROCMS_API_KEY` through your secret manager. In the following commands use the profile you just checked in place of `my-service`.
+`auth login` can replace a key in the OS credential store. If `data.apiKeyStored` is `false`, pipe the key to each command with `--api-key-stdin` or supply `MICROCMS_API_KEY` through your secret manager. In the following commands use the profile you just checked in place of `my-service`.
 
 3. Run the read-only checks
 
@@ -101,7 +101,9 @@ Copy [skills/mcms-cli](./skills/mcms-cli), including its references, into the ag
 
 With `--json`, successes emit `ok`, `data` and `meta` on stdout. Failures emit `ok`, `error` and `meta` on stderr. Exit codes are `0` success, `1` other error, `2` invalid input, `3` authentication, `4` permission, `5` network or timeout, and `6` conflict. A diff with `--exit-code` returns `1` with `ok: true` when it finds changes.
 
-Preview each write with the same arguments and `--dry-run`. Check its destination and payload. If `error.outcome` is `unknown` or `partial`, or `error.safeToRepeat` is `false`, stop. Follow `error.nextAction` and verify the actual state before attempting another write.
+Check the exit code even when `ok` is `true`. Some argument errors can produce no JSON, and bulk operations can report individual failures in `data.results`.
+
+Preview writes with `--dry-run`. For managed JSON, run [`content push` without `--execute`](./migration/guide.md#writes-and-rollback) to preview the plan. Check the destination and payload. If `error.outcome` is `unknown` or `partial`, or `error.safeToRepeat` is `false`, stop. Follow `error.nextAction` and verify the actual state before attempting another write.
 
 ## Auth pitfalls
 

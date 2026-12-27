@@ -11,13 +11,16 @@
 現在の実行ファイルのパスを `command -v microcms`、PowerShell では `Get-Command microcms` で
 記録します。検証中は旧版を残し、新しい実行ファイルを絶対パスで指定すると切り替えが簡単です。
 
-| 環境 | ターゲット | 確認状況 |
+| 環境 | ターゲット | 移行時のローカル検証 |
 | --- | --- | --- |
 | macOS Apple シリコン | `aarch64-apple-darwin` | 手元で実行済み |
 | macOS Intel | `x86_64-apple-darwin` | Apple シリコン上の Rosetta で実行済み |
 | Linux x64 | `x86_64-unknown-linux-gnu` | Debian 12 と Ubuntu 22.04 のコンテナでエミュレーション実行済み |
 | Linux arm64 | `aarch64-unknown-linux-gnu` | Debian 12 と Ubuntu 22.04 のコンテナで実行済み |
-| Windows x64 | `x86_64-pc-windows-msvc` | クロス環境で cargo check と Clippy を実施。Windows 上の実行は CI で確認予定 |
+| Windows x64 | `x86_64-pc-windows-msvc` | クロス環境で cargo check と Clippy を実施 |
+
+各環境での実行ファイルと npm の検証状況は
+[Native CI](https://github.com/mrmtsu/mcms-cli/actions/workflows/ci.yml) で対象コミットの実行結果を確認してください。
 
 Linux は [Ubuntu 22.04 の glibc 2.35](https://packages.ubuntu.com/jammy/libc6) をビルド環境として想定しています。古い libc と musl は
 未検証です。アーカイブには単一の実行ファイル、`LICENSE`、`THIRD_PARTY.md`、
@@ -27,22 +30,23 @@ Linux は [Ubuntu 22.04 の glibc 2.35](https://packages.ubuntu.com/jammy/libc6)
 ## ローカルアーカイブを検証して起動する
 
 アーカイブと同名の `.sha256` と `.json` を同じディレクトリに置きます。信頼できるチェックアウトの
-コミットとビルド元を照合してください。SHA-256 でファイルの変更を検出できます。将来、
-来歴証明が公開されたら展開前に
-[`gh attestation verify`](https://cli.github.com/manual/gh_attestation_verify)
-を使用し、`gh attestation verify "$archive" --repo mrmtsu/mcms-cli` で発行元も確認します。
+コミットとマニフェストの `sourceSha` を照合します。SHA-256 でファイルの変更を検出できます。
+来歴証明の公開後は展開前に、アーカイブと付属ファイル 2 件をそれぞれ
+[`gh attestation verify FILE --repo mrmtsu/mcms-cli --source-digest COMMIT`](https://cli.github.com/manual/gh_attestation_verify)
+で検証します。`COMMIT` は信頼できるコミットの完全な SHA に置き換えます。
 
 bash または zsh でアーカイブのあるディレクトリに移り、`target` を上表の値に置き換えます。
-Linux で `shasum` がなければ `sha256sum -c` を使用します。検証が失敗したらそこで止めます。
+Linux で `shasum` がなければ `shasum -a 256` を `sha256sum` に置き換えます。
+ハッシュとファイル名を一緒に照合し、検証が失敗したらそこで止めます。
 
 ```bash
 target=aarch64-apple-darwin
 archive="microcms-0.13.0-rc.1-$target.tar.gz"
-shasum -a 256 -c "$archive.sha256"
-cat "$archive.json"
-candidate=$(mktemp -d)
-tar -xzf "$archive" -C "$candidate"
-cat "$candidate/SOURCE"
+shasum -a 256 "$archive" | cmp - "$archive.sha256" &&
+cat "$archive.json" &&
+candidate=$(mktemp -d) &&
+tar -xzf "$archive" -C "$candidate" &&
+cat "$candidate/SOURCE" &&
 shasum -a 256 "$candidate/microcms"
 ```
 
@@ -63,9 +67,9 @@ PowerShell ではアーカイブのあるディレクトリで次のように実
 ```powershell
 $file = 'microcms-0.13.0-rc.1-x86_64-pc-windows-msvc.zip'
 $manifest = Get-Content "$file.json" -Raw | ConvertFrom-Json
-$expected = ((Get-Content "$file.sha256" -Raw) -split '\s+')[0]
+$expected = (Get-Content "$file.sha256" -Raw).TrimEnd()
 $actual = (Get-FileHash $file -Algorithm SHA256).Hash
-if ($actual -ne $expected -or $actual -ne $manifest.sha256) { throw 'Archive mismatch' }
+if ("$actual  $file" -ne $expected -or $actual -ne $manifest.sha256) { throw 'Archive mismatch' }
 $bin = Join-Path $env:LOCALAPPDATA 'mcms-cli\0.13.0-rc.1'
 Expand-Archive $file -DestinationPath $bin
 if ((Get-Content "$bin\SOURCE") -ne $manifest.sourceSha) { throw 'Source mismatch' }
@@ -102,6 +106,8 @@ Linux arm64 では一時的な GNOME Keyring 上で実際の keytar 7.9.0 と両
 `apiKeyAvailable` が `false` なら選択したアカウントと OS の権限を確認します。
 必要に応じて `--api-key-stdin` を使うか、シークレット管理から `MICROCMS_API_KEY` を渡します。
 設定ファイル、シェル履歴、ログにはキーを残さないでください。
+`auth login` を再実行すると保存済みのキーを上書きすることがあります。HOME や設定ディレクトリを
+変更するだけでは [OS の資格情報ストア](../SECURITY.md#protect-credentials-and-writes) を隔離できません。
 
 既存の補完は引き続き `microcms` を呼びます。手動変更を退避してから
 `microcms completion install zsh --json` で更新し、`data.reloadHint` に従ってください。
@@ -132,11 +138,23 @@ microcms docs get --source local --category manual --file 'はじめに.md' --js
 
 ## 書き込みと旧版への戻し方
 
-managed JSON、スナップショット、プロファイルを変換せずに利用できます。push 前に
-`content verify` で確認します。書き込みは `--dry-run` で事前検証し、終了コード、`.ok`、
-対象、変更内容を確認します。応答が途切れても書き込みが届いている可能性があります。
+managed JSON、スナップショット、プロファイルを変換せずに利用できます。managed JSON の変更は
+`--execute` を付けずに事前確認します。エンドポイントとディレクトリは自分の環境に合わせてください。
+
+```bash
+microcms content verify notes --dir ./managed --json
+microcms content push notes --dir ./managed --json
+```
+
+`data.hasFailures` と `data.endpoints` の各レコードの操作を確認します。シンボリックリンクや
+`_manifest.json` の不整合で止まった場合はファイルを調べて正常な状態に戻してください。
+マニフェストを削除すると、更新が新規作成に変わる場合があります。計画を確認してから
+`--execute` を付けます。その他の API 書き込みは `--dry-run` で事前検証します。
+
+終了コード、`.ok`、対象、変更内容を確認します。応答が途切れても書き込みが届いている可能性があります。
 結果不明や部分成功の場合は `error.nextAction`、`error.details.importProgress`、
-`error.details.landedOperation` または bulk の個別結果を確認します。対象を読み戻してから
+`error.details.landedOperation` または bulk の個別結果を確認します。managed JSON の push では
+`data.execution.results` の各レコードのエラーを確認します。対象を読み戻してから
 再実行の要否を判断してください。旧版へ戻した後も結果不明の書き込みは自動再送しません。
 
 元の PATH で新しいシェルを開くか、記録したパスで旧版を直接呼び出します。公開済み TypeScript 版の
