@@ -3,6 +3,7 @@
 # markers. Keep test keys out of argv, stderr and files.
 set -eu
 : "${FAKE_STORE:?}" "${FAKE_KEY:?}" "${FAKE_QUOTED:?}"
+if [ -n "${MICROCMS_API_KEY:-}" ]; then exit 52; fi
 if [ "${FAKE_FAILURE:-}" = yes ]; then
     echo "$FAKE_KEY" >&2
     exit 51

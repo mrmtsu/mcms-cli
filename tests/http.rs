@@ -93,6 +93,7 @@ enum Reply {
     Timeout,
     Redirect,
     EchoKey,
+    EchoRequestId,
 }
 
 impl Reply {
@@ -115,8 +116,10 @@ impl Reply {
             Self::EchoKey => (
                 400,
                 String::new(),
-                json!({"errors":[{"message":format!("key={KEY}")}]}).to_string(),
+                json!({"errors":[{"message":format!("key={KEY}"),(format!("ref-{KEY}")):"bad"}]})
+                    .to_string(),
             ),
+            Self::EchoRequestId => (200, String::new(), "{}".into()),
             Self::Status(code) => {
                 let extra = if code == 429 {
                     "Retry-After: 0\r\n"
@@ -132,7 +135,12 @@ impl Reply {
                 (code, extra.into(), body.into())
             }
         };
-        write!(stream,"HTTP/1.1 {status} Mock\r\nConnection: close\r\nContent-Length: {}\r\nContent-Type: application/json\r\nX-Request-Id: req-1\r\n{extra}\r\n{body}",body.len()).unwrap();
+        let request_id = if matches!(self, Self::EchoRequestId) {
+            KEY
+        } else {
+            "req-1"
+        };
+        write!(stream,"HTTP/1.1 {status} Mock\r\nConnection: close\r\nContent-Length: {}\r\nContent-Type: application/json\r\nX-Request-Id: {request_id}\r\n{extra}\r\n{body}",body.len()).unwrap();
     }
 }
 
@@ -213,7 +221,12 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
     let json: Value = serde_json::from_str(text).unwrap();
     assert_eq!(json["ok"], exit == 0);
     if exit == 0 && !requests.is_empty() {
-        assert_eq!(json["meta"]["requestId"], "req-1")
+        let expected = if matches!(replies.last(), Some(Reply::EchoRequestId)) {
+            "[redacted]"
+        } else {
+            "req-1"
+        };
+        assert_eq!(json["meta"]["requestId"], expected)
     }
     Run {
         json,
@@ -501,6 +514,8 @@ fn ambiguous_commits_are_never_automatically_replayed() {
 fn secrets_stay_out_of_logs_and_redirects() {
     let read = &["member", "get", "m"];
     run(read, &[Reply::Redirect], 1);
+    let ok = run(read, &[Reply::EchoRequestId], 0);
+    assert_eq!(ok.json["meta"]["requestId"], "[redacted]");
     let body = run(read, &[Reply::EchoKey], 1);
     assert_eq!(
         body.json["error"]["details"]["errors"][0]["message"],

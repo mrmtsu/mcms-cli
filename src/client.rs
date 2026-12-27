@@ -7,6 +7,7 @@ use reqwest::{
         Client,
         multipart::{Form, Part},
     },
+    header::HeaderValue,
 };
 use serde_json::{Value, json};
 use std::{path::Path, sync::OnceLock, time::Duration};
@@ -29,6 +30,14 @@ enum Api {
     Media,
 }
 use Api::*;
+fn check_mock_origin(url: &Url) -> Result<()> {
+    if matches!(url.host_str(), Some("127.0.0.1" | "localhost")) {
+        return Ok(());
+    }
+    Err(Error::invalid(
+        "Operation unavailable in MICROCMS_CONTENT_MOCK_FILE. Only a loopback API can handle additional requests.",
+    ))
+}
 fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
     let (name, suffix) = match api {
         Content => ("MICROCMS_CONTENT_API_BASE_URL", "microcms.io"),
@@ -174,7 +183,8 @@ fn request(
     body: &Value,
 ) -> Result<Output> {
     let key = auth(ctx)?;
-    if let Some(path) = env("MICROCMS_CONTENT_MOCK_FILE") {
+    let store = env("MICROCMS_CONTENT_MOCK_FILE");
+    if let Some(path) = store.as_deref() {
         let op = match (api, method.as_str(), parts) {
             (Content, "GET", [_]) => "list",
             (Content, "GET", _) => "get",
@@ -192,16 +202,22 @@ fn request(
             } else {
                 parts
             };
-            return mock::run(&path, op, path_parts, query, body, ctx.verbose);
+            return mock::run(path, op, path_parts, query, body, ctx.verbose);
         }
     }
     let mut url = url(ctx, api, parts, query)?;
+    if store.is_some() {
+        check_mock_origin(&url)?;
+    }
+    let mut header =
+        HeaderValue::from_str(key).map_err(|_| Error::invalid("Invalid characters in API key"))?;
+    header.set_sensitive(true);
     let read = method == Method::GET;
     let attempts = if read { ctx.retry + 1 } else { 1 };
     for attempt in 1..=attempts {
         let mut req = http()?
             .request(method.clone(), url.clone())
-            .header("X-MICROCMS-API-KEY", key)
+            .header("X-MICROCMS-API-KEY", header.clone())
             .timeout(Duration::from_millis(ctx.timeout));
         if let Some(path) = body.as_str() {
             req = req.multipart(upload(path)?)
@@ -220,7 +236,7 @@ fn request(
                     .and_then(|v| v.to_str().ok())
                     .map(str::to_owned)
             };
-            let id = header("x-request-id");
+            let id = header("x-request-id").map(|id| id.replace(key, "[redacted]"));
             retry = header("retry-after").as_deref().and_then(retry_after);
             (status, id, res.text())
         }) {
@@ -241,12 +257,12 @@ fn request(
                 if !data.is_object() {
                     data = json!({"body":data})
                 }
+                redact(&mut data, key);
                 data["status"] = json!(status);
                 data["requestId"] = json!(id);
                 if let Some(ms) = retry {
                     data["retryAfterMs"] = json!(ms)
                 }
-                redact(&mut data, key);
                 Error::http(
                     status,
                     format!("microCMS API request failed with status {status}"),
@@ -289,12 +305,14 @@ fn request(
 }
 fn redact(v: &mut Value, key: &str) {
     match v {
-        Value::String(s) => {
-            if s == key || key.len() >= 6 && s.contains(key) {
-                *s = s.replace(key, "[redacted]")
+        Value::String(s) if s.contains(key) => *s = s.replace(key, "[redacted]"),
+        Value::Object(o) => {
+            // Field names are also controlled by the responding service.
+            for (name, mut value) in std::mem::take(o) {
+                redact(&mut value, key);
+                o.insert(name.replace(key, "[redacted]"), value);
             }
         }
-        Value::Object(o) => o.values_mut().for_each(|v| redact(v, key)),
         Value::Array(a) => a.iter_mut().for_each(|v| redact(v, key)),
         _ => {}
     }
@@ -428,5 +446,36 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
                 &Value::Null,
             )
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn mock_fallback_is_restricted_to_loopback() {
+        for (origin, allowed) in [
+            ("https://mock.microcms.io", false),
+            ("https://mock.microcms-management.io", false),
+            ("https://localhost.example.org", false),
+            ("http://127.0.0.1:3000", true),
+            ("http://localhost", true),
+        ] {
+            assert_eq!(
+                check_mock_origin(&Url::parse(origin).unwrap()).is_ok(),
+                allowed
+            );
+        }
+    }
+
+    #[test]
+    fn even_short_keys_are_hidden_in_remote_error_text() {
+        let mut data = json!({"context":[{"bad-abc":"key=abc"}]});
+        redact(&mut data, "abc");
+        assert_eq!(
+            data,
+            json!({"context":[{"bad-[redacted]":"key=[redacted]"}]})
+        );
     }
 }

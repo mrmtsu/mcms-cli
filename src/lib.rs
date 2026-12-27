@@ -172,6 +172,26 @@ pub fn run_with_clock(argv: Vec<String>, clock: fn() -> jiff::Timestamp) -> i32 
     result
 }
 
+/// Reject invalid arguments before parsing credentials. The panic from
+/// std::env::args() would include the offending bytes, possibly a key.
+pub fn run_os(argv: Vec<std::ffi::OsString>) -> i32 {
+    let json = argv.iter().any(|s| s == "--json");
+    match argv
+        .into_iter()
+        .map(|s| s.into_string())
+        .collect::<std::result::Result<_, _>>()
+    {
+        Ok(args) => run(args),
+        Err(_) => output::failure(
+            &Ctx {
+                json,
+                ..Default::default()
+            },
+            Error::invalid("Arguments must be valid UTF-8."),
+        ),
+    }
+}
+
 pub fn run(argv: Vec<String>) -> i32 {
     let mut ctx = Ctx {
         json: argv.iter().any(|a| a == "--json"),

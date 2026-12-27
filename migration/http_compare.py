@@ -192,6 +192,7 @@ def run(servers, binary, args, mode="ok", read=False):
         home = Path(tmp)
         env = {key: os.environ[key] for key in ("SystemRoot",) if key in os.environ}
         env.update(HOME=tmp, USERPROFILE=tmp, MICROCMS_CLI_CONFIG_HOME=tmp,
+                   MCMS_CLI_SECURITY_COMMAND=str(home / "no-security"),
                    MICROCMS_SERVICE_DOMAIN="mock", MICROCMS_API_KEY=KEY,
                    MICROCMS_CONTENT_API_BASE_URL=origin(servers["content"]),
                    MICROCMS_MANAGEMENT_API_BASE_URL=origin(servers["management"]))

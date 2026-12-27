@@ -97,20 +97,30 @@ fn choose<const N: usize>(
         .find(|(_, s)| s.is_some())
         .map_or((None, "none"), |(source, v)| (v, source))
 }
-fn check(value: &str, profile: bool) -> Result<String> {
-    let name = if profile {
-        value.to_string()
-    } else {
-        value.to_lowercase()
-    };
-    if !name.starts_with(|c: char| c.is_ascii_alphanumeric())
-        || !name.ends_with(|c: char| c.is_ascii_alphanumeric())
-        || name.len() > if profile { 64 } else { 63 }
-        || name.bytes().any(|b| {
-            !(b.is_ascii_alphanumeric() || b == b'-' || profile && matches!(b, b'.' | b'_'))
-        })
-    {
-        return Err(Error::invalid(if profile{"Invalid profile name format. Use letters, numbers, dot, underscore, hyphen (1-64 chars)."}else{"Invalid service domain format. Expected lowercase letters, numbers, hyphens, max 63 chars, no leading/trailing hyphen."}).details(json!({"provided":value})));
+fn valid_name(name: &str, max_len: usize, extra: &[u8]) -> bool {
+    name.len() <= max_len
+        && name.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && name.ends_with(|c: char| c.is_ascii_alphanumeric())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
+}
+
+fn check_profile(name: &str) -> Result<()> {
+    if !valid_name(name, 64, b"-._") {
+        return Err(Error::invalid(
+            "Invalid profile name format. Use letters, numbers, dot, underscore, hyphen (1-64 chars).",
+        ).details(json!({"provided":name})));
+    }
+    Ok(())
+}
+
+fn service_domain(value: &str) -> Result<String> {
+    let name = value.to_lowercase();
+    if !valid_name(&name, 63, b"-") {
+        return Err(Error::invalid(
+            "Invalid service domain format. Expected lowercase letters, numbers, hyphens, max 63 chars, no leading/trailing hyphen.",
+        ).details(json!({"provided":value})));
     }
     Ok(name)
 }
@@ -123,7 +133,7 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
     ]);
     let mut from_profile = None;
     if let Some(profile) = &ctx.profile {
-        check(profile, true)?;
+        check_profile(profile)?;
         from_profile = clean(cfg["profiles"][profile]["serviceDomain"].as_str());
     }
     (ctx.service_domain, ctx.service_source) = choose([
@@ -133,7 +143,7 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
         ("config", clean(cfg["serviceDomain"].as_str())),
     ]);
     if let Some(domain) = &ctx.service_domain {
-        ctx.service_domain = Some(check(domain, false)?)
+        ctx.service_domain = Some(service_domain(domain)?)
     }
     ctx.config = cfg;
     let key = clean(ctx.get("api-key"));
@@ -305,13 +315,13 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
             if n.is_empty() {
                 return Err(Error::invalid("Profile name is required"));
             }
-            check(n, true).map_err(|e| Error::invalid(e.message))?;
+            check_profile(n).map_err(|e| Error::invalid(e.message))?;
             let data = if ctx.path.ends_with("add") {
                 let domain = ctx
                     .get("service-domain")
                     .filter(|s| !s.is_empty())
                     .ok_or_else(|| Error::invalid("service domain is required"))?;
-                let domain = check(domain.trim(), false)?;
+                let domain = service_domain(domain.trim())?;
                 cfg["profiles"][n] = json!({"serviceDomain":domain});
                 if ctx.has("set-default") {
                     cfg["defaultProfile"] = json!(n)

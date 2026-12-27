@@ -39,7 +39,11 @@ pub fn read(account: &str, verbose: bool) -> Option<String> {
             c
         }
     };
-    let out = cmd.stdin(Stdio::null()).output().ok()?;
+    let out = cmd
+        .env_remove("MICROCMS_API_KEY")
+        .stdin(Stdio::null())
+        .output()
+        .ok()?;
     if !out.status.success() {
         if verbose && out.status.code() != Some(44) {
             eprintln!(
@@ -85,6 +89,7 @@ pub fn save(account: &str, key: &str) -> bool {
         return false;
     };
     let Ok(mut child) = cmd
+        .env_remove("MICROCMS_API_KEY")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())
         .stderr(Stdio::null())

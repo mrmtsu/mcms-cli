@@ -10,6 +10,26 @@ use std::{
 
 mod common;
 
+#[cfg(unix)]
+#[test]
+fn invalid_utf8_in_a_secret_never_reaches_a_panic_message() {
+    use std::os::unix::ffi::OsStrExt;
+    let home = tempfile::tempdir().unwrap();
+    let result = common::isolated(env!("CARGO_BIN_EXE_microcms"), home.path())
+        .args(["auth", "login", "--api-key"])
+        .arg(std::ffi::OsStr::from_bytes(b"synthetic-secret-\xff"))
+        .arg("--json")
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    assert!(result.stdout.is_empty());
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("synthetic-secret"));
+    let body: serde_json::Value = serde_json::from_slice(&result.stderr).unwrap();
+    assert_eq!(body["ok"], false);
+    assert_eq!(body["error"]["code"], "INVALID_INPUT");
+    assert_eq!(home.path().read_dir().unwrap().count(), 0);
+}
+
 const DUMMY: &str = r#"dummy-"quoted"\key"#;
 
 struct Home(tempfile::TempDir);
@@ -79,6 +99,20 @@ fn invoke(cmd: &mut Command, input: &str, code: i32) -> Value {
     let envelope: Value = serde_json::from_slice(&raw).unwrap();
     assert_eq!(envelope["ok"], code == 0);
     envelope[if code == 0 { "data" } else { "error" }].clone()
+}
+
+#[test]
+#[cfg(unix)]
+fn credential_helper_receives_the_key_via_stdin_only() {
+    let home = Home::new();
+    let result = invoke(
+        home.cli(&["auth", "login", "--service-domain", "mock"])
+            .env("MICROCMS_API_KEY", DUMMY),
+        "",
+        0,
+    );
+    assert_eq!(result["apiKeyStored"], true);
+    assert!(home.path().join("service:mock").is_file());
 }
 
 #[test]
