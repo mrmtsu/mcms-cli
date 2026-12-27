@@ -16,3 +16,9 @@
 - 57パスの成功・異常、help 74件、引数位置など6件が migration/paths.py で合格。tests/contract.rs は199/199。比較器は意図的な終了コード変更とファイル追加を検知。成功・異常の詳細は下記の最終結果に記載予定。
 - 2の偽資格情報・PTY・設定、3/5/6のHTTPと管理ファイル比較、4の生成物・画面確認、7の分析、8のSkillを実施。旧61ファイルの対応表は test-map.md。文書は一覧85件＋入れ子1件で計86件の本文を check_docs.py で旧パッケージと照合。chrono 保守停止警告を受け jiff に切替、188外部crateのライセンスとRustSecを再確認。
 - 残りは release で再検証、配布CI・日英文書、スナップショット含むベンチマーク、TS撤去、最終報告。基準 main は12/27の再取得でも変更なし。
+
+## 切替前の検証
+- 基準の新規 archive に対し sh migration/baseline.sh で元の CI 299/299 とビルド成功（keytar の native ビルドを無効にし、文書と security を差替）。/usr/bin/time -p で依存復元込み 11.30s。sh migration/differential.sh で release 版も各137/137、全57パス成功・異常、74 help、追加6、HTTP 16+42+2、content 54と切り戻し両方向、auth 19+8件合格。
+- Node なしのクリーンターゲットで sh scripts/no-node.sh が 56.11s、うち release 21.55s。45単体、25統合と199呼び出し、fmt/clippy/Skill が合格。空キャッシュから docs get を一時 HOME に実行し、0.2.5 の SHA-512 と本文86件・一覧85件をオフライン照合した。
+- 最初の通常ビルド間で Mach-O の UUID と署名領域の違いを検出した。配布ビルドだけパスを置換し、再現性オプションを付けて再比較する。5種の native CI、監査、公開を伴わないリリース検証と保護環境の公開を分離し actionlint v1.7.12 で構文確認。
+- 次は旧実装の撤去、配布物の再ビルドとnpmのテスト、配布バイナリでの再計測・差分再検証、文書と最終監査。実 OS のキーチェーンと macOS arm64 以外の実行は手元で未確認。

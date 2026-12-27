@@ -1,0 +1,65 @@
+name: Native archives
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Attest and publish a GitHub Release for an existing release tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      archive: true
+
+  publish:
+    needs: verify
+    if: inputs.publish && github.repository == 'mrmtsu/mcms-cli' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: releases
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: microcms-*
+          merge-multiple: true
+          path: release
+      - name: Verify all five checksums and source revisions
+        working-directory: release
+        run: |
+          set -euo pipefail
+          test "$(find . -type f | wc -l)" -eq 15
+          version=${GITHUB_REF_NAME#v}
+          for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
+            ext=tar.gz
+            if [[ $target == *windows* ]]; then ext=zip; fi
+            file="microcms-$version-$target.$ext"
+            sha256sum --check "$file.sha256"
+            digest=$(sha256sum "$file" | cut -d ' ' -f1)
+            jq -e --arg sha "$GITHUB_SHA" --arg version "$version" --arg target "$target" --arg digest "$digest" '
+              .sourceSha == $sha and .version == $version and .target == $target and
+              .sha256 == $digest and (.rebuild.identical | type == "boolean")' "$file.json"
+          done
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          create-storage-record: false
+          subject-path: 'release/microcms-*'
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in release/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
+          done
+          flags=()
+          if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${flags[@]}" release/*

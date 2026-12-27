@@ -8,7 +8,7 @@
 
 ## Test
 
-- [ ] `npm run check:ci`
+- [ ] `sh scripts/check.sh`
 
 ## Notes
 
