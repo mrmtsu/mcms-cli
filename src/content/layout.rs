@@ -122,9 +122,6 @@ impl Manifest {
 
     fn load(paths: &Layout, service: &str) -> Result<Self> {
         let mut manifest = Self::new(&paths.endpoint, service);
-        if !paths.manifest.try_exists()? {
-            return Ok(manifest);
-        }
         let raw = read_json(&paths.manifest.to_string_lossy())?;
         if !raw.is_object() {
             return Err(Error::invalid("Managed manifest must be a JSON object"));
@@ -282,7 +279,6 @@ impl Layout {
     }
 
     pub fn load(&self, service: &str) -> Result<(Manifest, Vec<Local>)> {
-        let manifest = Manifest::load(self, service)?;
         let mut records = vec![];
         for (dir, name) in [(&self.records, "records"), (&self.deletions, "deletions")] {
             let entries = match fs::read_dir(dir) {
@@ -317,6 +313,18 @@ impl Layout {
                 });
             }
         }
+        // Only an empty workspace can start a manifest. Even a pull for one
+        // unrelated ID would otherwise turn orphaned files into future creates.
+        let manifest = if self.manifest.try_exists()? {
+            Manifest::load(self, service)?
+        } else if records.is_empty() {
+            Manifest::new(&self.endpoint, service)
+        } else {
+            return Err(Error::invalid(format!(
+                "Missing managed manifest for {}. Keep your local edits and pull into a new directory.",
+                self.endpoint
+            )));
+        };
         Ok((manifest, records))
     }
 }

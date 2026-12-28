@@ -323,7 +323,7 @@ fn content() -> Command {
             write("import", "Import content from JSON").args([
                 endpoint(),
                 input(),
-                flag("upsert", "Update existing records by ID"),
+                flag("upsert", "Update by ID or create with a new ID if missing. Replays can duplicate records"),
                 interval(),
                 strict(),
             ]),

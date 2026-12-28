@@ -29,7 +29,9 @@ microcms content bulk --file bulk.json --validate-payload --strict-warnings --dr
 microcms content import blogs --file import.json --upsert --strict-warnings --dry-run --json
 ```
 
-Use `--upsert` only if updating existing IDs is intended. Use
+Use `--upsert` only if updating existing IDs is intended. A missing ID or a
+404 on update leads to a create with a new ID. Replaying the file can create
+duplicates even with `--upsert`. Compare `sourceId` with the returned `id`. Use
 `--continue-on-error` only when partial success is explicitly acceptable.
 For an authorized write, replace `--dry-run` with `--execute` in the reviewed command.
 

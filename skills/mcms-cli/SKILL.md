@@ -231,7 +231,7 @@ Requires confirmation: `yes`
    Note: Add --upsert only when update-by-id behavior is required.
 4. `microcms content get <endpoint> <id> --json`
    Risk: `low`, confirmation: `no`
-   Note: First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running. re-running may duplicate records without --upsert.
+   Note: First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running. Even with --upsert, missing IDs lead to creates with new IDs. Replaying the file can duplicate records.
 5. `microcms content doctor --json`
    Risk: `low`, confirmation: `no`
    Note: Doctor checks content health only. it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed.

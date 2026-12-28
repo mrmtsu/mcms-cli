@@ -116,11 +116,16 @@ fn import_items(mut input: Value) -> Result<Vec<Item>> {
                     "Import item at index {index} must be a JSON object."
                 ))
             })?;
-            let source = fields
-                .shift_remove("id")
-                .as_ref()
-                .and_then(nonempty)
-                .map(|s| s.trim().to_owned());
+            let source = match fields.shift_remove("id") {
+                None => None,
+                Some(Value::String(id)) if !matches!(id.trim(), "" | "." | "..") => {
+                    Some(id.trim().to_owned())
+                }
+                Some(_) => return Err(Error::invalid(format!(
+                    "Invalid id in import item #{}. Supply a nonempty string or omit id for a new record.",
+                    index + 1
+                ))),
+            };
             Ok(Item { source, payload })
         })
         .collect()
@@ -157,17 +162,22 @@ pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     let mut batch = Batch::new(ctx)?;
     let items = import_items(read_json(batch.file)?)?;
     let total = items.len();
+    let by_id = ctx.has("upsert");
     let mut checks = vec![];
     let info = batch.requests.track(client::get_api_info(ctx, endpoint)?);
     for (index, item) in items.iter().enumerate() {
+        let action = if by_id && item.source.is_some() {
+            "update-or-create"
+        } else {
+            "create"
+        };
         checks.push(batch.check(
-            json!({"index":index+1,"id":item.source}),
+            json!({"index":index+1,"id":item.source,"action":action}),
             &item.payload,
             &info,
         ));
     }
     batch.ensure_valid(&checks, Some(endpoint))?;
-    let by_id = ctx.has("upsert");
     let mut data = json!({});
     if batch.dry {
         data["dryRun"] = json!(true)

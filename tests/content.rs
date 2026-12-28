@@ -116,6 +116,27 @@ fn updates_validate_only_supplied_fields_and_apply_the_previewed_normalization()
 }
 
 #[test]
+fn import_rejects_invalid_ids_before_applying_any_records() {
+    let s = Fixture::new();
+    let store = s.read("store.json");
+    for id in [json!(null), json!(12), json!(" "), json!("..")] {
+        s.write(
+            "items.json",
+            json!([{"title":"first"},{"id":id,"title":"second"}]),
+        );
+        for mode in ["--dry-run", "--execute"] {
+            let err = s.run(
+                &["import", "notes", "--file", "items.json", "--upsert", mode],
+                2,
+            );
+            assert_eq!(err["outcome"], "not-started");
+            assert!(err["message"].as_str().unwrap().contains("#2"));
+            assert_eq!(s.read("store.json"), store);
+        }
+    }
+}
+
+#[test]
 fn upsert_updates_existing_records_and_only_creates_when_missing() {
     let s = Fixture::new();
     s.write(
@@ -124,6 +145,7 @@ fn upsert_updates_existing_records_and_only_creates_when_missing() {
     );
     let mut cmd = vec!["import", "notes", "--file", "items.json", "--upsert"];
     s.preview(&cmd);
+    assert_eq!(s.run(&cmd, 0)["checked"][1]["action"], "update-or-create");
     cmd.push("--execute");
     let result = s.run(&cmd, 0);
     assert_eq!(result["created"], 1);

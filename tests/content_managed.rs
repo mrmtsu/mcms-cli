@@ -368,6 +368,17 @@ fn pull_protects_edits_and_a_lost_manifest_never_turns_an_update_into_a_create()
     assert_eq!(s.read(manifest), before);
     assert_eq!(s.read(record)["title"], "edited");
     fs::rename(s.dir().join(manifest), s.dir().join("saved-manifest.json")).unwrap();
+    // An unrelated partial pull must not reclassify existing files as new creates.
+    let mut store = s.read("store.json");
+    store["endpoints"]["notes"]["c"] = json!({"title":"new"});
+    s.save("store.json", &store);
+    s.assert_rejected(
+        &["pull", "notes", "--id", "c", "--out", "managed"],
+        "manifest",
+    );
+    assert!(!s.dir().join(manifest).exists());
+    assert!(!s.dir().join("managed/notes/records/c.json").exists());
+    assert_eq!(s.read(record)["title"], "edited");
     s.assert_rejected(
         &["push", "notes", "--dir", "managed", "--dry-run"],
         "manifest",
