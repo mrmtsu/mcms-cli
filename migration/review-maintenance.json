@@ -84,8 +84,8 @@
     "native": {
       "requiredFileChanges": 0,
       "inferredRedistributions": 0,
-      "binaryBytes": 8295136,
-      "binarySha256": "d3475a196a1b708f42d71f1251c6932d36929944b53755457fe11a501660479c",
+      "binaryBytes": 8344640,
+      "binarySha256": "75dfd00031eea55596f36d87fab0e05f4b8947e43453b977ddb13c4d6ebd4b20",
       "specOkWithoutNodeBeforeAndAfter": true,
       "dependencies": {
         "cargoLockSha256": "73737787b41ffc671cd5fbc60f8639d89371f20f35cd233af71289d2d5a38805",
