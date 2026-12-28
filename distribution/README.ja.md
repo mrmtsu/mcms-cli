@@ -53,14 +53,20 @@ Windows では同じタグから ZIP と `.sha256` を取得します。ダウ�
 例のバージョンを実際の値に置き換えてから検証と展開を行います。
 
 ```powershell
-$version = "0.13.0"
-$file = "mcms-cli-$version-x86_64-pc-windows-msvc.zip"
-gh attestation verify $file --repo mrmtsu/mcms-cli --source-ref "refs/tags/v$version" --signer-workflow mrmtsu/mcms-cli/.github/workflows/release.yml
-if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed" }
-$sha = (Get-FileHash -Algorithm SHA256 $file).Hash
-if ((Get-Content -Raw "$file.sha256").Trim() -ne "$sha  $file") { throw "Checksum mismatch" }
-Expand-Archive $file -DestinationPath .\verified
-.\verified\microcms.exe --version
+& {
+  $ErrorActionPreference = "Stop"
+  $version = "0.13.0"
+  $file = "mcms-cli-$version-x86_64-pc-windows-msvc.zip"
+  gh attestation verify $file --repo mrmtsu/mcms-cli --source-ref "refs/tags/v$version" --signer-workflow mrmtsu/mcms-cli/.github/workflows/release.yml
+  if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed" }
+  $sha = (Get-FileHash -Algorithm SHA256 $file).Hash
+  if ((Get-Content -Raw "$file.sha256").Trim() -ne "$sha  $file") { throw "Checksum mismatch" }
+  $out = New-Item -Path ("verified-" + [guid]::NewGuid()) -ItemType Directory
+  Expand-Archive -LiteralPath $file -DestinationPath $out.FullName -ErrorAction Stop
+  & (Join-Path $out.FullName "microcms.exe") --version
+  if ($LASTEXITCODE -ne 0) { throw "Executable check failed" }
+  $out.FullName
+}
 ```
 
 検証した実行ファイルをユーザーの `PATH` に含まれるディレクトリへコピーします。

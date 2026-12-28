@@ -9,6 +9,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import stat
 import struct
 import subprocess
@@ -133,6 +134,9 @@ def unpack(path, target, source):
                     raise SystemExit(f'Unexpected tar member: {entry.name}')
                 names.remove(entry.name)
                 files[entry.name] = archive.extractfile(entry).read()
+    if target.endswith("msvc") and re.search(rb"(?:vcruntime|msvcp|concrt)\d+(?:_\d+)?d?\.dll\x00",
+                                               files[program(target)], re.IGNORECASE):
+        raise SystemExit("Windows executable requires an external Visual C++ runtime")
     if names or not files['THIRD_PARTY.txt'].strip() or not files[program(target)]:
         raise SystemExit(f'Incomplete archive: {path.name}')
     for name, content in expected.items():
@@ -189,15 +193,18 @@ def main():
     if target.endswith('apple-darwin'):
         flags.extend(['-Csplit-debuginfo=off', '-Clink-arg=-Wl,-reproducible,-S'])
     if windows:
-        flags.append('-Clink-arg=/Brepro')
+        flags.extend(['-Clink-arg=/Brepro', '-Ctarget-feature=+crt-static'])
     env = dict(os.environ, CARGO_ENCODED_RUSTFLAGS=chr(31).join(flags), CARGO_NET_OFFLINE='true')
-    if host != target:
+    # Keep target flags away from host build scripts and proc macros.
+    explicit_target = host != target or windows
+    if explicit_target:
         build.extend(['--target', target])
+    if target.endswith('musl'):
         env["CARGO_TARGET_" + target.upper().replace('-', '_') + "_LINKER"] = 'musl-gcc'
 
     def compile_in(folder):
         subprocess.run(build + ['--target-dir', folder], cwd=ROOT, check=True, env=env)
-        output = folder if host == target else folder / target
+        output = folder / target if explicit_target else folder
         binary = output / 'release' / executable
         if target.endswith('musl'):
             headers = command('readelf', '-l', '-d', binary)

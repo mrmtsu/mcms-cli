@@ -44,6 +44,12 @@ class Archive(unittest.TestCase):
         Path(str(path) + ".sha256").write_bytes(f"{checksum}  {path.name}\n".encode())
         return path
 
+    def test_windows_rejects_dynamic_visual_cpp_runtime(self):
+        target = "x86_64-pc-windows-msvc"
+        path = self.fixture(target, changes={"microcms.exe": b"MZ...VCRUNTIME140.dll\0"})
+        with self.assertRaisesRegex(SystemExit, "Visual C"):
+            archive.unpack(path, target, SOURCE)
+
     def test_exact_members_and_contents(self):
         for target in archive.TARGETS:
             for name, message in (("../extra", "Unexpected"), ("SOURCE", "Wrong archive content"),
