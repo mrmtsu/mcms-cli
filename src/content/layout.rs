@@ -428,7 +428,13 @@ mod tests {
                 .save_record("other", &json!({}), Some("local"))
                 .is_err()
         );
-        assert_eq!(paths.load("mock").unwrap().1.len(), 2);
+        assert!(paths.load("mock").is_err());
+        Manifest::new("notes", "mock").save(&paths, "now").unwrap();
+        let records = paths.load("mock").unwrap().1;
+        assert_eq!(records.len(), 2);
+        assert_eq!(records[0].payload, Some(json!({"title":"a"})));
+        assert_eq!(records[1].payload, Some(json!({"title":"b"})));
+        fs::remove_file(&paths.manifest).unwrap();
         fs::create_dir(&paths.manifest).unwrap();
         assert!(paths.load("mock").is_err());
         #[cfg(unix)]
