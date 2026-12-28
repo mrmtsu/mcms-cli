@@ -1,6 +1,4 @@
-use crate::{
-    CATALOG, Ctx, Error, Output, Result, confirm, documents::Provider, integer, locale_cmp,
-};
+use crate::{Ctx, Error, Output, Result, SPEC, confirm, documents, integer};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -17,7 +15,7 @@ fn normalize(s: &str) -> String {
 fn tokens(query: &str) -> impl Iterator<Item = &str> {
     query
         .split(|c: char| !c.is_alphanumeric() && c != '_' && c != '-')
-        .filter(|s| s.encode_utf16().count() >= 2)
+        .filter(|s| s.chars().count() >= 2)
 }
 fn yes(v: &Value) -> &'static str {
     if v == true { "yes" } else { "no" }
@@ -88,7 +86,7 @@ pub fn skill() -> String {
     let template = concat!(include_str!("../assets/skill.md"), "\n");
     for line in template.lines().filter_map(|s| s.strip_prefix("microcms ")) {
         assert!(
-            CATALOG["spec"]["commands"]
+            SPEC["commands"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -148,10 +146,7 @@ fn suggest(ctx: &Ctx) -> Result<Value> {
                 ctx.args[0]
             )));
         }
-        tasks.sort_by(|(a, n), (b, m)| {
-            m.cmp(n)
-                .then_with(|| locale_cmp(text(&a["id"]), text(&b["id"])))
-        });
+        tasks.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| text(&a["id"]).cmp(text(&b["id"]))));
     }
     let suggestions: Vec<_> = tasks
         .into_iter()
@@ -174,7 +169,7 @@ fn suggest(ctx: &Ctx) -> Result<Value> {
         .collect();
     Ok(json!({"query":input,"suggestions":suggestions,"total":suggestions.len()}))
 }
-fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
+fn search(ctx: &Ctx) -> Result<Value> {
     let raw = ctx.get("scope").unwrap_or("all");
     let scope = raw.trim().to_lowercase();
     if !matches!(scope.as_str(), "all" | "spec" | "docs") {
@@ -185,7 +180,7 @@ fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
     let limit = integer("limit", ctx.get("limit"), Some(1), Some(50))?.unwrap_or(10) as usize;
     let mut hits = vec![];
     if scope != "docs" {
-        for c in CATALOG["spec"]["commands"].as_array().unwrap() {
+        for c in SPEC["commands"].as_array().unwrap() {
             let title = format!("microcms {}", text(&c["path"]));
             let mut recs = vec![title.clone()];
             recs.extend(
@@ -211,19 +206,19 @@ fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
             hits.push(json!({"kind":"command","title":title,"ref":c["path"],"snippet":snippet,"score":0,"source":"local","recommendedCommands":recs}))
         }
     }
-    let mut resolved = if source == "mcp" { "mcp" } else { "local" };
-    let mut warnings = vec![];
     if scope != "spec" {
-        let mut p = Provider::new(source)?;
-        resolved = p.source;
-        for (cat, file) in p.list(category, 200)? {
-            let title = file
-                .rsplit_once('.')
-                .filter(|(_, ext)| ext.eq_ignore_ascii_case("md"))
-                .map_or(file.as_str(), |(name, _)| name);
-            hits.push(json!({"kind":"doc","title":title,"ref":format!("{cat}/{file}"),"snippet":format!("{cat} {file}"),"score":0,"source":resolved,"category":cat,"filename":file,"recommendedCommands":[format!("microcms docs get --category {cat} --file \"{file}\" --json"),format!("microcms search \"{title}\" --scope docs --category {cat} --json")]}))
+        for doc in documents::entries(ctx.get("category")) {
+            hits.push(json!({
+                "kind": "doc",
+                "title": doc.title,
+                "ref": doc.id,
+                "category": doc.category(),
+                "url": doc.url(),
+                "snippet": doc.id.replace(['/', '-'], " "),
+                "source": "index",
+                "recommendedCommands": [format!("microcms docs get {} --json", doc.id)],
+            }));
         }
-        warnings = p.warnings;
     }
     let query = &ctx.args[0];
     let q = normalize(query);
@@ -243,7 +238,7 @@ fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
         b["score"]
             .as_i64()
             .cmp(&a["score"].as_i64())
-            .then_with(|| locale_cmp(text(&a["title"]), text(&b["title"])))
+            .then_with(|| text(&a["title"]).cmp(text(&b["title"])))
     });
     hits.truncate(limit);
     let mut recs = vec![];
@@ -255,72 +250,11 @@ fn search(ctx: &Ctx, source: &str, category: Option<&str>) -> Result<Value> {
             recs.push(c.clone())
         }
     }
-    Ok(
-        json!({"query":query,"scope":scope,"sourceResolved":resolved,"warnings":warnings,"hits":hits,"recommendedCommands":recs}),
-    )
-}
-fn docs(ctx: &Ctx) -> Result<Value> {
-    let raw = ctx.get("source").unwrap_or("auto");
-    let source = raw.trim().to_lowercase();
-    if !matches!(source.as_str(), "auto" | "mcp" | "local") {
-        return Err(Error::invalid(format!(
-            "Invalid source: {raw}. Expected auto, mcp, or local."
-        )));
-    }
-    let category = ctx.get("category").map(str::trim).filter(|s| !s.is_empty());
-    if ctx.path == "search" {
-        return search(ctx, &source, category);
-    }
-    if ctx.path == "docs list" {
-        let n = integer("limit", ctx.get("limit"), Some(1), Some(200))?.unwrap_or(100);
-        let mut provider = Provider::new(&source)?;
-        let mut counts = indexmap::IndexMap::<String, usize>::new();
-        let docs: Vec<_> = provider
-            .list(category, n as usize)?
-            .into_iter()
-            .map(|(c, f)| {
-                *counts.entry(c.clone()).or_default() += 1;
-                json!({"category":c,"filename":f})
-            })
-            .collect();
-        let categories: Vec<_> = counts
-            .into_iter()
-            .map(|(c, n)| json!({"category":c,"count":n}))
-            .collect();
-        return Ok(
-            json!({"sourceResolved":provider.source,"warnings":provider.warnings,"categories":categories,"docs":docs,"total":docs.len()}),
-        );
-    }
-    let category = category.ok_or_else(|| Error::invalid("--category is required"))?;
-    let file = ctx
-        .get("file")
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .ok_or_else(|| Error::invalid("--file is required"))?;
-    let max = integer("max-chars", ctx.get("max-chars"), Some(1), Some(1000000))?
-        .unwrap_or(u64::MAX) as usize;
-    let mut provider = Provider::new(&source)?;
-    let mut markdown = provider.get(category, file)?;
-    let size = markdown.encode_utf16().count();
-    if max < size {
-        markdown = String::from_utf16_lossy(&markdown.encode_utf16().take(max).collect::<Vec<_>>())
-            + "\n\n<!-- truncated -->"
-    }
-    if !ctx.json {
-        return Ok(json!(markdown));
-    }
-    Ok(
-        json!({"category":category,"filename":file,"markdown":markdown,"truncated":size>max,"originalLength":size,"sourceResolved":provider.source,"warnings":provider.warnings}),
-    )
+    Ok(json!({"query":query,"scope":scope,"hits":hits,"recommendedCommands":recs}))
 }
 pub fn run(ctx: &Ctx) -> Result<Output> {
     Ok(Output::new(match ctx.path.as_str() {
-        "spec" => {
-            let spec = &CATALOG["spec"];
-            let mut obj = json!({"name":spec["name"],"version":env!("CARGO_PKG_VERSION")});
-            crate::error::merge(&mut obj, spec);
-            obj
-        }
+        "spec" => SPEC.clone(),
         "task list" => {
             json!({"tasks":TASKS.iter().map(catalog).collect::<Vec<_>>(),"total":TASKS.len()})
         }
@@ -334,6 +268,9 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
             let mut g = guide(t, false);
             if ctx.json { g } else { g["markdown"].take() }
         }
-        _ => docs(ctx)?,
+        "search" => search(ctx)?,
+        "docs list" => documents::list(ctx)?,
+        "docs get" => documents::get(ctx)?,
+        _ => return Err(Error::invalid("Unknown discovery command")),
     }))
 }

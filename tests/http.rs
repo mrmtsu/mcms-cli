@@ -94,6 +94,7 @@ enum Reply {
     Redirect,
     EchoKey,
     EchoRequestId,
+    Media,
 }
 
 impl Reply {
@@ -117,6 +118,12 @@ impl Reply {
                 400,
                 String::new(),
                 json!({"errors":[{"message":format!("key={KEY}"),(format!("ref-{KEY}")):"bad"}]})
+                    .to_string(),
+            ),
+            Self::Media => (
+                200,
+                String::new(),
+                json!({"media":[{"url":"https://example.invalid/a.png"}],"totalCount":1})
                     .to_string(),
             ),
             Self::EchoRequestId => (200, String::new(), "{}".into()),
@@ -210,13 +217,13 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
     );
     assert_eq!(requests.len(), replies.len(), "{args:?}: {requests:?}");
     assert!(requests.iter().all(|r| r.role != "unexpected"));
-    if args.contains(&"--dry-run") {
+    if !args.contains(&"--execute") {
         assert!(requests.iter().all(|r| r.method == "GET"))
     }
     let text = if exit == 0 {
         stdout.as_str()
     } else {
-        stderr.lines().last().unwrap()
+        stderr.as_str()
     };
     let json: Value = serde_json::from_str(text).unwrap();
     assert_eq!(json["ok"], exit == 0);
@@ -238,7 +245,17 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
 const OK: Reply = Reply::Status(200);
 const CREATE: &[&str] = &["content", "create", "notes", "--file", "item.json"];
 
+fn execute(args: &[&str], replies: &[Reply], exit: i32) -> Run {
+    let mut call = args.to_vec();
+    call.push("--execute");
+    run(&call, replies, exit)
+}
+
 fn preview(args: &[&str], schema_read: bool) {
+    let default = run(args, if schema_read { &[OK] } else { &[] }, 0);
+    assert_eq!(default.json["data"]["dryRun"], true);
+    assert_eq!(default.json["data"]["requiresExecute"], true);
+
     let mut preview = args.to_vec();
     preview.push("--dry-run");
     let out = run(&preview, if schema_read { &[OK] } else { &[] }, 0);
@@ -397,7 +414,7 @@ fn write_routes_bodies_and_charge_opt_in() {
             "POST" => 201,
             _ => 200,
         }));
-        let result = run(args, &replies, 0);
+        let result = execute(args, &replies, 0);
         let req = result.requests.last().unwrap();
         assert_eq!(
             (req.role, req.method.as_str(), req.path.as_str()),
@@ -422,7 +439,7 @@ fn write_routes_bodies_and_charge_opt_in() {
 fn multipart_upload_preserves_name_type_and_binary_bytes() {
     let args = &["media", "upload", "image.png"];
     preview(args, false);
-    let result = run(args, &[OK], 0);
+    let result = execute(args, &[OK], 0);
     let req = &result.requests[0];
     assert_eq!(
         (req.role, req.method.as_str(), req.path.as_str()),
@@ -453,10 +470,7 @@ fn read_retry_and_retry_after_diagnostics() {
         &[Reply::Status(429), OK],
         0,
     );
-    assert_eq!(
-        verbose.stderr,
-        "[retry] NETWORK_ERROR on attempt 1/3, retrying attempt 2 in 0ms\n"
-    );
+    assert!(verbose.stderr.is_empty());
     let exhausted = run(args, &[Reply::Status(503); 3], 5);
     let error = &exhausted.json["error"];
     assert_eq!(error["outcome"], "failed");
@@ -477,8 +491,8 @@ fn read_retry_and_retry_after_diagnostics() {
 #[test]
 fn ambiguous_commits_are_never_automatically_replayed() {
     for (reply, exit) in [
-        (Reply::Drop, 1),
-        (Reply::Truncate, 1),
+        (Reply::Drop, 5),
+        (Reply::Truncate, 5),
         (Reply::Status(500), 5),
         (Reply::Timeout, 5),
         (Reply::Redirect, 1),
@@ -486,7 +500,7 @@ fn ambiguous_commits_are_never_automatically_replayed() {
         preview(CREATE, true);
         let mut args = CREATE.to_vec();
         args.extend(["--timeout", "350"]);
-        let out = run(&args, &[OK, reply], exit);
+        let out = execute(&args, &[OK, reply], exit);
         assert_eq!(out.requests[0].method, "GET");
         assert_eq!(out.requests[1].method, "POST");
         assert_eq!(out.requests[1].body, PAYLOAD.as_bytes());
@@ -501,7 +515,7 @@ fn ambiguous_commits_are_never_automatically_replayed() {
         }
     }
     preview(CREATE, true);
-    let conflict = run(CREATE, &[OK, Reply::Status(409)], 6);
+    let conflict = execute(CREATE, &[OK, Reply::Status(409)], 6);
     assert_eq!(conflict.json["error"]["outcome"], "failed");
     assert_eq!(conflict.json["error"]["safeToRepeat"], false);
     assert_eq!(
@@ -529,12 +543,8 @@ fn secrets_stay_out_of_logs_and_redirects() {
         "--verbose",
     ];
     preview(args, false);
-    let out = run(args, &[Reply::Status(500)], 5);
-    assert!(out.stderr.starts_with("[retry] skipped for DELETE "));
-    assert!(
-        out.stderr
-            .contains("/api/v2/media because request is not retry-safe")
-    );
+    let out = execute(args, &[Reply::Status(500)], 5);
+    assert_eq!(out.json["error"]["nextAction"]["code"], "verify-state");
     assert!(!out.stderr.contains("hidden"));
     assert!(!out.stderr.contains("img.invalid"));
 }
@@ -552,6 +562,8 @@ fn rejects_untrusted_origins_before_dispatch() {
             "bad URL",
             "http://example.invalid",
             "https://microcms.io.example.invalid",
+            "https://other.microcms.io",
+            "https://other.microcms-management.io",
             "http://u:p@127.0.0.1:1",
         ] {
             let root = tempfile::tempdir().unwrap();
@@ -590,4 +602,18 @@ fn store_is_selected_at_runtime() {
         assert_eq!(response["ok"], true);
         assert_eq!(response["data"]["totalCount"], count);
     }
+}
+
+#[test]
+fn incomplete_media_scans_never_mark_an_asset_safe_to_delete() {
+    let result = run(
+        &["media", "unused", "--endpoints", "posts,news"],
+        &[Reply::Media, OK, Reply::Status(403)],
+        0,
+    );
+    let data = &result.json["data"];
+    assert_eq!(data["scope"]["complete"], false);
+    assert_eq!(data["summary"]["unknown"], 1);
+    assert_eq!(data["summary"]["unreferenced"], 0);
+    assert_eq!(data["unreferencedCandidates"][0]["status"], "unknown");
 }

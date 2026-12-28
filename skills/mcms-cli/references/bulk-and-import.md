@@ -31,15 +31,13 @@ microcms content import blogs --file import.json --upsert --strict-warnings --dr
 
 Use `--upsert` only if updating existing IDs is intended. Use
 `--continue-on-error` only when partial success is explicitly acceptable.
-For an authorized write, remove only `--dry-run` from the reviewed command.
+For an authorized write, replace `--dry-run` with `--execute` in the reviewed command.
 
 ## Reconcile partial success
 
-Inspect bulk `data.results`, `data.failed`, `data.skipped` and the aggregate
-`recovery`. On an import check `created`, `updated` and `results`. If the
+Inspect failed bulk operations under `error.details.results`, `failed`, `skipped` and `recovery`. On an import check `created`, `updated` and `results`. If the
 command stopped, inspect `error.details.importProgress`, `error.outcome`,
-`error.safeToRepeat` and `error.nextAction`. Stop automation on any failure,
-including a nonzero failed count in a successful JSON envelope.
+`error.safeToRepeat` and `error.nextAction`. Stop automation on any failure.
 
 Read back each affected record. Check for a landed create before retrying it.
 Prepare a new preview containing only confirmed outstanding operations.

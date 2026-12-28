@@ -61,15 +61,24 @@ fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
                 "{name} must use https for non-localhost origins"
             )));
         }
-        if host != suffix
-            && !host.ends_with(&format!(".{suffix}"))
-            && !matches!(host, "localhost" | "127.0.0.1")
+        if !matches!(host, "localhost" | "127.0.0.1")
+            && (host
+                != format!(
+                    "{}.{suffix}",
+                    ctx.service_domain.as_deref().unwrap_or_default()
+                )
+                || url.port().is_some())
         {
             return Err(
                 Error::invalid(format!("{name} points to a non-allowed host"))
                     .details(json!({"hostname":host})),
             );
         }
+    }
+    if ctx.key_source == "keychain" && matches!(host, "localhost" | "127.0.0.1") {
+        return Err(Error::invalid(
+            "Cannot forward a saved credential to a local server. Use a synthetic key for local testing.",
+        ));
     }
     url.set_fragment(None);
     url.set_query(None);
@@ -103,7 +112,7 @@ fn auth(ctx: &Ctx) -> Result<&str> {
     ctx.api_key.as_deref().ok_or_else(|| {
         Error::new(
             "AUTH_FAILED",
-            "API key is required. Pass --api-key, set MICROCMS_API_KEY, or run auth login.",
+            "API key is required. Pass --api-key-stdin, set MICROCMS_API_KEY, or run auth login.",
             3,
         )
     })
@@ -162,16 +171,14 @@ fn upload(path: &str) -> Result<Form> {
         .expect("known mime type");
     Ok(Form::new().part("file", file))
 }
-// Match the legacy fetch errors before and after headers. A peer may
-// already have applied the request in either case, so neither is replayed.
-fn fetch_error(message: &str) -> Error {
-    Error::new("UNKNOWN_ERROR", message, 1).details(json!({"name":"TypeError","message":message}))
-}
 fn network(e: reqwest::Error, ctx: &Ctx, read: bool) -> Error {
     if e.is_timeout() {
         Error::network(format!("Request timed out after {}ms", ctx.timeout), read)
     } else {
-        fetch_error("fetch failed")
+        Error::network(
+            "Could not complete the API request. Check connectivity and the service domain.",
+            read,
+        )
     }
 }
 fn request(
@@ -182,6 +189,9 @@ fn request(
     query: &Value,
     body: &Value,
 ) -> Result<Output> {
+    if method != Method::GET && !ctx.has("execute") {
+        return Err(Error::invalid("A remote change requires --execute."));
+    }
     let key = auth(ctx)?;
     let store = env("MICROCMS_CONTENT_MOCK_FILE");
     if let Some(path) = store.as_deref() {
@@ -202,10 +212,10 @@ fn request(
             } else {
                 parts
             };
-            return mock::run(path, op, path_parts, query, body, ctx.verbose);
+            return mock::run(path, op, path_parts, query, body, ctx.verbose && !ctx.json);
         }
     }
-    let mut url = url(ctx, api, parts, query)?;
+    let url = url(ctx, api, parts, query)?;
     if store.is_some() {
         check_mock_origin(&url)?;
     }
@@ -240,7 +250,6 @@ fn request(
             retry = header("retry-after").as_deref().and_then(retry_after);
             (status, id, res.text())
         }) {
-            Ok((_, _, Err(e))) if !e.is_timeout() => return Err(fetch_error("terminated")),
             Ok((_, _, Err(e))) => network(e, ctx, read),
             Ok((status, id, Ok(text))) => {
                 let mut data = if text.is_empty() {
@@ -277,7 +286,7 @@ fn request(
             let delay = retry
                 .unwrap_or((250 << (attempt - 1)) + jitter)
                 .min(ctx.max_delay);
-            if ctx.verbose {
+            if ctx.verbose && !ctx.json {
                 eprintln!(
                     "[retry] {} on attempt {attempt}/{attempts}, retrying attempt {} in {delay}ms",
                     err.code,
@@ -287,13 +296,12 @@ fn request(
             std::thread::sleep(Duration::from_millis(delay));
             continue;
         }
-        if ctx.verbose && err.retryable && !read && ctx.retry > 0 {
-            url.set_query(None);
+        if ctx.verbose && !ctx.json && err.retryable && !read && ctx.retry > 0 {
             eprintln!(
-                "[retry] skipped for {method} {url} because request is not retry-safe (set an idempotency key to enable)"
+                "[retry] skipped for {method}. Verify the remote state before repeating a write."
             )
         }
-        let details = err.details.get_or_insert_with(|| json!({}));
+        let details = err.details.get_or_insert_with(|| Box::new(json!({})));
         details["retry"] = json!({"attempts":attempt,"retriesUsed":attempt-1,"maxAttempts":attempts,"policy":{"allowed":read,"reason":if read{"safe_method"}else{"unsafe_method"}}});
         return Err(err);
     }
@@ -400,7 +408,7 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
         ),
         "media upload" => {
             let p = &ctx.args[0];
-            if ctx.has("dry-run") {
+            if !ctx.has("execute") {
                 let file = std::fs::metadata(p).map_err(|_| {
                     Error::invalid(format!("Could not read file: {p}")).details(json!({"path":p}))
                 })?;
@@ -431,7 +439,7 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
                     Error::invalid(format!("Invalid url: {raw}. Expected a valid http(s) URL."))
                 })?
                 .to_string();
-            if ctx.has("dry-run") {
+            if !ctx.has("execute") {
                 return Ok(Output::new(confirm(
                     "media.delete",
                     json!({"dryRun":true,"operation":"media.delete","url":url}),

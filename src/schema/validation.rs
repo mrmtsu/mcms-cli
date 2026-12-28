@@ -1,5 +1,4 @@
 use super::fields::{allowed, fields, flag, kind, multiple, value_type};
-use crate::js_json::index_key;
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -88,6 +87,10 @@ fn range_issue(key: &str, value: &Value, options: &[String]) -> Option<Value> {
 /// Keep the order of required fields, unknown keys, then value issues. Scripts
 /// consume both the short reason arrays and these structured diagnostics.
 pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
+    validate_fields(payload, schema, false)
+}
+
+pub(crate) fn validate_fields(payload: &Value, schema: &Value, partial: bool) -> Value {
     let Some(object) = payload.as_object() else {
         let actual = value_type(payload);
         let reason = format!("Invalid input: expected record, received {actual}");
@@ -102,7 +105,7 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             continue;
         };
         known.insert(key, field);
-        if flag(&field["required"]) && !object.contains_key(key) {
+        if !partial && flag(&field["required"]) && !object.contains_key(key) {
             issues.push(issue(
                 "REQUIRED_FIELD_MISSING",
                 key,
@@ -112,11 +115,8 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             ));
         }
     }
-    // Both Object.keys and Object.entries enumerate array indices first.
-    let mut entries: Vec<_> = object.iter().collect();
-    entries.sort_by_key(|(key, _)| index_key(key));
     if !known.is_empty() {
-        for &(key, _) in entries
+        for (key, _) in object
             .iter()
             .filter(|(key, _)| !known.contains_key(key.as_str()))
         {
@@ -129,7 +129,7 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
             ));
         }
     }
-    for (key, value) in entries {
+    for (key, value) in object {
         let Some(field) = known.get(key.as_str()) else {
             continue;
         };
@@ -158,7 +158,7 @@ pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
     json!({"valid": errors.is_empty(),"errors":errors,"warnings":reasons("warning"),"issues":issues})
 }
 
-pub(super) fn failure_summary(result: &Value, strict: bool) -> String {
+pub(crate) fn failure_summary(result: &Value, strict: bool) -> String {
     let reasons = ["errors", "warnings"]
         .iter()
         .take(if strict { 2 } else { 1 })

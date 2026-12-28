@@ -300,7 +300,7 @@ fn scan(ctx: &Ctx) -> Result<Output> {
                 && (graph || u.reason.starts_with("schema: ") || candidates.contains(&u.endpoint))
         })
         .collect();
-    unknown.sort_by(|a, b| crate::locale_cmp(&a.endpoint, &b.endpoint));
+    unknown.sort_by(|a, b| a.endpoint.cmp(&b.endpoint));
     if data.published {
         report.warnings.push("Only published contents returned by the Content API were scanned. References from drafts are not included.".into());
     }

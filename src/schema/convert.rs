@@ -20,7 +20,7 @@ pub(super) fn convert(apis: &[Value], extensions: bool) -> Result<Value> {
         };
         let fields = schema["apiFields"]
             .as_array()
-            .ok_or_else(|| type_error("schema.apiFields is not iterable"))?;
+            .ok_or_else(|| Error::invalid("Expected an array at apiFields"))?;
         let id = entry["endpoint"].as_str().unwrap();
         let result = adapter.object(fields, Some(id))?;
         if apis.len() == 1 {
@@ -29,10 +29,6 @@ pub(super) fn convert(apis: &[Value], extensions: bool) -> Result<Value> {
         output[id] = result;
     }
     Ok(output)
-}
-
-fn type_error(message: &str) -> Error {
-    Error::new("UNKNOWN_ERROR", message, 1).details(json!({"name":"TypeError","message":message}))
 }
 
 struct Adapter<'a> {
@@ -78,7 +74,7 @@ impl<'a> Adapter<'a> {
         self.active.push(id);
         let fields = def["fields"]
             .as_array()
-            .ok_or_else(|| type_error("def.fields is not iterable"))?;
+            .ok_or_else(|| Error::invalid("Custom field definitions require a fields array"))?;
         let object = self.object(fields, None)?;
         self.active.pop();
         Ok(Some(object))
@@ -89,13 +85,9 @@ impl<'a> Adapter<'a> {
             "text" | "textArea" => json!({"type":"string"}),
             "richEditorV2" => json!({"type":"string","contentMediaType":"text/html"}),
             "select" => {
-                let items = f["selectItems"].as_array().ok_or_else(|| {
-                    type_error(match f.get("selectItems") {
-                        None => "Cannot read properties of undefined (reading 'map')",
-                        Some(Value::Null) => "Cannot read properties of null (reading 'map')",
-                        _ => "field.selectItems.map is not a function",
-                    })
-                })?;
+                let items = f["selectItems"]
+                    .as_array()
+                    .ok_or_else(|| Error::invalid("Select fields require a selectItems array"))?;
                 let options: Vec<_> = items.iter().map(|item| &item["value"]).collect();
                 let item = json!({"type":"string","enum":options});
                 if flag(&f["multipleSelect"]) {
@@ -137,9 +129,9 @@ impl<'a> Adapter<'a> {
                 .custom(f.get("customFieldCreatedAt"))?
                 .unwrap_or_else(|| json!({"type":"object"})),
             "repeater" => {
-                let ids = f["customFieldCreatedAtList"]
-                    .as_array()
-                    .ok_or_else(|| type_error("createdAtList is not iterable"))?;
+                let ids = f["customFieldCreatedAtList"].as_array().ok_or_else(|| {
+                    Error::invalid("Expected an array at customFieldCreatedAtList")
+                })?;
                 let mut schemas = vec![];
                 for id in ids {
                     if let Some(obj) = self.custom(Some(id))? {

@@ -1,4 +1,8 @@
-use crate::{Ctx, Error, Output, Result, client, credentials, env, integer, schema};
+mod config;
+
+use crate::{Ctx, Error, Output, Result, client, credentials, env, schema};
+pub(crate) use config::Config;
+use config::{Profile, path};
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -7,81 +11,6 @@ use std::{
 };
 fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
-}
-fn path() -> PathBuf {
-    std::env::var_os("MICROCMS_CLI_CONFIG_HOME")
-        .or_else(|| std::env::var_os("XDG_CONFIG_HOME"))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| home().join(".config"))
-        .join("mcms-cli/config.json")
-}
-fn read() -> Result<Value> {
-    let path = path();
-    let data = match fs::read(&path) {
-        Ok(bytes) => bytes,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(json!({})),
-        Err(_) => {
-            return Err(
-                Error::invalid(format!("Could not read config file: {}", path.display()))
-                    .details(json!({"path":path})),
-            );
-        }
-    };
-    let raw: Value = serde_json::from_slice(&data).map_err(|_| {
-        Error::invalid(format!("Config file is invalid JSON: {}", path.display()))
-            .details(json!({"path":path}))
-    })?;
-    let mut conf = json!({});
-    for field in ["serviceDomain", "defaultProfile"] {
-        if raw[field].is_string() {
-            conf[field] = raw[field].clone()
-        }
-    }
-    if let Some(profiles) = raw["profiles"].as_object() {
-        for (name, p) in profiles {
-            if let Some(s) = p["serviceDomain"].as_str().filter(|s| !s.is_empty()) {
-                conf["profiles"][name] = json!({"serviceDomain":s})
-            }
-        }
-    }
-    Ok(conf)
-}
-fn save(mut config: Value) -> Result<()> {
-    let p = path();
-    // The legacy reader reserved all three keys when reading an existing
-    // file, even when some were undefined. A brand-new config instead used
-    // the command's insertion order.
-    if p.exists() {
-        let mut ordered = json!({});
-        for key in ["serviceDomain", "defaultProfile", "profiles"] {
-            if let Some(value) = config.get_mut(key) {
-                ordered[key] = value.take();
-            }
-        }
-        config = ordered;
-    }
-    let mut dirs = fs::DirBuilder::new();
-    let mut opts = fs::OpenOptions::new();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
-        dirs.mode(0o700);
-        opts.mode(0o600);
-    }
-    dirs.recursive(true).create(p.parent().unwrap())?;
-    let tmp = p.with_extension(format!("tmp.{}", std::process::id()));
-    let mut out = opts.write(true).create_new(true).open(&tmp)?;
-    let result = (|| -> Result<()> {
-        out.write_all(&serde_json::to_vec_pretty(&config)?)?;
-        out.sync_all()?;
-        drop(out);
-        fs::rename(&tmp, &p)?;
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = fs::remove_file(tmp);
-    }
-    result
 }
 fn clean(value: Option<&str>) -> Option<String> {
     value
@@ -125,42 +54,86 @@ fn service_domain(value: &str) -> Result<String> {
     Ok(name)
 }
 pub fn resolve(ctx: &mut Ctx) -> Result<()> {
-    let cfg = read()?;
+    if matches!(
+        ctx.path.as_str(),
+        "spec"
+            | "search"
+            | "docs list"
+            | "docs get"
+            | "task list"
+            | "task suggest"
+            | "task guide"
+            | "completion install"
+            | "completion uninstall"
+            | "completion generate"
+            | "content snapshot diff"
+    ) || ctx.has("snapshot")
+        || (ctx.has("schema") && ctx.path != "types sync")
+        || (!ctx.has("execute")
+            && matches!(
+                ctx.path.as_str(),
+                "api create"
+                    | "media upload"
+                    | "media delete"
+                    | "content delete"
+                    | "content status set"
+                    | "content created-by set"
+            ))
+    {
+        return Ok(());
+    }
+    ctx.config = Config::read()?;
+    if ctx.path.starts_with("auth profile ") {
+        return Ok(());
+    }
+
+    let explicit_domain = clean(ctx.get("service-domain"));
+    let domain_env = env("MICROCMS_SERVICE_DOMAIN");
+    let implicit_profile = if explicit_domain.is_none() && domain_env.is_none() {
+        ctx.config.default_profile.clone()
+    } else {
+        None
+    };
     (ctx.profile, ctx.profile_source) = choose([
         ("option", clean(ctx.get("profile"))),
         ("env", env("MICROCMS_PROFILE")),
-        ("config", clean(cfg["defaultProfile"].as_str())),
+        ("config", implicit_profile),
     ]);
-    let mut from_profile = None;
-    if let Some(profile) = &ctx.profile {
-        check_profile(profile)?;
-        from_profile = clean(cfg["profiles"][profile]["serviceDomain"].as_str());
+
+    let login = ctx.path == "auth login";
+    let mut binding = None;
+    if let Some(name) = &ctx.profile {
+        check_profile(name)?;
+        if let Some(profile) = ctx.config.profiles.get(name) {
+            binding = Some(service_domain(&profile.service_domain)?);
+        } else if !login {
+            return Err(Error::invalid(format!(
+                "Profile not found: {name}. Run microcms auth profile list or auth login --profile {name}."
+            )));
+        }
     }
     (ctx.service_domain, ctx.service_source) = choose([
-        ("option", clean(ctx.get("service-domain"))),
-        ("env", env("MICROCMS_SERVICE_DOMAIN")),
-        ("profile", from_profile),
-        ("config", clean(cfg["serviceDomain"].as_str())),
+        ("option", explicit_domain),
+        ("env", domain_env),
+        ("profile", binding.clone()),
+        (
+            "config",
+            ctx.config
+                .service_domain
+                .clone()
+                .filter(|_| ctx.profile.is_none()),
+        ),
     ]);
     if let Some(domain) = &ctx.service_domain {
-        ctx.service_domain = Some(service_domain(domain)?)
+        let domain = service_domain(domain)?;
+        if binding.as_ref().is_some_and(|bound| *bound != domain) {
+            return Err(Error::invalid(
+                "The selected profile belongs to a different service. Check --profile, --service-domain and MICROCMS_SERVICE_DOMAIN.",
+            ));
+        }
+        ctx.service_domain = Some(domain);
     }
-    ctx.config = cfg;
-    let key = clean(ctx.get("api-key"));
-    let piped = ctx.has("api-key-stdin");
-    if ctx.has("prompt") && (key.is_some() || piped) {
-        return Err(Error::invalid(
-            "Use --prompt alone. It conflicts with --api-key and --api-key-stdin.",
-        ));
-    }
-    if key.is_some() && piped {
-        return Err(Error::invalid(
-            "Use either --api-key or --api-key-stdin, not both",
-        ));
-    }
-    let (key, source) = if key.is_some() {
-        (key, "option")
-    } else if piped {
+    let (key, source) = if ctx.has("api-key-stdin") {
         if std::io::stdin().is_terminal() {
             return Err(Error::invalid(
                 "--api-key-stdin requires piped stdin input (TTY is not supported)",
@@ -184,17 +157,28 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
         )
     } else if let Some(k) = env("MICROCMS_API_KEY") {
         (Some(k), "env")
-    } else if let Some(p) = &ctx.profile
-        && let Some(k) = credentials::read(&format!("profile:{p}"), ctx.verbose)
-    {
-        (Some(k), "keychain_profile")
-    } else if let Some(d) = &ctx.service_domain
-        && let Some(k) = credentials::read(&format!("service:{d}"), ctx.verbose)
-    {
-        (Some(k), "keychain_service")
-    } else {
+    } else if login {
         (None, "none")
+    } else {
+        let account = match (&ctx.profile, &ctx.service_domain) {
+            (Some(p), _) if ctx.config.profiles[p].use_profile_key => {
+                Some((format!("profile:{p}"), "keychain_profile"))
+            }
+            (None, Some(d)) => Some((format!("service:{d}"), "keychain_service")),
+            _ => None,
+        };
+        account
+            .and_then(|(account, source)| {
+                credentials::read(&account, ctx.verbose && !ctx.json).map(|key| (Some(key), source))
+            })
+            .unwrap_or((None, "none"))
     };
+    if key
+        .as_deref()
+        .is_some_and(|k| k.contains(['\r', '\n', '\0']))
+    {
+        return Err(Error::invalid("API keys must be a single line."));
+    }
     ctx.key_detail = source;
     ctx.key_source = match source {
         "prompt" | "stdin" => "option",
@@ -202,51 +186,6 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
         _ => source,
     };
     ctx.api_key = key;
-    let numeric = |k: &str, min, max| -> Result<u64> {
-        integer(k, ctx.get(k), Some(min), Some(max))?.ok_or_else(|| {
-            Error::invalid(format!(
-                "Invalid {k}: . Expected integer in range {min}-{max}."
-            ))
-        })
-    };
-    (ctx.timeout, ctx.retry, ctx.max_delay) = (
-        numeric("timeout", 1, 120000)?,
-        numeric("retry", 0, 10)?,
-        numeric("retry-max-delay", 100, 120000)?,
-    );
-    if ctx.has("plain") && ctx.has("table") {
-        return Err(Error::invalid("Use either --plain or --table, not both"));
-    }
-    if ctx.has("json") && (ctx.has("plain") || ctx.has("table")) {
-        return Err(Error::invalid(
-            "--json cannot be combined with --plain or --table",
-        ));
-    }
-    if let Some(fields) = ctx.get("select").filter(|f| !f.is_empty()) {
-        ctx.select = fields
-            .split(',')
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .map(str::to_string)
-            .collect::<indexmap::IndexSet<_>>()
-            .into_iter()
-            .collect();
-        if ctx.select.is_empty() {
-            return Err(Error::invalid("--select requires at least one field name"));
-        }
-        if ctx.select.iter().any(|s| {
-            !s.bytes()
-                .all(|b| b.is_ascii_alphanumeric() || b"_.-".contains(&b))
-        }) {
-            return Err(Error::invalid(
-                "--select supports letters, numbers, dot, underscore, hyphen",
-            ));
-        }
-    }
-    // Fallback errors follow raw argv. Parsed options distinguish a literal
-    // "--json" field name from the actual output flag.
-    ctx.json = ctx.has("json");
-    ctx.verbose = ctx.has("verbose");
     Ok(())
 }
 fn doctor(ctx: &Ctx) -> Value {
@@ -260,90 +199,93 @@ fn doctor(ctx: &Ctx) -> Value {
         warnings.push("API key is not resolved.");
         tips.push("Use auth login, MICROCMS_API_KEY, --api-key-stdin, or --prompt.");
     }
-    if ctx.key_detail == "option" {
-        warnings
-            .push("API key was passed via --api-key and may leak via shell history/process list.");
-        tips.push("Prefer --api-key-stdin or auth login --prompt.");
-    }
     if !credentials::available() {
         warnings.push("OS keychain is unavailable. Stored keys cannot be read or saved.");
         tips.push("Enable the OS credential store (on Linux install secret-tool), or pass the key via --api-key-stdin.");
     }
     json!({"resolved":{"profile":{"value":ctx.profile,"source":ctx.profile_source},"serviceDomain":{"value":ctx.service_domain,"source":ctx.service_source},"apiKey":{"available":ctx.api_key.is_some(),"source":ctx.key_source,"sourceDetail":ctx.key_detail}},
-    "keychain":{"available":credentials::available()},"config":{"path":path(),"defaultProfile":ctx.config["defaultProfile"],"profileCount":ctx.config["profiles"].as_object().map_or(0,|p|p.len()),"hasLegacyServiceDomain":ctx.config["serviceDomain"].as_str().is_some_and(|s|!s.is_empty())},"warnings":warnings,"recommendations":tips})
+    "keychain":{"available":credentials::available()},
+    "config":{"path":path(),"defaultProfile":ctx.config.default_profile,"profileCount":ctx.config.profiles.len(),
+    "hasServiceDomain":ctx.config.service_domain.is_some()},"warnings":warnings,"recommendations":tips})
 }
-pub fn run(ctx: &Ctx) -> Result<Output> {
-    let mut cfg = ctx.config.clone();
-    let available = credentials::available();
+
+pub fn run(ctx: &mut Ctx) -> Result<Output> {
+    if ctx.path == "config doctor" {
+        return Ok(Output::new(doctor(ctx)));
+    }
+    let mut cfg = std::mem::take(&mut ctx.config);
     let data = match ctx.path.as_str() {
-        "auth status" => {
-            json!({"profile":ctx.profile,"serviceDomain":ctx.service_domain,"apiKeyAvailable":ctx.api_key.is_some(),"apiKeySource":ctx.key_source,"apiKeySourceDetail":ctx.key_detail,"keychainAvailable":available})
-        }
-        "config doctor" => doctor(ctx),
+        "auth status" => json!({"profile":ctx.profile,"serviceDomain":ctx.service_domain,
+            "apiKeyAvailable":ctx.api_key.is_some(),"apiKeySource":ctx.key_source,
+            "apiKeySourceDetail":ctx.key_detail,"keychainAvailable":credentials::available()}),
         "auth login" => {
             let domain = ctx
                 .service_domain
-                .as_deref()
-                .ok_or_else(|| Error::invalid("service domain is required for auth login"))?;
-            let key = ctx
-                .api_key
-                .as_deref()
-                .ok_or_else(|| Error::invalid("API key is required for auth login"))?;
-            let profile = clean(ctx.get("profile"));
-            let account = if let Some(p) = &profile {
-                cfg["profiles"][p] = json!({"serviceDomain":domain});
+                .as_ref()
+                .ok_or_else(|| Error::invalid("Specify a service with --service-domain."))?;
+            let key = ctx.api_key.as_deref().ok_or_else(|| {
+                Error::invalid(
+                    "Provide a new API key via --prompt, --api-key-stdin or MICROCMS_API_KEY.",
+                )
+            })?;
+            let account = if let Some(p) = &ctx.profile {
+                cfg.profiles
+                    .entry(p.clone())
+                    .or_insert_with(|| Profile::new(domain.clone()))
+                    .use_profile_key = true;
                 format!("profile:{p}")
             } else {
-                cfg["serviceDomain"] = json!(domain);
+                cfg.service_domain = Some(domain.clone());
                 format!("service:{domain}")
             };
-            save(cfg)?;
-            let stored = credentials::save(&account, key);
-            let reason = (!stored).then_some(if available {
-                "keychain_write_failed"
-            } else {
-                "keychain_unavailable"
-            });
-            json!({"profile":profile,"serviceDomain":domain,"apiKeyStored":stored,"keychainAvailable":available,"fallbackToEnv":!stored,"reason":reason})
+            if path().is_symlink() || path().parent().is_some_and(|p| p.is_symlink()) {
+                return Err(Error::invalid(
+                    "Refusing login through a symbolic link in the config path.",
+                ));
+            }
+            if !credentials::save(&account, key) {
+                return Err(Error::new(
+                    "AUTH_FAILED",
+                    "Could not save the API key. Check the OS credential store or supply MICROCMS_API_KEY for this session.",
+                    3,
+                ));
+            }
+            cfg.save().map_err(|_| Error::new("IO_ERROR", "The key was stored but the configuration could not be saved. Check config permissions, then run auth status.",1))?;
+            json!({"profile":ctx.profile,"serviceDomain":domain,"apiKeyStored":true})
         }
         "auth profile list" => {
-            let profiles:Vec<_>=cfg["profiles"].as_object().into_iter().flatten().map(|(n,d)|json!({"name":n,"serviceDomain":d["serviceDomain"],"isDefault":cfg["defaultProfile"]==*n})).collect();
-            json!({"defaultProfile":cfg["defaultProfile"],"profiles":profiles})
+            let profiles:Vec<_>=cfg.profiles.iter().map(|(n,d)|json!({"name":n,"serviceDomain":d.service_domain,"isDefault":cfg.default_profile.as_ref()==Some(n)})).collect();
+            json!({"defaultProfile":cfg.default_profile,"profiles":profiles})
         }
         "auth profile add" | "auth profile remove" | "auth profile use" => {
             let n = ctx.args[0].trim();
-            if n.is_empty() {
-                return Err(Error::invalid("Profile name is required"));
-            }
-            check_profile(n).map_err(|e| Error::invalid(e.message))?;
+            check_profile(n)?;
             let data = if ctx.path.ends_with("add") {
-                let domain = ctx
-                    .get("service-domain")
-                    .filter(|s| !s.is_empty())
-                    .ok_or_else(|| Error::invalid("service domain is required"))?;
-                let domain = service_domain(domain.trim())?;
-                cfg["profiles"][n] = json!({"serviceDomain":domain});
-                if ctx.has("set-default") {
-                    cfg["defaultProfile"] = json!(n)
+                if cfg.profiles.contains_key(n) {
+                    return Err(Error::invalid(format!(
+                        "Profile {n} already exists. Choose a new name."
+                    )));
                 }
-                json!({"profile":n,"serviceDomain":domain,"defaultProfile":cfg["defaultProfile"]})
-            } else if cfg["profiles"].get(n).is_none() {
+                let domain = service_domain(ctx.get("service-domain").unwrap_or_default().trim())?;
+                cfg.profiles
+                    .insert(n.to_owned(), Profile::new(domain.clone()));
+                if ctx.has("set-default") {
+                    cfg.default_profile = Some(n.to_owned());
+                }
+                json!({"profile":n,"serviceDomain":domain,"defaultProfile":cfg.default_profile})
+            } else if !cfg.profiles.contains_key(n) {
                 return Err(Error::invalid(format!("Profile not found: {n}")));
             } else if ctx.path.ends_with("use") {
-                cfg["defaultProfile"] = json!(n);
+                cfg.default_profile = Some(n.to_owned());
                 json!({"defaultProfile":n})
             } else {
-                let profiles = cfg["profiles"].as_object_mut().unwrap();
-                profiles.shift_remove(n);
-                if profiles.is_empty() {
-                    cfg.as_object_mut().unwrap().shift_remove("profiles");
+                cfg.profiles.remove(n);
+                if cfg.default_profile.as_deref() == Some(n) {
+                    cfg.default_profile = None;
                 }
-                if cfg["defaultProfile"] == n {
-                    cfg.as_object_mut().unwrap().shift_remove("defaultProfile");
-                }
-                json!({"removed":n})
+                json!({"removed":n,"credentialDeleted":false})
             };
-            save(cfg)?;
+            cfg.save()?;
             data
         }
         _ => completion(ctx)?,
@@ -351,70 +293,48 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
     Ok(Output::new(data))
 }
 fn completion(ctx: &Ctx) -> Result<Value> {
+    use clap_complete::Shell;
+    use sha2::{Digest, Sha256};
+
     if ctx.path == "completion endpoints" {
-        return match client::list_apis(ctx) {
-            Ok(out) => Ok(json!(
-                schema::api_endpoints(&out.data)
-                    .iter()
-                    .map(|s| format!("{s}\n"))
-                    .collect::<String>()
-            )),
-            Err(e)
-                if matches!(
-                    e.code,
-                    "AUTH_FAILED" | "FORBIDDEN" | "NETWORK_ERROR" | "INVALID_INPUT"
-                ) =>
-            {
-                Ok(json!(""))
-            }
-            Err(e) => Err(e),
-        };
+        let endpoints = schema::api_endpoints(&client::list_apis(ctx)?.data);
+        return Ok(json!(endpoints));
+    }
+    let requested = ctx.args.first().and_then(|s| s.parse::<Shell>().ok());
+    if ctx.path == "completion generate" {
+        let shell = requested.ok_or_else(|| Error::invalid("Choose a shell with --help."))?;
+        return Ok(json!(crate::args::completion(shell)));
     }
     let shells = [
         (
-            "bash",
+            Shell::Bash,
             ".local/share/bash-completion/completions/microcms",
-            include_str!("../assets/completion/bash"),
             "source ~/.bashrc",
         ),
         (
-            "zsh",
+            Shell::Zsh,
             ".zfunc/_microcms",
-            include_str!("../assets/completion/zsh"),
-            "autoload -U compinit && compinit",
+            "fpath=(~/.zfunc $fpath) && autoload -U compinit && compinit",
         ),
         (
-            "fish",
+            Shell::Fish,
             ".config/fish/completions/microcms.fish",
-            include_str!("../assets/completion/fish"),
-            "source ~/.config/fish/config.fish",
+            "source ~/.config/fish/completions/microcms.fish",
         ),
     ];
     let install = ctx.path == "completion install";
     let mut removed = vec![];
-    let arg = ctx
-        .args
-        .first()
-        .cloned()
-        .or_else(|| {
-            env("SHELL").and_then(|s| {
-                shells
-                    .iter()
-                    .find(|x| s.ends_with(&format!("/{}", x.0)))
-                    .map(|x| x.0.into())
-            })
-        })
-        .unwrap_or_default();
-    if install && arg.is_empty() {
-        return Err(Error::invalid("Shell is required: bash|zsh|fish"));
-    }
-    for (shell, file, script, hint) in shells {
-        if install && !shell.eq_ignore_ascii_case(arg.trim()) {
+    let selected = requested.or_else(Shell::from_env);
+    // Preserve hand edits across upgrades. Keep #compdef first for zsh.
+    const MARKER: &str = "\n# Installed by mcms-cli sha256=";
+    let checksum = |body: &str| format!("{:x}\n", Sha256::digest(body.as_bytes()));
+    for (shell, file, hint) in shells {
+        if install && Some(shell) != selected {
             continue;
         }
         let file = home().join(file);
         let action = if install { "write" } else { "uninstall" };
-        match fs::symlink_metadata(&file) {
+        let existing = match fs::symlink_metadata(&file) {
             Ok(m) if !m.is_file() => {
                 let reason = if m.is_symlink() {
                     "a symbolic link"
@@ -430,24 +350,48 @@ fn completion(ctx: &Ctx) -> Result<Value> {
                 if !install {
                     continue;
                 }
+                false
             }
             Err(e) => return Err(e.into()),
-            _ => {}
-        }
+            Ok(_) => {
+                let script = fs::read_to_string(&file)?;
+                if script
+                    .rsplit_once(MARKER)
+                    .is_none_or(|(body, saved)| saved != checksum(body))
+                {
+                    return Err(Error::invalid(format!(
+                        "Refusing to {action} a custom or modified completion. Move it first: {}",
+                        file.display()
+                    )));
+                }
+                true
+            }
+        };
         if install {
-            fs::create_dir_all(file.parent().unwrap())?;
-            fs::write(&file, script)?;
+            let dir = file.parent().unwrap();
+            fs::create_dir_all(dir)?;
+            let mut temp = tempfile::NamedTempFile::new_in(dir)?;
+            let script = crate::args::completion(shell);
+            write!(temp, "{script}{MARKER}{}", checksum(&script))?;
+            if existing {
+                temp.persist(&file)
+            } else {
+                temp.persist_noclobber(&file)
+            }
+            .map_err(|e| e.error)?;
             return Ok(
-                json!({"installed":true,"shell":shell,"path":file,"reloadHint":format!("Open a new shell session, or run: {hint}")}),
+                json!({"installed":true,"shell":shell.to_string(),"path":file,"reloadHint":hint}),
             );
         }
-        fs::remove_file(&file)?;
         removed.push(file);
     }
     if install {
-        return Err(Error::invalid(format!(
-            "Unsupported shell: {arg}. Choose bash, zsh, or fish."
-        )));
+        return Err(Error::invalid(
+            "Choose bash, zsh or fish for completion install.",
+        ));
+    }
+    for file in &removed {
+        fs::remove_file(file)?;
     }
     Ok(json!({"uninstalled":true,"removed":removed}))
 }

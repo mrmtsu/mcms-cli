@@ -45,16 +45,9 @@ pub(super) fn hint(field: &Value) -> Option<String> {
         .find(|t| !t.is_empty())
 }
 
-// Legacy exports can use numeric flags. Validation, type generation and write
-// normalization used Boolean(value), whereas diagrams require literal true.
+// Accept both boolean flags and numeric 0/1 in exported schemas.
 pub(super) fn flag(value: &Value) -> bool {
-    match value {
-        Value::Null => false,
-        Value::Bool(b) => *b,
-        Value::Number(n) => n.as_f64() != Some(0.0),
-        Value::String(s) => !s.is_empty(),
-        Value::Object(_) | Value::Array(_) => true,
-    }
+    value == true || value.as_u64() == Some(1)
 }
 
 pub fn multiple(field: &Value) -> bool {

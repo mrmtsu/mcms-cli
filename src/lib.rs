@@ -1,6 +1,5 @@
 //! Shared runtime for the standalone CLI and the skill generator.
 //! Errors preserve two independent detail sets and structured recovery for partial writes.
-#![allow(clippy::result_large_err)]
 mod analysis;
 mod args;
 mod auth;
@@ -10,27 +9,25 @@ mod credentials;
 mod discovery;
 mod documents;
 mod error;
-mod js_json;
+mod files;
 mod mock;
 mod output;
 mod schema;
 
 pub use discovery::skill;
-pub use error::Error;
+use error::Error;
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
-pub type Result<T> = std::result::Result<T, Error>;
+type Result<T> = std::result::Result<T, Error>;
 
-static CATALOG: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../assets/commands.json")).expect("invalid command catalog")
-});
+static SPEC: LazyLock<Value> = LazyLock::new(args::spec);
 static POLICIES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../assets/policies.json"))
         .expect("invalid operation policies")
 });
 
 #[derive(Default)]
-pub struct Ctx {
+struct Ctx {
     pub path: String,
     pub args: Vec<String>,
     pub options: HashMap<String, String>,
@@ -47,7 +44,7 @@ pub struct Ctx {
     pub retry: u64,
     pub max_delay: u64,
     pub select: Vec<String>,
-    pub config: Value,
+    pub config: auth::Config,
 }
 impl Ctx {
     pub fn get(&self, key: &str) -> Option<&str> {
@@ -58,7 +55,7 @@ impl Ctx {
     }
 }
 #[derive(Debug)]
-pub struct Output {
+struct Output {
     pub data: Value,
     pub request_id: Option<String>,
     pub exit_code: i32,
@@ -80,15 +77,16 @@ impl Output {
     }
 }
 
-pub fn confirm(operation: &str, mut data: Value) -> Value {
+fn confirm(operation: &str, mut data: Value) -> Value {
     let p = &POLICIES[operation];
+    data["requiresExecute"] = json!(!p.is_null());
     data["requiresConfirmation"] = json!(p["requiresConfirmation"].as_bool().unwrap_or(false));
     data["riskLevel"] = json!(p["riskLevel"].as_str().unwrap_or("low"));
     data["confirmationReason"] = p["reason"].clone();
     data
 }
 
-pub fn integer(
+fn integer(
     name: &str,
     value: Option<&str>,
     min: Option<u64>,
@@ -115,20 +113,10 @@ pub fn integer(
     )))
 }
 
-thread_local! {
-    static CLOCK: std::cell::Cell<fn()->jiff::Timestamp> = const { std::cell::Cell::new(jiff::Timestamp::now) };
+fn now() -> String {
+    format!("{:.3}", jiff::Timestamp::now())
 }
-pub fn now() -> String {
-    format!("{:.3}", CLOCK.get()())
-}
-pub fn locale_cmp(a: &str, b: &str) -> std::cmp::Ordering {
-    static ORDER: LazyLock<icu_collator::CollatorBorrowed<'static>> = LazyLock::new(|| {
-        icu_collator::Collator::try_new(icu_locale::locale!("en").into(), Default::default())
-            .unwrap()
-    });
-    ORDER.compare(a, b)
-}
-pub fn read_json(path: &str) -> Result<Value> {
+fn read_json(path: &str) -> Result<Value> {
     let bytes = std::fs::read(path).map_err(|_| {
         Error::invalid(format!("Could not read file: {path}")).details(json!({"path":path}))
     })?;
@@ -142,7 +130,7 @@ fn env(name: &str) -> Option<String> {
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
 }
-fn dispatch(ctx: &Ctx) -> Result<Output> {
+fn dispatch(ctx: &mut Ctx) -> Result<Output> {
     match ctx.path.as_str() {
         "content doctor"
         | "content snapshot"
@@ -164,15 +152,6 @@ fn dispatch(ctx: &Ctx) -> Result<Output> {
         _ => schema::run(ctx),
     }
 }
-/// Run with a deterministic clock for reproducible offline analysis. This
-/// dependency is never resolved from an environment variable or CLI flag.
-pub fn run_with_clock(argv: Vec<String>, clock: fn() -> jiff::Timestamp) -> i32 {
-    let previous = CLOCK.replace(clock);
-    let result = run(argv);
-    CLOCK.set(previous);
-    result
-}
-
 /// Reject invalid arguments before parsing credentials. The panic from
 /// std::env::args() would include the offending bytes, possibly a key.
 pub fn run_os(argv: Vec<std::ffi::OsString>) -> i32 {
@@ -193,22 +172,15 @@ pub fn run_os(argv: Vec<std::ffi::OsString>) -> i32 {
     }
 }
 
-pub fn run(argv: Vec<String>) -> i32 {
-    let mut ctx = Ctx {
-        json: argv.iter().any(|a| a == "--json"),
-        verbose: argv.iter().any(|a| a == "--verbose"),
-        ..Default::default()
-    };
+fn run(argv: Vec<String>) -> i32 {
+    let mut ctx = Ctx::default();
     match args::parse(&mut ctx, &argv) {
         Ok(Some(status)) => return status,
         Err(err) => return output::failure(&ctx, err),
         Ok(None) => {}
     }
-    match auth::resolve(&mut ctx).and_then(|_| dispatch(&ctx)) {
-        Ok(out) => {
-            output::success(&ctx, &out);
-            out.exit_code
-        }
+    match auth::resolve(&mut ctx).and_then(|_| dispatch(&mut ctx)) {
+        Ok(out) => output::success(&ctx, &out),
         Err(err) => output::failure(&ctx, err),
     }
 }

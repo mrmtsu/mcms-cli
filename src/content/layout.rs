@@ -1,9 +1,8 @@
-//! managed-json/v1 on disk. The manifest hashes the logical payload, not the
-//! formatted file. Key collation and number formatting must agree with the old CLI.
+//! Managed workspaces hash the logical JSON payload. v2 sorts object keys
+//! recursively by Rust string order and keeps integer precision.
 
 use super::{SYSTEM_FIELDS, nonempty, object_file};
-use crate::js_json::{canonical_json, json_file};
-use crate::{Error, Result, locale_cmp, read_json, schema};
+use crate::{Error, Result, read_json, schema};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -14,7 +13,10 @@ use std::{
 };
 
 pub(super) fn hash(value: &Value) -> String {
-    format!("{:x}", Sha256::digest(canonical_json(value)))
+    let mut ordered = value.clone();
+    ordered.sort_all_objects();
+    let bytes = serde_json::to_vec(&ordered).expect("JSON values serialize to bytes");
+    format!("{:x}", Sha256::digest(bytes))
 }
 
 pub(super) fn payload(schema: &Value, record: &Value) -> Value {
@@ -114,7 +116,7 @@ impl Manifest {
     pub fn new(endpoint: &str) -> Self {
         Self {
             records: IndexMap::new(),
-            headers: json!({"formatVersion":"managed-json/v1","endpoint":endpoint,"pulledAt":null,"schemaPath":format!("schema/{endpoint}.json")}),
+            headers: json!({"formatVersion":"managed-json/v2","endpoint":endpoint,"pulledAt":null,"schemaPath":format!("schema/{endpoint}.json")}),
         }
     }
 
@@ -138,14 +140,17 @@ impl Manifest {
         let records = raw["records"]
             .as_array()
             .ok_or_else(|| invalid("records must be an array"))?;
-        for key in ["formatVersion", "endpoint"] {
-            if raw.get(key).is_some_and(|v| *v != manifest.headers[key]) {
-                return Err(invalid(&format!("unexpected {key}")));
-            }
+        if raw["formatVersion"] != manifest.headers["formatVersion"] {
+            return Err(invalid(
+                "expected managed-json/v2. Pull into a new directory and review local changes before copying any records.",
+            ));
+        }
+        if raw["endpoint"] != manifest.headers["endpoint"] {
+            return Err(invalid("unexpected endpoint"));
         }
         if raw
             .get("totalCount")
-            .is_some_and(|n| n.as_f64() != Some(records.len() as f64))
+            .is_some_and(|n| n.as_u64() != Some(records.len() as u64))
         {
             return Err(invalid("totalCount does not match records"));
         }
@@ -184,7 +189,7 @@ impl Manifest {
     pub fn save(&self, paths: &Layout, time: &str) -> Result<()> {
         let mut header = self.headers.clone();
         let mut entries: Vec<_> = self.records.iter().collect();
-        entries.sort_by(|(a, _), (b, _)| locale_cmp(a, b));
+        entries.sort_by_key(|(id, _)| *id);
         header["pulledAt"] = json!(time);
         header["totalCount"] = json!(entries.len());
         header["records"] = Value::Array(
@@ -194,20 +199,15 @@ impl Manifest {
                 .collect(),
         );
         paths.prepare()?;
-        write_json(&paths.manifest, &header)
+        crate::files::write_json(&paths.manifest, &header)
     }
-}
-
-fn write_json(path: &Path, value: &Value) -> Result<()> {
-    ensure_not_symlink(path)?;
-    fs::write(path, json_file(value))?;
-    Ok(())
 }
 
 impl Layout {
     pub fn new(root: &str, endpoint: &str) -> Result<Self> {
         check_name(endpoint)?;
-        let root = super::joined_dir(Path::new(root));
+        let root = Path::new(root);
+        ensure_not_symlink(root)?;
         let dir = root.join(endpoint);
         let schema_dir = root.join("schema");
         let layout = Self {
@@ -243,7 +243,7 @@ impl Layout {
 
     pub fn save_schema(&self, data: &Value) -> Result<()> {
         self.prepare()?;
-        write_json(&self.schema, data)
+        crate::files::write_json(&self.schema, data)
     }
 
     pub fn save_record(&self, id: &str, data: &Value, source: Option<&str>) -> Result<()> {
@@ -260,7 +260,7 @@ impl Layout {
             }
             fs::rename(self.records.join(format!("{old}.json")), &path)?;
         }
-        write_json(&path, data)
+        crate::files::write_json(&path, data)
     }
 
     pub fn clear_tombstone(&self, id: &str) -> Result<()> {
@@ -291,7 +291,7 @@ impl Layout {
                     }
                 }
             }
-            files.sort_by(|a, b| locale_cmp(a, b));
+            files.sort();
             for filename in files {
                 let id = filename.strip_suffix(".json").unwrap();
                 check_name(id)?;
@@ -336,23 +336,22 @@ mod tests {
     }
 
     #[test]
-    fn legacy_hash_uses_collation_and_js_numbers() {
-        // sha256Json from e731cb0 with en-US locale.
-        let coordinates: Value =
-            serde_json::from_str(r#"{"data":[121.48886955472557,30.626678665930854]}"#).unwrap();
-        assert_eq!(
-            hash(&coordinates),
-            "709616f28f63571713764adf963d14cd563fb2ec2ba00572a06df38d6180ccba"
-        );
-        let data = json!({"title":"hello","a":0.000001,"z":1e22,"authorId":"1","author_id":"2","Á":[true,{"id":12,"一覧":[],"日本語":"○","updatedAt":"a"}]});
-        assert_eq!(
-            hash(&data),
-            "f3eebe10e7cf2c2b8e63aaaabf2e2df9e6a15b05539047f544266915aa67ee70"
-        );
-        assert_eq!(
-            json_file(&json!({"z":1.0,"2":1e22,"1":0.000001})),
-            "{\n  \"1\": 0.000001,\n  \"2\": 1e+22,\n  \"z\": 1\n}\n"
-        );
+    fn hash_ignores_key_order_but_preserves_arrays_and_exact_integers() {
+        for n in [0_u64, 1 << 53, u64::MAX - 1] {
+            let value = json!({"x":[{"a":n,"2":true},null],"記事":"あ"});
+            assert_eq!(
+                hash(&value),
+                hash(&json!({"記事":"あ","x":[{"2":true,"a":n},null]}))
+            );
+            assert_ne!(
+                hash(&value),
+                hash(&json!({"記事":"あ","x":[{"2":true,"a":n+1},null]}))
+            );
+            assert_ne!(
+                hash(&value),
+                hash(&json!({"記事":"あ","x":[null,{"a":n,"2":true}]}))
+            );
+        }
     }
 
     #[test]

@@ -6,10 +6,10 @@ pub struct Error {
     pub message: String,
     pub exit_code: i32,
     pub retryable: bool,
-    pub details: Option<Value>,
-    pub always_details: Option<Value>,
+    pub details: Option<Box<Value>>,
+    always_details: Option<Box<Value>>,
     hide_api_details: bool,
-    pub recovery: Value,
+    pub recovery: Box<Value>,
 }
 impl Error {
     pub fn new(code: &'static str, message: impl Into<String>, exit_code: i32) -> Self {
@@ -21,18 +21,18 @@ impl Error {
             details: None,
             always_details: None,
             hide_api_details: false,
-            recovery: derive(code, None, false),
+            recovery: Box::new(derive(code, None, false)),
         }
     }
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new("INVALID_INPUT", message, 2)
     }
     pub fn details(mut self, value: Value) -> Self {
-        self.details = Some(value);
+        self.details = Some(Box::new(value));
         self
     }
     pub fn always(mut self, value: Value) -> Self {
-        self.always_details = Some(value);
+        self.always_details = Some(Box::new(value));
         self
     }
     pub fn http(status: u16, message: impl Into<String>, details: Value, read: bool) -> Self {
@@ -47,13 +47,13 @@ impl Error {
         };
         let mut err = Self::new(code, message, exit).details(details);
         err.retryable = exit == 5;
-        err.recovery = derive(code, Some(status), read);
+        *err.recovery = derive(code, Some(status), read);
         err
     }
     pub fn network(msg: impl Into<String>, read: bool) -> Self {
         let mut err = Self::new("NETWORK_ERROR", msg, 5);
         err.retryable = true;
-        err.recovery = derive(err.code, None, read);
+        *err.recovery = derive(err.code, None, read);
         err
     }
     /// Nested operations expose recovery metadata, but only show the
@@ -67,7 +67,7 @@ impl Error {
         merge(&mut v, &self.recovery);
         let visible = verbose || (self.code == "API_ERROR" && !self.hide_api_details);
         if visible && let Some(d) = &self.details {
-            v["details"] = d.clone()
+            v["details"] = (**d).clone()
         }
         if let Some(d) = &self.always_details {
             if let Some(cause) = v.get("details")
@@ -91,12 +91,12 @@ impl std::fmt::Display for Error {
 impl std::error::Error for Error {}
 impl From<std::io::Error> for Error {
     fn from(e: std::io::Error) -> Self {
-        Self::new("UNKNOWN_ERROR", e.to_string(), 1)
+        Self::new("IO_ERROR", e.to_string(), 1)
     }
 }
 impl From<serde_json::Error> for Error {
     fn from(e: serde_json::Error) -> Self {
-        Self::new("UNKNOWN_ERROR", e.to_string(), 1)
+        Self::new("JSON_ERROR", e.to_string(), 1)
     }
 }
 

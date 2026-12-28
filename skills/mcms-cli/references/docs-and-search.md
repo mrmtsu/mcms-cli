@@ -9,27 +9,22 @@ Distinguish CLI observations from the service's documented behavior.
 These commands use the embedded index and require no API key.
 
 ```bash
-microcms docs list --source local --json
-microcms search "api schema" --scope all --source local --json
+microcms docs list --json
+microcms search "api schema" --scope all --json
 microcms spec --json
 microcms task suggest "schema export" --json
 microcms task guide api-schema-export --json
 ```
 
-The index contains titles and filenames. For article bodies the CLI verifies a
-pinned `microcms-document-mcp-server` archive by SHA-512. It never executes code
-from the archive. To populate the cache online, leave `MICROCMS_DOC_MCP_COMMAND`
-unset and use the default source. To require offline access, use `--source local`.
+The bundled index contains titles and stable document IDs. Use an ID from
+`docs list` or the `ref` field of a document search result. The first fetch uses
+the official public site. Use `--offline` for an existing cache or `--refresh`
+to request a fresh copy. Never forward API keys or private content.
 
-```bash
-microcms docs get --category content-api --file "コンテンツ一覧取得API.md" --json
-microcms docs get --source local --category content-api --file "コンテンツ一覧取得API.md" --json
+```sh
+microcms docs get content-api/get-list-contents --json
+microcms docs get content-api/get-list-contents --offline --json
 ```
-
-An uncached article is unavailable offline. Check stderr for the expected
-cache path. The compatibility label `sourceResolved: "mcp"` can refer to the
-pinned data. Only an explicitly configured external provider starts a separate
-process. Keep it disabled unless the user requested it.
 
 ## Preflight and verification
 

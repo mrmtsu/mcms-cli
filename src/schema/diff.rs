@@ -1,6 +1,6 @@
 use super::{
     fields::{allowed, fields, flag, hint, kind, string},
-    locale_cmp, normalize_schemas,
+    normalize_schemas,
 };
 use indexmap::IndexMap;
 use serde_json::{Value, json};
@@ -13,7 +13,7 @@ fn comparable(api: &Value) -> IndexMap<&str, Value> {
         };
         let kind = hint(field).unwrap_or_else(|| kind(&field["kind"]));
         let mut values = allowed(field);
-        values.sort_by(|a, b| locale_cmp(a, b));
+        values.sort();
         result.insert(
             id,
             json!({
@@ -22,7 +22,7 @@ fn comparable(api: &Value) -> IndexMap<&str, Value> {
             }),
         );
     }
-    result.sort_by(|a, _, b, _| locale_cmp(a, b));
+    result.sort_keys();
     result
 }
 

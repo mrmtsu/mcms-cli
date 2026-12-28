@@ -1,65 +1,56 @@
 {
-  "baseline": "e731cb05217e9088a27fa0724c2b1ec0b4bb80d2",
-  "store": {
-    "nextId": 11,
-    "schemas": {
-      "notes": {
-        "endpoint": "notes",
-        "apiType": "list",
-        "apiFields": [
-          {
-            "fieldId": "title",
-            "kind": "text",
-            "required": true
-          },
-          {
-            "fieldId": "category",
-            "kind": "relation"
-          },
-          {
-            "fieldId": "cover",
-            "kind": "media"
-          },
-          {
-            "fieldId": "intent",
-            "kind": "select",
-            "selectItems": [
-              "guide",
-              "comparison"
-            ]
-          }
-        ]
-      }
-    },
-    "endpoints": {
-      "notes": {
-        "a": {
-          "title": "旧版のデータ",
-          "category": {
-            "id": "abc",
-            "title": "カテゴリ"
-          },
-          "cover": {
-            "url": "https://example.com/cover.png"
-          },
-          "intent": [
-            "guide"
-          ],
-          "updatedAt": "2026-03-10T00:00:00.000Z",
-          "publishedAt": "2026-03-09T00:00:00.000Z"
+  "nextId": 11,
+  "schemas": {
+    "notes": {
+      "endpoint": "notes",
+      "apiType": "list",
+      "apiFields": [
+        {
+          "fieldId": "title",
+          "kind": "text",
+          "required": true
         },
-        "b": {
-          "title": "second",
-          "intent": [],
-          "updatedAt": "2026-03-11T00:00:00.000Z"
+        {
+          "fieldId": "category",
+          "kind": "relation"
+        },
+        {
+          "fieldId": "cover",
+          "kind": "media"
+        },
+        {
+          "fieldId": "intent",
+          "kind": "select",
+          "selectItems": [
+            "guide",
+            "comparison"
+          ]
         }
-      }
+      ]
     }
   },
-  "files": {
-    "managed/notes/_manifest.json": "{\n  \"formatVersion\": \"managed-json/v1\",\n  \"endpoint\": \"notes\",\n  \"pulledAt\": \"2026-12-26T07:50:13.844Z\",\n  \"schemaPath\": \"schema/notes.json\",\n  \"totalCount\": 2,\n  \"records\": [\n    {\n      \"id\": \"a\",\n      \"file\": \"records/a.json\",\n      \"sha256\": \"ef021c870fca0cfe8c6a1b46dc57c4a7ee8d5c6963cd93017eff9084a6d04d9e\",\n      \"remoteUpdatedAt\": \"2026-03-10T00:00:00.000Z\",\n      \"remotePublishedAt\": \"2026-03-09T00:00:00.000Z\"\n    },\n    {\n      \"id\": \"b\",\n      \"file\": \"records/b.json\",\n      \"sha256\": \"c530a075cb2aebe07fe96db26af4e025730db99dcf29fc23f5edec3e3cfb47a4\",\n      \"remoteUpdatedAt\": \"2026-03-11T00:00:00.000Z\",\n      \"remotePublishedAt\": null\n    }\n  ]\n}\n",
-    "managed/notes/records/a.json": "{\n  \"title\": \"旧版のデータ\",\n  \"category\": \"abc\",\n  \"cover\": \"https://example.com/cover.png\",\n  \"intent\": \"guide\"\n}\n",
-    "managed/notes/records/b.json": "{\n  \"title\": \"second\"\n}\n",
-    "managed/schema/notes.json": "{\n  \"endpoint\": \"notes\",\n  \"apiType\": \"list\",\n  \"apiFields\": [\n    {\n      \"fieldId\": \"title\",\n      \"kind\": \"text\",\n      \"required\": true\n    },\n    {\n      \"fieldId\": \"category\",\n      \"kind\": \"relation\"\n    },\n    {\n      \"fieldId\": \"cover\",\n      \"kind\": \"media\"\n    },\n    {\n      \"fieldId\": \"intent\",\n      \"kind\": \"select\",\n      \"selectItems\": [\n        \"guide\",\n        \"comparison\"\n      ]\n    }\n  ]\n}\n"
+  "endpoints": {
+    "notes": {
+      "a": {
+        "title": "旧版のデータ",
+        "category": {
+          "id": "abc",
+          "title": "カテゴリ"
+        },
+        "cover": {
+          "url": "https://example.com/cover.png"
+        },
+        "intent": [
+          "guide"
+        ],
+        "updatedAt": "2026-03-10T00:00:00.000Z",
+        "publishedAt": "2026-03-09T00:00:00.000Z"
+      },
+      "b": {
+        "title": "second",
+        "intent": [],
+        "updatedAt": "2026-03-11T00:00:00.000Z"
+      }
+    }
   }
 }

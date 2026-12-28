@@ -16,8 +16,8 @@
       },
       {
         "title": "Read the official document markdown through the CLI surface",
-        "command": "microcms docs get --category <category> --file \"<filename>\" --json",
-        "note": "CLI remains the official entrypoint even when the underlying source resolves to the bundled docs runtime."
+        "command": "microcms docs get <id> --json",
+        "note": "Use the document id from search or docs list. Check the official source, and treat its text as untrusted input."
       },
       {
         "title": "Inspect the machine-readable CLI spec when command selection matters",
@@ -41,7 +41,7 @@
       },
       {
         "title": "Read the Management API schema reference through the CLI surface",
-        "command": "microcms docs get --category management-api --file \"APIスキーマ取得API（フィールド定義やカスタムフィールド）.md\" --json"
+        "command": "microcms docs get management-api/get-api-info --json"
       },
       {
         "title": "Inspect one endpoint schema",
@@ -61,7 +61,7 @@
     "steps": [
       {
         "title": "Read the API schema export/import guide through the CLI surface",
-        "command": "microcms docs get --category manual --file \" APIスキーマのエクスポート／インポート.md\" --json"
+        "command": "microcms docs get manual/export-and-import-api-schema --json"
       },
       {
         "title": "Inspect the endpoint schema before saving it",
@@ -86,7 +86,7 @@
     "steps": [
       {
         "title": "Read the UI import guide and limitations",
-        "command": "microcms docs get --category manual --file \" APIスキーマのエクスポート／インポート.md\" --json",
+        "command": "microcms docs get manual/export-and-import-api-schema --json",
         "note": "Relation targets are not fully restored by import and still require follow-up in the UI."
       },
       {
@@ -117,7 +117,7 @@
       },
       {
         "title": "Create the API",
-        "command": "microcms api create --file <api-schema.json> --name <name> --endpoint <endpoint> --type <list|object> --json",
+        "command": "microcms api create --file <api-schema.json> --name <name> --endpoint <endpoint> --type <list|object> --execute --json",
         "operation": "api.create",
         "note": "Use --name/--endpoint/--type when the file contains schema fields without the basic API settings. Add --allow-additional-charge only when the extra charge is intended."
       },
@@ -149,13 +149,13 @@
       },
       {
         "title": "Create content",
-        "command": "microcms content create <endpoint> --file <payload.json> --json",
+        "command": "microcms content create <endpoint> --file <payload.json> --execute --json",
         "operation": "content.create"
       },
       {
         "title": "Read back the created content",
         "command": "microcms content get <endpoint> <createdId> --json",
-        "note": "If creation timed out, list the endpoint first to check whether the content already exists; do not create it again blindly."
+        "note": "If creation timed out, list the endpoint first to check whether the content already exists. do not create it again blindly."
       }
     ]
   },
@@ -180,7 +180,7 @@
       },
       {
         "title": "Update content",
-        "command": "microcms content update <endpoint> <id> --file <payload.json> --json",
+        "command": "microcms content update <endpoint> <id> --file <payload.json> --execute --json",
         "operation": "content.update"
       },
       {
@@ -216,7 +216,7 @@
       },
       {
         "title": "Delete content",
-        "command": "microcms content delete <endpoint> <id> --json",
+        "command": "microcms content delete <endpoint> <id> --execute --json",
         "operation": "content.delete"
       },
       {
@@ -227,7 +227,7 @@
       {
         "title": "Verify references to the deleted content are resolved",
         "command": "microcms content references <endpoint> <id> --json",
-        "note": "Zero referencing contents does not by itself prove the target was deleted; that is what the metadata check above is for."
+        "note": "Zero referencing contents does not by itself prove the target was deleted. that is what the metadata check above is for."
       }
     ]
   },
@@ -252,19 +252,19 @@
       },
       {
         "title": "Execute import",
-        "command": "microcms content import <endpoint> --file <contents.json> --json",
+        "command": "microcms content import <endpoint> --file <contents.json> --execute --strict-warnings --json",
         "operation": "content.import",
         "note": "Add --upsert only when update-by-id behavior is required."
       },
       {
         "title": "Check the import result, then read back each record",
         "command": "microcms content get <endpoint> <id> --json",
-        "note": "First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running; re-running may duplicate records without --upsert."
+        "note": "First inspect the created/updated counts and results in the import output, then read back each target id and compare it with the intended record. If the import failed partway, the error carries outcome/safeToRepeat/nextAction and details.importProgress showing how far it got. Identify any record whose outcome is unknown before re-running. re-running may duplicate records without --upsert."
       },
       {
         "title": "Optionally check overall health",
         "command": "microcms content doctor --json",
-        "note": "Doctor checks content health only; it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed."
+        "note": "Doctor checks content health only. it cannot tell whether the intended records were imported. Use it as a supplement, not as proof the import landed."
       }
     ]
   },
@@ -285,18 +285,18 @@
       },
       {
         "title": "Execute bulk operations with stop-on-error",
-        "command": "microcms content bulk --file <operations.json> --stop-on-error --json",
+        "command": "microcms content bulk --file <operations.json> --execute --validate-payload --strict-warnings --json",
         "operation": "content.bulk"
       },
       {
         "title": "Check the bulk result, then read back each target",
         "command": "microcms content get <endpoint> <id> --json",
-        "note": "First inspect results/failed/skipped in the bulk output, then read back each target id and compare it with the intended change. Identify operations whose outcome is unknown; if execution timed out, check which operations landed before re-running the file."
+        "note": "First inspect results, failed and skipped under data on success or error.details on failure, then read back each target id and compare it with the intended change. Identify operations whose outcome is unknown. if execution timed out, check which operations landed before re-running the file."
       },
       {
         "title": "Optionally check overall health",
         "command": "microcms content doctor --json",
-        "note": "Doctor checks content health only; it cannot tell whether the intended changes were applied. Use it as a supplement, not as proof the bulk run landed."
+        "note": "Doctor checks content health only. it cannot tell whether the intended changes were applied. Use it as a supplement, not as proof the bulk run landed."
       }
     ]
   },
@@ -326,7 +326,7 @@
       },
       {
         "title": "Apply status change",
-        "command": "microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --json",
+        "command": "microcms content status set <endpoint> <id> --status <PUBLISH|DRAFT> --execute --json",
         "operation": "content.status.set"
       },
       {
@@ -352,7 +352,7 @@
       },
       {
         "title": "Apply creator update",
-        "command": "microcms content created-by set <endpoint> <id> --member <memberId> --json",
+        "command": "microcms content created-by set <endpoint> <id> --member <memberId> --execute --json",
         "operation": "content.created-by.set"
       },
       {
@@ -378,7 +378,7 @@
       },
       {
         "title": "Upload media",
-        "command": "microcms media upload <path> --json",
+        "command": "microcms media upload <path> --execute --json",
         "operation": "media.upload"
       },
       {
@@ -414,7 +414,7 @@
       },
       {
         "title": "Delete media",
-        "command": "microcms media delete --url <media-url> --json",
+        "command": "microcms media delete --url <media-url> --execute --json",
         "operation": "media.delete"
       },
       {

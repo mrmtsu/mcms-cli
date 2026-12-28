@@ -9,15 +9,16 @@ mod html;
 mod types;
 mod validation;
 
-use crate::{Ctx, Error, Output, Result, client, confirm, locale_cmp, now, read_json};
+use crate::{Ctx, Error, Output, Result, client, confirm, now, read_json};
 use fields::{array, string};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
-use std::{fs, path::Path};
+use std::path::Path;
 
 pub use diagram::diagram_model;
 pub use fields::{allowed, fields, kind, multiple, normalize_payload};
 pub use validation::validate_payload;
+pub(crate) use validation::{failure_summary, validate_fields};
 
 pub fn run(ctx: &Ctx) -> Result<Output> {
     let endpoint = ctx.args.first().map(String::as_str).unwrap_or_default();
@@ -36,18 +37,11 @@ pub fn run(ctx: &Ctx) -> Result<Output> {
 }
 
 fn save(path: &str, data: impl AsRef<[u8]>) -> Result<()> {
-    if let Some(dir) = Path::new(path).parent() {
-        fs::create_dir_all(dir)?;
-    }
-    fs::write(path, data)?;
-    Ok(())
+    crate::files::write(Path::new(path), data)
 }
 
 fn save_json(path: &str, data: &Value) -> Result<()> {
-    // Schema files use JSON.stringify(..., null, 2) with no final newline.
-    let mut bytes = Vec::new();
-    crate::js_json::write_pretty(&mut bytes, data)?;
-    save(path, bytes)
+    crate::files::write_json(Path::new(path), data)
 }
 
 fn create_api(ctx: &Ctx) -> Result<Output> {
@@ -59,7 +53,7 @@ fn create_api(ctx: &Ctx) -> Result<Output> {
         ctx.get("type"),
     )?;
     let allow = ctx.has("allow-additional-charge");
-    if ctx.has("dry-run") {
+    if !ctx.has("execute") {
         return Ok(Output::new(confirm(
             "api.create",
             json!({
@@ -131,7 +125,7 @@ pub fn api_entries(data: &Value) -> Vec<Value> {
         by_id.insert(endpoint, entry);
     }
     let mut entries: Vec<_> = by_id.into_iter().collect();
-    entries.sort_by(|a, b| locale_cmp(a.0, b.0));
+    entries.sort_by(|a, b| a.0.cmp(b.0));
     entries.into_iter().map(|(_, v)| v).collect()
 }
 
@@ -166,7 +160,7 @@ fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
         }
     }
     let mut schemas: Vec<_> = entries.into_iter().collect();
-    schemas.sort_by(|a, b| locale_cmp(a.0, b.0));
+    schemas.sort_by(|a, b| a.0.cmp(b.0));
     schemas
 }
 
@@ -189,7 +183,7 @@ struct Bundle {
 
 impl Bundle {
     fn encode(&self) -> Value {
-        json!({"version":"0.x","pulledAt":now(),"serviceDomain":self.service_domain,"apis":self.apis})
+        json!({"version":"schema/v1","pulledAt":now(),"serviceDomain":self.service_domain,"apis":self.apis})
     }
 
     fn parse(input: &Value, selection: &[&str]) -> Result<Self> {
@@ -359,13 +353,13 @@ mod tests {
     }
 
     #[test]
-    fn collation_ties_keep_input_order_and_last_value() {
+    fn endpoint_order_is_deterministic_and_duplicates_use_the_last_value() {
         let input = json!([{"id":"é"},{"id":"e\u{301}"},{"id":"é","name":"last"}]);
         let entries = api_entries(&input);
-        assert_eq!(entries[0], json!({"endpoint":"é","name":"last"}));
-        assert_eq!(entries[1]["endpoint"], "e\u{301}");
+        assert_eq!(entries[1], json!({"endpoint":"é","name":"last"}));
+        assert_eq!(entries[0]["endpoint"], "e\u{301}");
         let schemas = normalize_schemas(&input);
-        assert_eq!(schemas, [("é", &input[2]), ("e\u{301}", &input[1])]);
+        assert_eq!(schemas, [("e\u{301}", &input[1]), ("é", &input[2])]);
     }
 
     #[test]

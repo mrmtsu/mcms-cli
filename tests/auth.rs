@@ -116,7 +116,7 @@ fn credential_helper_receives_the_key_via_stdin_only() {
 }
 
 #[test]
-fn profile_precedence_legacy_config_and_permissions() {
+fn profile_precedence_extension_fields_and_permissions() {
     let home = Home::new();
     let add = home.ok(&[
         "auth",
@@ -147,8 +147,8 @@ fn profile_precedence_legacy_config_and_permissions() {
         fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
     }
     let old = json!({"serviceDomain":"fallback","defaultProfile":"work",
-        "profiles":{"work":{"serviceDomain":"mock"},"other":{"serviceDomain":"second"},"broken":{}},
-        "ignored":"discard"});
+        "profiles":{"work":{"serviceDomain":"mock"},"other":{"serviceDomain":"second"}},
+        "extension":{"keep":42}});
     fs::write(&path, old.to_string()).unwrap();
     let status = home.ok(&["auth", "status"]);
     assert_eq!(status["profile"], "work");
@@ -163,22 +163,20 @@ fn profile_precedence_legacy_config_and_permissions() {
     let status = invoke(
         home.cli(&["--profile", "other", "auth", "status", "--api-key-stdin"])
             .env("MICROCMS_PROFILE", "work")
-            .env("MICROCMS_SERVICE_DOMAIN", "override")
+            .env("MICROCMS_SERVICE_DOMAIN", "second")
             .env("MICROCMS_API_KEY", "dummy-env"),
         DUMMY,
         0,
     );
     assert_eq!(status["profile"], "other");
-    assert_eq!(status["serviceDomain"], "override");
+    assert_eq!(status["serviceDomain"], "second");
     assert_eq!(status["apiKeySourceDetail"], "stdin");
     assert_eq!(fs::read_to_string(&path).unwrap(), old.to_string());
     home.ok(&["auth", "profile", "use", "other"]);
-    let new = json!({"serviceDomain":"fallback","defaultProfile":"other",
-        "profiles":{"work":{"serviceDomain":"mock"},"other":{"serviceDomain":"second"}}});
-    assert_eq!(
-        fs::read_to_string(&path).unwrap(),
-        serde_json::to_string_pretty(&new).unwrap()
-    );
+    let new: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert_eq!(new["extension"], old["extension"]);
+    assert_eq!(new["defaultProfile"], "other");
+    assert_eq!(new["profiles"]["work"]["serviceDomain"], "mock");
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -207,7 +205,7 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
         ),
         (
             vec!["auth", "login", "--prompt", "--api-key-stdin"],
-            "Use --prompt alone",
+            "--prompt",
         ),
         (
             vec![
@@ -217,7 +215,7 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
                 "dummy-option",
                 "--api-key-stdin",
             ],
-            "Use either",
+            "--api-key-stdin",
         ),
         (
             vec!["auth", "login", "--profile", "bad;profile"],
@@ -243,9 +241,9 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
 
 #[cfg(unix)]
 #[test]
-fn legacy_keytar_accounts_and_security_stdin_are_interoperable() {
+fn profile_keys_are_isolated_from_service_keys_and_stale_accounts() {
     let home = Home::new();
-    let missing = home.ok(&["--profile", "work", "auth", "status"]);
+    let missing = home.ok(&["auth", "status"]);
     assert_eq!(missing["keychainAvailable"], true);
     assert_eq!(missing["apiKeyAvailable"], false);
     for (profile, account, source) in [
@@ -259,8 +257,10 @@ fn legacy_keytar_accounts_and_security_stdin_are_interoperable() {
             "mock",
             "--api-key-stdin",
         ];
+        let mut status = vec!["auth", "status"];
         if profile {
             args.extend(["--profile", "work"]);
+            status.extend(["--profile", "work"]);
         }
         let saved = invoke(&mut home.cli(&args), &format!("{DUMMY}\n"), 0);
         assert_eq!(saved["apiKeyStored"], true);
@@ -270,8 +270,7 @@ fn legacy_keytar_accounts_and_security_stdin_are_interoperable() {
                 .unwrap()
                 .contains("dummy-")
         );
-        let status = home.ok(&["auth", "status", "--profile", "work"]);
-        assert_eq!(status["apiKeySourceDetail"], source);
+        assert_eq!(home.ok(&status)["apiKeySourceDetail"], source);
     }
     let status = invoke(
         home.cli(&["auth", "status", "--profile", "work"])
@@ -280,14 +279,48 @@ fn legacy_keytar_accounts_and_security_stdin_are_interoperable() {
         0,
     );
     assert_eq!(status["apiKeySourceDetail"], "env");
-    let status = home.ok(&["auth", "status", "--profile", "other"]);
-    assert_eq!(status["apiKeySourceDetail"], "keychain_service");
+    let before = fs::read(home.config()).unwrap();
+    for args in [
+        &["auth", "status", "--profile", "other"][..],
+        &[
+            "auth",
+            "status",
+            "--profile",
+            "work",
+            "--service-domain",
+            "second",
+        ],
+        &[
+            "auth",
+            "profile",
+            "add",
+            "work",
+            "--service-domain",
+            "second",
+        ],
+        &["auth", "login", "--profile", "work"],
+    ] {
+        assert_eq!(invoke(&mut home.cli(args), "", 2)["code"], "INVALID_INPUT");
+        assert_eq!(fs::read(home.config()).unwrap(), before);
+    }
+    home.ok(&["auth", "profile", "remove", "work"]);
+    assert!(home.path().join("profile:work").is_file());
+    home.ok(&[
+        "auth",
+        "profile",
+        "add",
+        "work",
+        "--service-domain",
+        "second",
+    ]);
+    assert_eq!(
+        home.ok(&["auth", "status", "--profile", "work"])["apiKeyAvailable"],
+        false
+    );
 }
 
 #[test]
-fn keychain_failures_keep_secrets_private_and_explain_fallback() {
-    // Unix exercises a failing security process. Windows exercises a missing
-    // override, which must never fall through to Credential Manager.
+fn keychain_failures_are_errors_and_never_change_config() {
     let home = Home::new();
     let command = [
         "auth",
@@ -296,47 +329,62 @@ fn keychain_failures_keep_secrets_private_and_explain_fallback() {
         "mock",
         "--api-key-stdin",
     ];
-    let saved = invoke(home.cli(&command).env("FAKE_FAILURE", "yes"), DUMMY, 0);
-    assert_eq!(saved["apiKeyStored"], false);
-    assert_eq!(saved["fallbackToEnv"], true);
-    assert_eq!(saved["reason"], "keychain_write_failed");
-    let status = invoke(
-        home.cli(&["auth", "status"]).env("FAKE_FAILURE", "yes"),
-        "",
-        0,
+    let error = invoke(home.cli(&command).env("FAKE_FAILURE", "yes"), DUMMY, 3);
+    assert_eq!(error["code"], "AUTH_FAILED");
+    assert!(
+        error["message"]
+            .as_str()
+            .unwrap()
+            .contains("MICROCMS_API_KEY")
     );
-    assert_eq!(status["apiKeyAvailable"], false);
+    assert!(!home.config().exists());
     let doctor = invoke(
-        home.cli(&["config", "doctor"]).env("FAKE_FAILURE", "yes"),
+        home.cli(&["config", "doctor", "--service-domain", "mock", "--verbose"])
+            .env("FAKE_FAILURE", "yes"),
         "",
         0,
     );
     assert!(doctor.to_string().contains("MICROCMS_API_KEY"));
-    let multiline = invoke(&mut home.cli(&command), "dummy-value\nsecond-line", 0);
-    assert_eq!(multiline["apiKeyStored"], false);
-    #[cfg(unix)]
-    assert!(!home.path().join("service:mock").exists());
+    let multiline = invoke(&mut home.cli(&command), "dummy-value\nsecond-line", 2);
+    assert_eq!(multiline["code"], "INVALID_INPUT");
+    assert!(!home.config().exists());
 }
 
 #[test]
-fn service_login_preserves_profiles_and_legacy_config_field_order() {
+fn invalid_settings_never_block_local_discovery_or_get_overwritten() {
     let home = Home::new();
     fs::create_dir(home.config().parent().unwrap()).unwrap();
-    fs::write(
-        home.config(),
-        r#"{"profiles":{"local":{"serviceDomain":"mock"}}}"#,
-    )
-    .unwrap();
-    let saved = invoke(
-        home.cli(&["auth", "login", "--api-key-stdin"])
-            .env("MICROCMS_SERVICE_DOMAIN", "mock"),
+    let invalid = br#"{"profiles":{"work":{}}}"#;
+    fs::write(home.config(), invalid).unwrap();
+    for args in [
+        &["spec"][..],
+        &["search", "schema"],
+        &["docs", "list"],
+        &["task", "list"],
+    ] {
+        home.ok(args);
+    }
+    invoke(
+        &mut home.cli(&["auth", "profile", "add", "new", "--service-domain", "test"]),
+        "",
+        2,
+    );
+    assert_eq!(fs::read(home.config()).unwrap(), invalid);
+}
+
+#[cfg(unix)]
+#[test]
+fn login_does_not_replace_symlinks_or_update_the_key_before_refusal() {
+    let home = Home::new();
+    fs::create_dir(home.config().parent().unwrap()).unwrap();
+    let data = home.path().join("original");
+    fs::write(&data, r#"{"serviceDomain":"mock"}"#).unwrap();
+    std::os::unix::fs::symlink(&data, home.config()).unwrap();
+    invoke(
+        &mut home.cli(&["auth", "login", "--api-key-stdin"]),
         DUMMY,
-        0,
+        2,
     );
-    assert_eq!(saved["serviceDomain"], "mock");
-    let expected = json!({"serviceDomain":"mock","profiles":{"local":{"serviceDomain":"mock"}}});
-    assert_eq!(
-        fs::read(home.config()).unwrap(),
-        serde_json::to_vec_pretty(&expected).unwrap()
-    );
+    assert!(home.config().is_symlink());
+    assert!(!home.path().join("service:mock").exists());
 }

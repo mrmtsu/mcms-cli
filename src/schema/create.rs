@@ -1,4 +1,4 @@
-//! Validate and order API definitions before generating either the preview or the request.
+//! Validate API definitions before generating either the preview or the request.
 use super::fields::{array, value_type};
 use crate::{Error, Result};
 use serde_json::{Value, json};
@@ -39,7 +39,7 @@ impl Issues {
     ) -> Option<&'a str> {
         self.check_type(value, path, "string");
         let s = value?.as_str()?;
-        let len = s.encode_utf16().count();
+        let len = s.chars().count();
         if len < min || len > max {
             let (size, bound) = if len < min {
                 ("small", format!(">={min}"))
@@ -243,25 +243,6 @@ fn valid_id_chars(id: &str) -> bool {
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// The old parser emits declared properties first, including inside field
-/// definitions. Preserve that ordering for HTTP request bodies and plain output.
-fn order(value: &mut Value, keys: &[&str]) {
-    let map = value.as_object_mut().unwrap();
-    let mut old = std::mem::take(map);
-    for &key in keys {
-        if let Some(v) = old.shift_remove(key) {
-            map.insert(key.into(), v);
-        }
-    }
-    map.extend(old);
-}
-
-fn order_fields(fields: &mut Value) {
-    for field in fields.as_array_mut().unwrap() {
-        order(field, &["fieldId", "name", "kind"]);
-    }
-}
-
 pub(super) fn payload(
     mut data: Value,
     name: Option<&str>,
@@ -297,14 +278,6 @@ pub(super) fn payload(
             Error::invalid("Invalid API create payload").always(json!({"issues":issues.items}))
         );
     }
-    order(&mut data, KEYS);
-    order_fields(&mut data["apiFields"]);
-    if let Some(customs) = data.get_mut("customFields").and_then(Value::as_array_mut) {
-        for custom in customs {
-            order(custom, &["fieldId", "name", "fields", "fieldOrderByColumn"]);
-            order_fields(&mut custom["fields"]);
-        }
-    }
     Ok(data)
 }
 
@@ -313,13 +286,13 @@ mod tests {
     use super::*;
 
     #[test]
-    fn options_fill_in_settings_and_order_keys() {
+    fn options_fill_in_settings_without_dropping_field_attributes() {
         let data =
             json!({"apiFields":[{"kind":"text","required":true,"name":"Title","fieldId":"title"}]});
         let output = payload(data, Some("Blog"), Some("blogs"), Some(" List ")).unwrap();
         assert_eq!(
-            output.to_string(),
-            r#"{"name":"Blog","endpoint":"blogs","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}]}"#
+            output,
+            json!({"name":"Blog","endpoint":"blogs","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}]})
         );
     }
 

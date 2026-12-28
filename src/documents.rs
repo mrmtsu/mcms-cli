@@ -1,410 +1,417 @@
-//! The index is embedded. Article text is read only from a verified user cache.
-//! Never execute any code from the downloaded tarball, or send tenant headers.
-use crate::{Error, Result, env};
+//! Embedded title index from https://document.microcms.io/llms.txt.
+//! Fetch a single article only on request, independently of tenant credentials.
+
+use crate::{Ctx, Error, Result, integer};
+use reqwest::{StatusCode, blocking::Client, header, redirect};
 use serde_json::{Value, json};
-use sha2::{Digest, Sha512};
 use std::{
-    io::{BufRead, BufReader, Read, Write},
-    process::{Child, Command, Stdio},
-    sync::{LazyLock, mpsc},
+    collections::BTreeMap,
+    env, fs,
+    io::{ErrorKind, Read, Write},
+    path::{Path, PathBuf},
+    sync::LazyLock,
     time::Duration,
 };
-static INDEX: LazyLock<Value> =
-    LazyLock::new(|| serde_json::from_str(include_str!("../assets/documents.json")).unwrap());
-pub struct Provider {
-    pub source: &'static str,
-    pub warnings: Vec<String>,
-    rpc: Option<Rpc>,
-}
-impl Provider {
-    pub fn new(source: &str) -> Result<Self> {
-        let mut p = Self {
-            source: if source == "local" { "local" } else { "mcp" },
-            warnings: vec![],
-            rpc: None,
-        };
-        if source != "local"
-            && let Some(command) = env("MICROCMS_DOC_MCP_COMMAND")
-        {
-            match Rpc::open(&command) {
-                Ok(rpc) => p.rpc = Some(rpc),
-                Err(err) if source == "auto" => {
-                    p.source = "local";
-                    p.warnings.push(format!(
-                        "MCP source is unavailable, fell back to local source: {err}"
-                    ))
-                }
-                Err(err) => return Err(err),
-            }
-        }
-        Ok(p)
-    }
-    pub fn list(&mut self, category: Option<&str>, limit: usize) -> Result<Vec<(String, String)>> {
-        let mut docs = vec![];
-        if let Some(rpc) = &mut self.rpc {
-            let args = category.map_or(json!({}), |c| json!({"category":c}));
-            let raw = rpc.call("list_documents", args)?;
-            let result: Value = serde_json::from_str(&raw)
-                .map_err(|_| Error::invalid("MCP list_documents returned non-JSON payload"))?;
-            if !result.is_object() {
-                return Err(Error::invalid(
-                    "MCP list_documents returned invalid payload",
-                ));
-            }
-            for row in result["categories"].as_array().into_iter().flatten() {
-                if let Some(cat) = row["category"].as_str().filter(|cat| !cat.is_empty()) {
-                    add(&mut docs, cat, &row["files"])
-                }
-            }
-        } else if self.warnings.is_empty() {
-            for (cat, files) in INDEX["categories"].as_object().unwrap() {
-                if category.is_none_or(|filter| filter == cat) {
-                    add(&mut docs, cat, files)
-                }
-            }
-        }
-        docs.truncate(limit);
-        Ok(docs)
-    }
-    pub fn get(&mut self, category: &str, file: &str) -> Result<String> {
-        let raw = if let Some(rpc) = &mut self.rpc {
-            rpc.call(
-                "search_document",
-                json!({"category":category,"filename":file}),
-            )?
-        } else {
-            article(category, file, self.source == "local")?
-        };
-        let raw = raw.replace("\r\n", "\n");
-        let raw = raw.trim();
-        if raw.starts_with("カテゴリー:")
-            && let Some(i) = raw.find("\n---\n")
-        {
-            return Ok(raw[i + 1..].trim().into());
-        }
-        Ok(raw.into())
-    }
-}
-fn add(docs: &mut Vec<(String, String)>, cat: &str, files: &Value) {
-    docs.extend(
-        files
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(Value::as_str)
-            .map(|s| (cat.into(), s.into())),
-    )
-}
-fn verified(data: &[u8]) -> bool {
-    INDEX["sha512"] == format!("{:x}", Sha512::digest(data))
-}
-fn package(offline: bool) -> Result<Vec<u8>> {
-    let root = std::env::var_os("MICROCMS_CLI_CONFIG_HOME")
-        .or_else(|| std::env::var_os("XDG_CACHE_HOME"))
-        .map(std::path::PathBuf::from)
-        .unwrap_or_else(|| std::env::home_dir().unwrap_or_default().join(".cache"))
-        .join("mcms-cli");
-    let path = root.join(format!(
-        "documents-{}.tgz",
-        INDEX["version"].as_str().unwrap()
-    ));
-    if let Ok(file) = std::fs::File::open(&path) {
-        let mut v = vec![];
-        file.take(2_000_000).read_to_end(&mut v)?;
-        if verified(&v) {
-            return Ok(v);
-        }
-        return Err(Error::invalid(format!(
-            "Document cache SHA-512 mismatch: {}",
-            path.display()
-        )));
-    }
-    let err = || {
-        Error::invalid(format!(
-            "Verified documentation unavailable. Cache {} at {} for offline use.",
-            INDEX["url"].as_str().unwrap(),
-            path.display()
-        ))
-    };
-    if offline {
-        return Err(err());
-    }
-    let client = reqwest::blocking::Client::builder()
-        .timeout(Duration::from_secs(15))
-        .redirect(reqwest::redirect::Policy::none())
-        .build()
-        .map_err(|_| err())?;
-    let res = client
-        .get(INDEX["url"].as_str().unwrap())
-        .send()
-        .and_then(|r| r.error_for_status())
-        .map_err(|_| err())?;
-    let mut v = vec![];
-    res.take(2_000_000).read_to_end(&mut v)?;
-    if !verified(&v) {
-        return Err(Error::invalid("Document download SHA-512 mismatch"));
-    }
-    std::fs::create_dir_all(root)?;
-    let tmp = path.with_extension(format!("tmp.{}", std::process::id()));
-    let mut f = std::fs::OpenOptions::new()
-        .create_new(true)
-        .write(true)
-        .open(&tmp)?;
-    f.write_all(&v)?;
-    drop(f);
-    std::fs::rename(tmp, path)?;
-    Ok(v)
-}
-fn article(category: &str, file: &str, offline: bool) -> Result<String> {
-    let Some(name) = INDEX["categories"][category]
-        .as_array()
-        .into_iter()
-        .flatten()
-        .filter_map(Value::as_str)
-        .chain(
-            INDEX["nested"][category]
-                .as_array()
-                .into_iter()
-                .flatten()
-                .filter_map(Value::as_str),
-        )
-        .find(|f| f.trim() == file)
-    else {
-        return Err(Error::invalid(format!(
-            "MCP tool call failed (search_document): ファイル \"{file}\" が見つかりません"
-        )));
-    };
-    let bytes = package(offline)?;
-    let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(bytes.as_slice()));
-    let base = format!("package/docs/{category}/");
-    let intro = match category {
-        "content-api" => "コンテンツAPIとは",
-        "management-api" => "マネジメントAPIとは",
-        _ => "",
-    };
-    let mut body = String::new();
-    let mut prefix = String::new();
-    for entry in archive.entries()? {
-        let mut entry = entry?;
-        let path = entry.path()?.to_string_lossy().into_owned();
-        if path == format!("{base}{name}") {
-            entry.read_to_string(&mut body)?;
-        }
-        if !intro.is_empty() && path == format!("{base}{intro}.md") {
-            let s = if path == format!("{base}{name}") {
-                body.clone()
-            } else {
-                let mut content = String::new();
-                entry.read_to_string(&mut content)?;
-                content
-            };
-            prefix = format!("【{intro}】\n{s}\n\n---\n");
-        }
-    }
-    if body.is_empty() {
-        return Err(Error::invalid("Document missing from verified package"));
-    }
-    Ok(format!(
-        "{prefix}カテゴリー: {category}\nファイル: {file}\n\n{body}"
-    ))
+
+const MAX_BYTES: u64 = 2 * 1024 * 1024;
+// Keep clap's completion and validation paths independent of JSON parsing.
+pub(super) const CATEGORIES: [&str; 6] = [
+    "content-api",
+    "image-api",
+    "management-api",
+    "manual",
+    "mcp-server",
+    "tutorial",
+];
+static INDEX: LazyLock<BTreeMap<String, String>> = LazyLock::new(|| {
+    serde_json::from_str(include_str!("../assets/documents.json")).expect("invalid document index")
+});
+
+#[derive(Clone, Copy)]
+pub(super) struct Document {
+    pub id: &'static str,
+    pub title: &'static str,
 }
 
-struct Rpc {
-    child: Child,
-    read: mpsc::Receiver<Value>,
-    seq: u64,
-}
-impl Drop for Rpc {
-    fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
-    }
-}
-const MAX_FRAME: u64 = 16_777_216;
-
-fn frame_line(input: &mut impl BufRead) -> Option<String> {
-    let mut line = String::new();
-    let size = input
-        .by_ref()
-        .take(MAX_FRAME + 1)
-        .read_line(&mut line)
-        .ok()?;
-    (size != 0 && size as u64 <= MAX_FRAME).then_some(line)
-}
-
-fn frame(input: &mut impl BufRead) -> Option<Value> {
-    let mut line = frame_line(input)?;
-    while line.trim().is_empty() {
-        line = frame_line(input)?;
-    }
-    if line.to_lowercase().starts_with("content-length:") {
-        let size: usize = line.split_once(':')?.1.trim().parse().ok()?;
-        if size as u64 > MAX_FRAME {
-            return None;
-        }
-        while !frame_line(input)?.trim().is_empty() {}
-        let mut data = vec![0; size];
-        input.read_exact(&mut data).ok()?;
-        serde_json::from_slice(&data).ok()
-    } else {
-        serde_json::from_str(&line).ok()
-    }
-}
-
-impl Rpc {
-    fn launch_error(command: &str, err: std::io::Error) -> Error {
-        let reason = if err.kind() == std::io::ErrorKind::NotFound {
-            format!("spawn {command} ENOENT")
-        } else {
-            err.to_string()
-        };
-        Error::invalid(format!(
-            "MCP tool call failed (fetch_general): Failed to launch MCP server command \"{command}\": {reason}"
-        ))
+impl Document {
+    fn find(id: &str) -> Result<Self> {
+        INDEX
+            .get_key_value(id)
+            .map(|(id, title)| Self { id, title })
+            .ok_or_else(|| {
+                Error::invalid("Unknown document ID. Use `microcms docs list` to find a page.")
+            })
     }
 
-    fn open(command: &str) -> Result<Self> {
-        let extension = std::path::Path::new(command)
-            .extension()
-            .and_then(|s| s.to_str())
+    pub fn category(self) -> &'static str {
+        self.id.split_once('/').unwrap().0
+    }
+
+    pub fn url(self) -> String {
+        format!("https://document.microcms.io/{}.md", self.id)
+    }
+
+    fn fetch(self, timeout: Duration) -> Result<String> {
+        let client = Client::builder()
+            .https_only(true)
+            .no_proxy()
+            .redirect(redirect::Policy::none())
+            .timeout(timeout)
+            .build()
+            .map_err(|_| Error::network("Could not initialize the documentation client", true))?;
+        let response = client
+            .get(self.url())
+            .header(header::ACCEPT, "text/markdown")
+            .send()
+            .map_err(|_| Error::network("Could not reach document.microcms.io", true))?;
+        let mime = response
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
             .unwrap_or_default();
-        let mut cmd = if ["js", "mjs", "cjs"]
+        validate_response(response.status(), mime)?;
+        read_markdown(response).map_err(|message| Error::http(200, message, json!({}), true))
+    }
+}
+
+pub(super) fn entries(category: Option<&str>) -> impl Iterator<Item = Document> {
+    INDEX
+        .iter()
+        .map(|(id, title)| Document { id, title })
+        .filter(move |doc| category.is_none_or(|name| doc.category() == name))
+}
+
+fn structured(ctx: &Ctx) -> bool {
+    ctx.json || ctx.has("plain") || ctx.has("table") || !ctx.select.is_empty()
+}
+
+pub(super) fn list(ctx: &Ctx) -> Result<Value> {
+    let limit =
+        integer("limit", ctx.get("limit"), Some(1), Some(1000))?.map_or(usize::MAX, |n| n as usize);
+    let docs: Vec<_> = entries(ctx.get("category")).collect();
+    if !structured(ctx) {
+        let lines = docs
             .iter()
-            .any(|ext| extension.eq_ignore_ascii_case(ext))
-        {
-            let mut cmd = Command::new("node");
-            cmd.arg(command);
-            cmd
-        } else {
-            // Under some process emulators, spawning a missing absolute path
-            // can appear to succeed until the first write to the child's pipe.
-            let path = std::path::Path::new(command);
-            if path.is_absolute() && matches!(path.try_exists(), Ok(false)) {
-                return Err(Self::launch_error(
-                    command,
-                    std::io::ErrorKind::NotFound.into(),
-                ));
-            }
-            Command::new(command)
-        };
-        cmd.env_clear();
-        for k in [
-            "PATH",
-            "HOME",
-            "USERPROFILE",
-            "TMPDIR",
-            "TMP",
-            "TEMP",
-            "SYSTEMROOT",
-            "COMSPEC",
-            "WINDIR",
-            "LANG",
-            "LC_ALL",
-        ] {
-            if let Some(val) = std::env::var_os(k) {
-                cmd.env(k, val);
-            }
-        }
-        let mut child = cmd
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .map_err(|err| Self::launch_error(command, err))?;
-        let mut input = BufReader::new(child.stdout.take().unwrap());
-        let (tx, read) = mpsc::sync_channel(8);
-        std::thread::spawn(move || {
-            while let Some(v) = frame(&mut input) {
-                if tx.send(v).is_err() {
-                    break;
-                }
-            }
+            .take(limit)
+            .map(|doc| format!("{}\t{}", doc.id, doc.title))
+            .collect::<Vec<_>>();
+        return Ok(Value::String(lines.join("\n")));
+    }
+    let mut counts = BTreeMap::new();
+    for doc in &docs {
+        *counts.entry(doc.category()).or_insert(0) += 1;
+    }
+    let categories: Vec<_> = counts
+        .into_iter()
+        .map(|(name, count)| json!({"category":name,"count":count}))
+        .collect();
+    let rows: Vec<_> = docs
+        .iter()
+        .take(limit)
+        .map(|doc| json!({"id":doc.id,"title":doc.title,"category":doc.category(),"url":doc.url()}))
+        .collect();
+    Ok(json!({"docs":rows,"categories":categories,"total":docs.len()}))
+}
+
+fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
+    if status != StatusCode::OK {
+        let message = format!("Document request returned HTTP {}", status.as_u16());
+        // Never tell a reader to change API keys for a public document.
+        return Err(match status.as_u16() {
+            401 | 403 | 404 => Error::invalid(format!(
+                "{message}. Check whether the page is still public at https://document.microcms.io/."
+            )),
+            code => Error::http(code, message, json!({"status":code}), true),
         });
-        let mut rpc = Self {
-            child,
-            read,
-            seq: 0,
-        };
-        rpc.request("initialize",json!({"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"mcms-cli","version":"0.1.0"}}))?;
-        rpc.send(json!({"jsonrpc":"2.0","method":"notifications/initialized","params":{}}))?;
-        rpc.call("fetch_general", json!({}))?;
-        Ok(rpc)
     }
-    fn send(&mut self, v: Value) -> Result<()> {
-        writeln!(self.child.stdin.as_mut().unwrap(), "{v}")?;
-        Ok(())
+    if !content_type
+        .split(';')
+        .next()
+        .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/markdown"))
+    {
+        return Err(Error::http(
+            200,
+            "Expected Markdown from document.microcms.io",
+            json!({}),
+            true,
+        ));
     }
-    fn request(&mut self, method: &str, params: Value) -> Result<Value> {
-        self.seq += 1;
-        self.send(json!({"jsonrpc":"2.0","id":self.seq,"method":method,"params":params}))?;
-        let start = std::time::Instant::now();
-        loop {
-            let remaining = Duration::from_secs(5).saturating_sub(start.elapsed());
-            if remaining.is_zero() {
-                return Err(Error::invalid(format!("MCP request timed out: {method}")));
-            }
-            let mut reply = self
-                .read
-                .recv_timeout(remaining)
-                .map_err(|_| Error::invalid(format!("MCP request timed out: {method}")))?;
-            if reply["id"] != self.seq {
-                continue;
-            }
-            if let Some(error) = reply.get("error").filter(|err| !err.is_null()) {
-                let mut reason = error["message"]
-                    .as_str()
-                    .unwrap_or("MCP request failed")
-                    .to_owned();
-                if let Some(data) = error.get("data") {
-                    reason.push_str(&format!(" ({})", crate::js_json::compact_json(data)));
-                }
-                return Err(Error::invalid(reason));
-            }
-            return Ok(reply["result"].take());
+    Ok(())
+}
+
+// Bound both network and cache reads, including responses without a Content-Length.
+fn read_markdown(reader: impl Read) -> std::result::Result<String, &'static str> {
+    let mut body = String::new();
+    reader
+        .take(MAX_BYTES + 1)
+        .read_to_string(&mut body)
+        .map_err(|_| "Could not read the document as UTF-8")?;
+    if body.len() as u64 > MAX_BYTES {
+        return Err("Document exceeds 2 MiB");
+    }
+    let body = body.replace("\r\n", "\n");
+    if body.trim().is_empty()
+        || body
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\t'))
+    {
+        return Err("Empty document or invalid control character");
+    }
+    Ok(body)
+}
+
+fn cache_root() -> Result<PathBuf> {
+    ["MICROCMS_CLI_CONFIG_HOME", "XDG_CACHE_HOME"]
+        .into_iter()
+        .filter_map(env::var_os)
+        .find(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| env::home_dir().map(|path| path.join(".cache")))
+        .ok_or_else(|| Error::invalid("Set XDG_CACHE_HOME to a writable cache directory"))
+}
+
+#[derive(PartialEq)]
+enum Mode {
+    PreferCache,
+    Offline,
+    Refresh,
+}
+
+// Cache only the full, validated article. An explicit refresh may replace it
+// atomically. A failed refresh or a concurrent first read leaves it intact.
+fn load(
+    root: &Path,
+    doc: Document,
+    mode: Mode,
+    fetch: impl FnOnce() -> Result<String>,
+) -> Result<(String, &'static str)> {
+    let base = root.join("mcms-cli");
+    let dir = base.join("documents-v1");
+    let path = dir.join(format!("{}.md", doc.id.replace('/', ".")));
+    if base.is_symlink() || dir.is_symlink() || path.is_symlink() {
+        return Err(Error::invalid("Refusing a symlink in the document cache"));
+    }
+    if path.try_exists()? {
+        if !path.is_file() {
+            return Err(Error::invalid(
+                "Expected a regular file in the document cache",
+            ));
+        }
+        if mode != Mode::Refresh {
+            let body = read_markdown(fs::File::open(path)?)
+                .map_err(|msg| Error::invalid(format!("{msg}. Retry with --refresh.")))?;
+            return Ok((body, "cache"));
         }
     }
-    fn call(&mut self, name: &str, args: Value) -> Result<String> {
-        let data = self
-            .request("tools/call", json!({"name":name,"arguments":args}))
-            .map_err(|e| Error::invalid(format!("MCP tool call failed ({name}): {e}")))?;
-        if let Some(s) = data.as_str() {
-            return Ok(s.into());
-        }
-        let text: Vec<_> = data["content"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter(|v| v["type"] == "text")
-            .filter_map(|v| v["text"].as_str())
-            .collect();
-        if text.is_empty() {
-            return Err(Error::invalid(format!(
-                "MCP tool call failed ({name}): MCP tool \"{name}\" returned unsupported response payload"
-            )));
-        }
-        Ok(text.join("\n"))
+    if mode == Mode::Offline {
+        return Err(Error::invalid(format!(
+            "No cached document. Run `microcms docs get {}` once while online.",
+            doc.id
+        )));
     }
+    let body = fetch()?;
+    fs::create_dir_all(&dir)?;
+    let mut tmp = tempfile::NamedTempFile::new_in(&dir)?;
+    tmp.write_all(body.as_bytes())?;
+    if mode == Mode::Refresh {
+        tmp.persist(path).map_err(|e| e.error)?;
+    } else if let Err(e) = tmp.persist_noclobber(path)
+        && e.error.kind() != ErrorKind::AlreadyExists
+    {
+        return Err(e.error.into());
+    }
+    Ok((body, "official"))
+}
+
+fn output(doc: Document, mut body: String, source: &str, max: Option<usize>, json: bool) -> Value {
+    let length = body.chars().count();
+    if let Some(limit) = max
+        && let Some((offset, _)) = body.char_indices().nth(limit)
+    {
+        body.truncate(offset);
+    }
+    if !json {
+        return Value::String(body);
+    }
+    json!({
+        "id":doc.id, "title":doc.title, "category":doc.category(), "url":doc.url(),
+        "source":source, "markdown":body, "originalLength":length,
+        "truncated":max.is_some_and(|limit| limit < length)
+    })
+}
+
+pub(super) fn get(ctx: &Ctx) -> Result<Value> {
+    let doc = Document::find(&ctx.args[0])?;
+    let max =
+        integer("max-chars", ctx.get("max-chars"), Some(1), Some(1_000_000))?.map(|n| n as usize);
+    let mode = match (ctx.has("offline"), ctx.has("refresh")) {
+        (true, true) => return Err(Error::invalid("--offline conflicts with --refresh")),
+        (true, _) => Mode::Offline,
+        (_, true) => Mode::Refresh,
+        _ => Mode::PreferCache,
+    };
+    let (body, source) = load(&cache_root()?, doc, mode, || {
+        doc.fetch(Duration::from_millis(ctx.timeout))
+    })?;
+    Ok(output(doc, body, source, max, structured(ctx)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn no_fetch() -> Result<String> {
+        panic!("a cached or offline request must never access the network")
+    }
+
     #[test]
-    fn reads_length_prefixed_and_line_delimited_frames_on_one_pipe() {
-        let first = r#"{"id":1,"result":"文書"}"#;
-        let wire = format!(
-            "\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{first}\r\n  \n{{\"id\":2}}\n",
-            first.len()
-        );
-        let mut input = wire.as_bytes();
-        assert_eq!(frame(&mut input).unwrap()["result"], "文書");
-        assert_eq!(frame(&mut input).unwrap()["id"], 2);
-        assert_eq!(frame(&mut input), None);
+    fn ids_are_safe_for_urls_and_cache_filenames() {
+        let mut categories: Vec<_> = entries(None).map(Document::category).collect();
+        categories.dedup();
+        assert_eq!(categories, CATEGORIES);
+        for doc in entries(None) {
+            assert!(doc.id.contains('/'));
+            assert!(doc.id.split('/').all(|s| !s.is_empty()
+                && s.bytes().all(|c| c.is_ascii_lowercase()
+                    || c.is_ascii_digit()
+                    || matches!(c, b'_' | b'-'))));
+            assert!(!doc.title.trim().is_empty());
+            assert!(!doc.title.chars().any(char::is_control));
+        }
+        for invalid in [
+            "manual/../etc",
+            "manual/%2F",
+            "https://other.example/page.md",
+            "manual/getting-started?token=abc",
+        ] {
+            assert!(Document::find(invalid).is_err());
+        }
+        let page = Document::find("tutorial/astro/astro-getting-started").unwrap();
+        assert_eq!(page.category(), "tutorial");
         assert_eq!(
-            frame(&mut b"Content-Length: 16777217\r\n\r\n".as_slice()),
-            None
+            page.url(),
+            "https://document.microcms.io/tutorial/astro/astro-getting-started.md"
         );
-        assert_eq!(frame(&mut b"Content-Length: 8\r\n\r\n{}".as_slice()), None);
+    }
+
+    #[test]
+    fn list_counts_all_matching_pages_before_limit() {
+        let mut ctx = Ctx {
+            json: true,
+            ..Default::default()
+        };
+        ctx.options.insert("category".into(), "tutorial".into());
+        ctx.options.insert("limit".into(), "1".into());
+        let data = list(&ctx).unwrap();
+        assert_eq!(data["docs"].as_array().unwrap().len(), 1);
+        assert_eq!(data["docs"][0]["category"], "tutorial");
+        assert_eq!(data["categories"].as_array().unwrap().len(), 1);
+        assert_eq!(data["categories"][0]["count"], data["total"]);
+        assert!(data["total"].as_u64().unwrap() > 1);
+    }
+
+    #[test]
+    fn rejects_redirects_partial_responses_and_non_markdown() {
+        let markdown = "text/markdown; charset=utf-8";
+        assert!(validate_response(StatusCode::OK, markdown).is_ok());
+        for status in [
+            StatusCode::FOUND,
+            StatusCode::TEMPORARY_REDIRECT,
+            StatusCode::PARTIAL_CONTENT,
+        ] {
+            assert!(validate_response(status, markdown).is_err());
+        }
+        for content_type in ["", "text/html", "text/markdown-fake"] {
+            assert!(validate_response(StatusCode::OK, content_type).is_err());
+        }
+        assert!(
+            validate_response(StatusCode::TOO_MANY_REQUESTS, markdown)
+                .unwrap_err()
+                .retryable
+        );
+    }
+
+    #[test]
+    fn rejects_oversized_non_utf8_and_unsafe_terminal_data() {
+        assert!(read_markdown(std::io::repeat(b'a')).is_err());
+        for invalid in [b" \n".as_slice(), b"\xff", b"abc\x1b]0;title", b"abc\rdef"] {
+            assert!(read_markdown(invalid).is_err());
+        }
+        assert_eq!(
+            read_markdown(b"# Example\r\n\tHello".as_slice()).unwrap(),
+            "# Example\n\tHello"
+        );
+    }
+
+    #[test]
+    fn offline_and_refresh_are_explicit_and_never_cache_truncated_text() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let page = Document::find("manual/getting-started").unwrap();
+        assert!(load(root, page, Mode::Offline, no_fetch).is_err());
+        assert!(!root.join("mcms-cli").exists());
+
+        let (body, source) = load(root, page, Mode::PreferCache, || Ok("文📖書".into())).unwrap();
+        assert_eq!(source, "official");
+        let data = output(page, body, source, Some(2), true);
+        assert_eq!(data["markdown"], "文📖");
+        assert_eq!(data["originalLength"], 3);
+        assert_eq!(data["truncated"], true);
+        assert_eq!(
+            load(root, page, Mode::PreferCache, no_fetch).unwrap().0,
+            "文📖書"
+        );
+
+        assert!(
+            load(root, page, Mode::Refresh, || Err(Error::network(
+                "failed", true
+            )))
+            .is_err()
+        );
+        assert_eq!(
+            load(root, page, Mode::Offline, no_fetch).unwrap(),
+            ("文📖書".to_owned(), "cache")
+        );
+        load(root, page, Mode::Refresh, || Ok("updated".into())).unwrap();
+        assert_eq!(
+            load(root, page, Mode::Offline, no_fetch).unwrap().0,
+            "updated"
+        );
+    }
+
+    #[test]
+    fn does_not_replace_existing_files_on_cache_miss() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let page = Document::find("manual/getting-started").unwrap();
+        let dir = root.join("mcms-cli/documents-v1");
+        fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("manual.getting-started.md");
+        load(root, page, Mode::PreferCache, || {
+            fs::write(&path, "concurrent")?;
+            Ok("late".into())
+        })
+        .unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "concurrent");
+        fs::write(&path, b"\x1b").unwrap();
+        assert!(load(root, page, Mode::PreferCache, no_fetch).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn refuses_symlinks_even_on_refresh() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let page = Document::find("manual/getting-started").unwrap();
+        let dir = root.join("mcms-cli/documents-v1");
+        fs::create_dir_all(&dir).unwrap();
+        let target = root.join("untouched");
+        fs::write(&target, "private").unwrap();
+        symlink(&target, dir.join("manual.getting-started.md")).unwrap();
+        for mode in [Mode::Offline, Mode::PreferCache, Mode::Refresh] {
+            assert!(load(root, page, mode, no_fetch).is_err());
+        }
+        assert_eq!(fs::read_to_string(target).unwrap(), "private");
     }
 }

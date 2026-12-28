@@ -12,6 +12,9 @@ name = "microcms"
 path = "src/main.rs"
 
 [dependencies]
+clap = { version = "4.6", default-features = false, features = ["std", "help", "usage", "error-context", "suggestions"] }
+clap_complete = { version = "4.6", default-features = false }
+unicode-width = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 regex = "1"
@@ -20,16 +23,9 @@ sha2 = "0.10"
 url = "2"
 percent-encoding = "2"
 indexmap = "2"
-icu_collator = "2"
-icu_locale = "2"
 icu_normalizer = "2"
-ryu-js = "1"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "multipart"] }
 rpassword = "7"
-flate2 = "1"
-tar = "0.4"
-
-[dev-dependencies]
 tempfile = "3"
 
 [profile.release]
@@ -38,7 +34,3 @@ lto = "thin"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Security_Credentials"] }
-
-[[test]]
-name = "contract"
-harness = false

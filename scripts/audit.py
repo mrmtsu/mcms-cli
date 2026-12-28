@@ -96,7 +96,7 @@ def inventory(all_packages):
     lines = [
         "# Third-party notices",
         "",
-        "The native release and each platform-specific npm package include "
+        "Each release archive includes "
         "`THIRD_PARTY.txt` with the license texts and Rust standard library notices.",
         "This inventory covers every external crate in `Cargo.lock`, including build tools, "
         "tests, and conditional dependencies for other targets.",
@@ -108,9 +108,10 @@ def inventory(all_packages):
         "- The draft-07 converter follows "
         "[@mrmtsu/microcms-schema-adapter 0.1.0](https://github.com/mrmtsu/microcms-schema-adapter) "
         "(MIT, copyright 2026 mrmtsu).",
-        "- The documentation index records filenames from "
-        "[microcms-document-mcp-server 0.2.5](https://www.npmjs.com/package/microcms-document-mcp-server/v/0.2.5). "
-        "The hash and download URL are in `assets/documents.json`. Article text is retrieved separately. "
+        "- Linux releases include the [musl copyright notices](distribution/musl-COPYRIGHT).",
+        "- The documentation index uses titles and URLs from the "
+        "[official table of contents](https://document.microcms.io/llms.txt). "
+        "Article text is retrieved separately. "
         "The CLI license does not cover the [microCMS documentation](https://document.microcms.io/).",
         "",
         "## Review and regeneration",

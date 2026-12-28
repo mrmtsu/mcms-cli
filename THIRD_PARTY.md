@@ -1,25 +1,26 @@
 # Third-party notices
 
-The native release and each platform-specific npm package include `THIRD_PARTY.txt` with the license texts and Rust standard library notices.
+Each release archive includes `THIRD_PARTY.txt` with the license texts and Rust standard library notices.
 This inventory covers every external crate in `Cargo.lock`, including build tools, tests, and conditional dependencies for other targets.
 The selected terms apply to mcms-cli distributions. Some upstream files also describe other licensing options.
 
 ## Other sources
 
 - The draft-07 converter follows [@mrmtsu/microcms-schema-adapter 0.1.0](https://github.com/mrmtsu/microcms-schema-adapter) (MIT, copyright 2026 mrmtsu).
-- The documentation index records filenames from [microcms-document-mcp-server 0.2.5](https://www.npmjs.com/package/microcms-document-mcp-server/v/0.2.5). The hash and download URL are in `assets/documents.json`. Article text is retrieved separately. The CLI license does not cover the [microCMS documentation](https://document.microcms.io/).
+- Linux releases include the [musl copyright notices](distribution/musl-COPYRIGHT).
+- The documentation index uses titles and URLs from the [official table of contents](https://document.microcms.io/llms.txt). Article text is retrieved separately. The CLI license does not cover the [microCMS documentation](https://document.microcms.io/).
 
 ## Review and regeneration
 
 After reviewing dependency changes, run `python3 scripts/audit.py --update` and check the diff. Generate release notices with `python3 scripts/audit.py --licenses-only --notices THIRD_PARTY.txt` using the build toolchain. Both commands require Python 3.11 or later.
 Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) installed. Unrecognized licenses, missing texts, a stale inventory, vulnerabilities, and advisory warnings fail the check.
 
-## Locked crates (188)
+## Locked crates (179)
 
 | Crate | Version | Declared license | Selected terms |
 | --- | --- | --- | --- |
-| [adler2](https://crates.io/crates/adler2/2.0.1) | 2.0.1 | 0BSD OR MIT OR Apache-2.0 | MIT |
 | [aho-corasick](https://crates.io/crates/aho-corasick/1.1.5) | 1.1.5 | Unlicense OR MIT | MIT |
+| [anstyle](https://crates.io/crates/anstyle/1.0.15) | 1.0.15 | MIT OR Apache-2.0 | MIT |
 | [atomic-waker](https://crates.io/crates/atomic-waker/1.1.2) | 1.1.2 | Apache-2.0 OR MIT | MIT |
 | [base64](https://crates.io/crates/base64/0.22.1) | 0.22.1 | MIT OR Apache-2.0 | MIT |
 | [base64](https://crates.io/crates/base64/0.23.1) | 0.23.1 | MIT OR Apache-2.0 | MIT |
@@ -32,9 +33,12 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [cfg-if](https://crates.io/crates/cfg-if/1.0.5) | 1.0.5 | MIT OR Apache-2.0 | MIT |
 | [cfg_aliases](https://crates.io/crates/cfg_aliases/0.2.2) | 0.2.2 | MIT | MIT |
 | [chacha20](https://crates.io/crates/chacha20/0.10.2) | 0.10.2 | MIT OR Apache-2.0 | MIT |
+| [clap](https://crates.io/crates/clap/4.6.10) | 4.6.10 | MIT OR Apache-2.0 | MIT |
+| [clap_builder](https://crates.io/crates/clap_builder/4.6.10) | 4.6.10 | MIT OR Apache-2.0 | MIT |
+| [clap_complete](https://crates.io/crates/clap_complete/4.6.12) | 4.6.12 | MIT OR Apache-2.0 | MIT |
+| [clap_lex](https://crates.io/crates/clap_lex/1.1.2) | 1.1.2 | MIT OR Apache-2.0 | MIT |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.2.17) | 0.2.17 | MIT OR Apache-2.0 | MIT |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.3.2) | 0.3.2 | MIT OR Apache-2.0 | MIT |
-| [crc32fast](https://crates.io/crates/crc32fast/1.5.6) | 1.5.6 | MIT OR Apache-2.0 | MIT |
 | [crypto-common](https://crates.io/crates/crypto-common/0.1.7) | 0.1.7 | MIT OR Apache-2.0 | MIT |
 | [defmt](https://crates.io/crates/defmt/1.1.1) | 1.1.1 | MIT OR Apache-2.0 | MIT |
 | [defmt-macros](https://crates.io/crates/defmt-macros/1.1.1) | 1.1.1 | MIT OR Apache-2.0 | MIT |
@@ -44,9 +48,7 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | MIT |
 | [errno](https://crates.io/crates/errno/0.3.15) | 0.3.15 | MIT OR Apache-2.0 | MIT |
 | [fastrand](https://crates.io/crates/fastrand/2.5.0) | 2.5.0 | Apache-2.0 OR MIT | MIT |
-| [filetime](https://crates.io/crates/filetime/0.2.30) | 0.2.30 | MIT/Apache-2.0 | MIT |
 | [find-msvc-tools](https://crates.io/crates/find-msvc-tools/0.1.18) | 0.1.18 | MIT OR Apache-2.0 | MIT |
-| [flate2](https://crates.io/crates/flate2/1.1.11) | 1.1.11 | MIT OR Apache-2.0 | MIT |
 | [foldhash](https://crates.io/crates/foldhash/0.2.0) | 0.2.0 | Zlib | Zlib |
 | [form_urlencoded](https://crates.io/crates/form_urlencoded/1.2.3) | 1.2.3 | MIT OR Apache-2.0 | MIT |
 | [futures-channel](https://crates.io/crates/futures-channel/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | MIT |
@@ -66,14 +68,8 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [hyper](https://crates.io/crates/hyper/1.13.1) | 1.13.1 | MIT | MIT |
 | [hyper-rustls](https://crates.io/crates/hyper-rustls/0.27.11) | 0.27.11 | Apache-2.0 OR ISC OR MIT | MIT |
 | [hyper-util](https://crates.io/crates/hyper-util/0.1.22) | 0.1.22 | MIT | MIT |
-| [icu_collator](https://crates.io/crates/icu_collator/2.4.1) | 2.4.1 | Unicode-3.0 | Unicode-3.0 |
-| [icu_collator_data](https://crates.io/crates/icu_collator_data/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
 | [icu_collections](https://crates.io/crates/icu_collections/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
-| [icu_locale](https://crates.io/crates/icu_locale/2.4.1) | 2.4.1 | Unicode-3.0 | Unicode-3.0 |
 | [icu_locale_core](https://crates.io/crates/icu_locale_core/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
-| [icu_locale_data](https://crates.io/crates/icu_locale_data/2.4.1) | 2.4.1 | Unicode-3.0 | Unicode-3.0 |
-| [icu_locale_fallback](https://crates.io/crates/icu_locale_fallback/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
-| [icu_locale_fallback_data](https://crates.io/crates/icu_locale_fallback_data/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
 | [icu_normalizer](https://crates.io/crates/icu_normalizer/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
 | [icu_normalizer_data](https://crates.io/crates/icu_normalizer_data/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
 | [icu_properties](https://crates.io/crates/icu_properties/2.4.0) | 2.4.0 | Unicode-3.0 | Unicode-3.0 |
@@ -96,7 +92,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [memchr](https://crates.io/crates/memchr/2.8.4) | 2.8.4 | Unlicense OR MIT | MIT |
 | [mime](https://crates.io/crates/mime/0.3.18) | 0.3.18 | MIT OR Apache-2.0 | MIT |
 | [mime_guess](https://crates.io/crates/mime_guess/2.0.5) | 2.0.5 | MIT | MIT |
-| [miniz_oxide](https://crates.io/crates/miniz_oxide/0.9.1) | 0.9.1 | MIT OR Zlib OR Apache-2.0 | MIT |
 | [mio](https://crates.io/crates/mio/1.2.6) | 1.2.6 | MIT | MIT |
 | [once_cell](https://crates.io/crates/once_cell/1.21.4) | 1.21.4 | MIT OR Apache-2.0 | MIT |
 | [percent-encoding](https://crates.io/crates/percent-encoding/2.3.2) | 2.3.2 | MIT OR Apache-2.0 | MIT |
@@ -127,7 +122,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [rustls-webpki](https://crates.io/crates/rustls-webpki/0.103.17) | 0.103.17 | ISC | ISC |
 | [rustversion](https://crates.io/crates/rustversion/1.0.23) | 1.0.23 | MIT OR Apache-2.0 | MIT |
 | [ryu](https://crates.io/crates/ryu/1.0.23) | 1.0.23 | Apache-2.0 OR BSL-1.0 | Apache-2.0 |
-| [ryu-js](https://crates.io/crates/ryu-js/1.0.4) | 1.0.4 | Apache-2.0 OR BSL-1.0 | Apache-2.0 |
 | [serde](https://crates.io/crates/serde/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | MIT |
 | [serde_core](https://crates.io/crates/serde_core/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | MIT |
 | [serde_derive](https://crates.io/crates/serde_derive/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | MIT |
@@ -135,17 +129,16 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [serde_urlencoded](https://crates.io/crates/serde_urlencoded/0.7.1) | 0.7.1 | MIT/Apache-2.0 | MIT |
 | [sha2](https://crates.io/crates/sha2/0.10.9) | 0.10.9 | MIT OR Apache-2.0 | MIT |
 | [shlex](https://crates.io/crates/shlex/2.0.1) | 2.0.1 | MIT OR Apache-2.0 | MIT |
-| [simd-adler32](https://crates.io/crates/simd-adler32/0.3.10) | 0.3.10 | MIT | MIT |
 | [slab](https://crates.io/crates/slab/0.4.12) | 0.4.12 | MIT | MIT |
 | [smallvec](https://crates.io/crates/smallvec/1.16.7) | 1.16.7 | MIT OR Apache-2.0 | MIT |
 | [socket2](https://crates.io/crates/socket2/0.6.7) | 0.6.7 | MIT OR Apache-2.0 | MIT |
 | [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | MIT OR Apache-2.0 | MIT |
+| [strsim](https://crates.io/crates/strsim/0.11.1) | 0.11.1 | MIT | MIT |
 | [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | BSD-3-Clause | BSD-3-Clause |
 | [syn](https://crates.io/crates/syn/2.0.119) | 2.0.119 | MIT OR Apache-2.0 | MIT |
 | [syn](https://crates.io/crates/syn/3.0.10) | 3.0.10 | MIT OR Apache-2.0 | MIT |
 | [sync_wrapper](https://crates.io/crates/sync_wrapper/1.0.3) | 1.0.3 | Apache-2.0 | Apache-2.0 |
 | [synstructure](https://crates.io/crates/synstructure/0.14.0) | 0.14.0 | MIT | MIT |
-| [tar](https://crates.io/crates/tar/0.4.47) | 0.4.47 | MIT OR Apache-2.0 | MIT |
 | [tempfile](https://crates.io/crates/tempfile/3.27.0) | 3.27.0 | MIT OR Apache-2.0 | MIT |
 | [thiserror](https://crates.io/crates/thiserror/2.0.24) | 2.0.24 | MIT OR Apache-2.0 | MIT |
 | [thiserror-impl](https://crates.io/crates/thiserror-impl/2.0.24) | 2.0.24 | MIT OR Apache-2.0 | MIT |
@@ -163,6 +156,7 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [typenum](https://crates.io/crates/typenum/1.20.1) | 1.20.1 | MIT OR Apache-2.0 | MIT |
 | [unicase](https://crates.io/crates/unicase/2.10.0) | 2.10.0 | MIT OR Apache-2.0 | MIT |
 | [unicode-ident](https://crates.io/crates/unicode-ident/1.0.27) | 1.0.27 | (MIT OR Apache-2.0) AND Unicode-3.0 | MIT AND Unicode-3.0 |
+| [unicode-width](https://crates.io/crates/unicode-width/0.2.3) | 0.2.3 | MIT OR Apache-2.0 | MIT |
 | [untrusted](https://crates.io/crates/untrusted/0.9.0) | 0.9.0 | ISC | ISC |
 | [url](https://crates.io/crates/url/2.5.9) | 2.5.9 | MIT OR Apache-2.0 | MIT |
 | [utf16_iter](https://crates.io/crates/utf16_iter/1.1.0) | 1.1.0 | Apache-2.0 OR MIT | MIT |
@@ -195,7 +189,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [windows_x86_64_msvc](https://crates.io/crates/windows_x86_64_msvc/0.52.6) | 0.52.6 | MIT OR Apache-2.0 | MIT |
 | [write16](https://crates.io/crates/write16/1.0.0) | 1.0.0 | Apache-2.0 OR MIT | MIT |
 | [writeable](https://crates.io/crates/writeable/0.6.4) | 0.6.4 | Unicode-3.0 | Unicode-3.0 |
-| [xattr](https://crates.io/crates/xattr/1.7.0) | 1.7.0 | MIT OR Apache-2.0 | MIT |
 | [yoke](https://crates.io/crates/yoke/0.8.4) | 0.8.4 | Unicode-3.0 | Unicode-3.0 |
 | [yoke-derive](https://crates.io/crates/yoke-derive/0.8.4) | 0.8.4 | Unicode-3.0 | Unicode-3.0 |
 | [zerofrom](https://crates.io/crates/zerofrom/0.1.8) | 0.1.8 | Unicode-3.0 | Unicode-3.0 |
@@ -204,5 +197,4 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [zerotrie](https://crates.io/crates/zerotrie/0.2.5) | 0.2.5 | Unicode-3.0 | Unicode-3.0 |
 | [zerovec](https://crates.io/crates/zerovec/0.11.9) | 0.11.9 | Unicode-3.0 | Unicode-3.0 |
 | [zerovec-derive](https://crates.io/crates/zerovec-derive/0.11.7) | 0.11.7 | Unicode-3.0 | Unicode-3.0 |
-| [zlib-rs](https://crates.io/crates/zlib-rs/0.6.10) | 0.6.10 | Zlib | Zlib |
 | [zmij](https://crates.io/crates/zmij/1.0.23) | 1.0.23 | MIT | MIT |

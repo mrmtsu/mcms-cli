@@ -1,254 +1,227 @@
 use crate::{Ctx, Error, Output};
 use indexmap::IndexSet;
-use serde_json::{Value, json};
+use serde::Serialize;
+use serde_json::Value;
+use std::io::{self, BufWriter, IsTerminal, Write};
+use unicode_width::UnicodeWidthStr;
 
-pub fn success(ctx: &Ctx, out: &Output) {
-    let v = &out.data;
-    if ctx.path == "completion endpoints" {
-        if let Some(s) = v.as_str() {
-            print!("{s}")
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Meta<'a> {
+    version: &'static str,
+    schema_version: u8,
+    request_id: Option<&'a str>,
+}
+
+impl<'a> Meta<'a> {
+    fn new(request_id: Option<&'a str>) -> Self {
+        Self {
+            version: env!("CARGO_PKG_VERSION"),
+            schema_version: 1,
+            request_id,
         }
-    } else if ctx.json {
-        println!(
-            "{}",
-            json!({"ok":true,"data":v,"meta":{"requestId":out.request_id,"version":"0.x"}})
-        );
-    } else if let Some(s) = v.as_str() {
-        println!("{s}")
-    } else if ctx.has("plain") || ctx.has("table") {
-        println!("{}", render(v, &ctx.select, ctx.has("table")))
-    } else {
-        println!("{}", inspect(v, 0, !ctx.has("no-color")))
     }
 }
-pub fn failure(ctx: &Ctx, error: Error) -> i32 {
+
+#[derive(Serialize)]
+struct Success<'a> {
+    ok: bool,
+    data: &'a Value,
+    meta: Meta<'a>,
+}
+
+#[derive(Serialize)]
+struct Failure<'a> {
+    ok: bool,
+    error: &'a Value,
+    meta: Meta<'a>,
+}
+
+pub fn success(ctx: &Ctx, out: &Output) -> i32 {
+    let stdout = io::stdout();
+    let mut writer = BufWriter::new(stdout.lock());
+    match write_success(&mut writer, ctx, out, stdout.is_terminal()).and_then(|_| writer.flush()) {
+        Ok(()) => out.exit_code,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => out.exit_code,
+        Err(e) => failure(ctx, e.into()),
+    }
+}
+
+fn write_success(mut w: impl Write, ctx: &Ctx, out: &Output, terminal: bool) -> io::Result<()> {
+    let data = &out.data;
     if ctx.json {
-        eprintln!(
-            "{}",
-            json!({"ok":false,"error":error.to_json(ctx.verbose),"meta":{"requestId":null,"version":"0.x"}})
-        );
-    } else {
-        eprintln!("[{}] {}", error.code, error.message);
-        if ctx.verbose
-            && let Some(d) = error.details
+        serde_json::to_writer(
+            &mut w,
+            &Success {
+                ok: true,
+                data,
+                meta: Meta::new(out.request_id.as_deref()),
+            },
+        )?;
+    } else if let Some(s) = data.as_str() {
+        return writeln!(w, "{}", s.trim_end_matches('\n'));
+    } else if ctx.path == "completion endpoints" {
+        for endpoint in data
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
         {
-            eprintln!("{}", inspect(&d, 0, !ctx.has("no-color")))
+            writeln!(w, "{}", cell(endpoint))?;
+        }
+        return Ok(());
+    } else if ctx.has("plain")
+        || ctx.has("table")
+        || !ctx.select.is_empty()
+        || (terminal
+            && matches!(
+                ctx.path.as_str(),
+                "content list" | "auth profile list" | "media list"
+            ))
+    {
+        return render(&mut w, data, &ctx.select, !ctx.has("plain"));
+    } else {
+        serde_json::to_writer_pretty(&mut w, data)?;
+    }
+    writeln!(w)
+}
+
+pub fn failure(ctx: &Ctx, error: Error) -> i32 {
+    let mut w = io::stderr().lock();
+    let value = error.to_json(ctx.verbose);
+    if ctx.json {
+        let request_id = error.details.as_ref().and_then(|d| d["requestId"].as_str());
+        let _ = serde_json::to_writer(
+            &mut w,
+            &Failure {
+                ok: false,
+                error: &value,
+                meta: Meta::new(request_id),
+            },
+        );
+        let _ = writeln!(w);
+    } else {
+        let _ = writeln!(w, "[{}] {}", error.code, error.message);
+        if let Some(next) = value["nextAction"]["message"].as_str() {
+            let _ = writeln!(w, "{next}");
+        }
+        if let Some(d) = value.get("details") {
+            let _ = writeln!(w, "{d:#}");
         }
     }
     error.exit_code
 }
-fn scalar(v: &Value) -> String {
-    v.as_str()
-        .map(str::to_owned)
-        .unwrap_or_else(|| v.to_string())
-}
-fn len(s: &str) -> usize {
-    s.encode_utf16().count()
-}
-fn lookup<'a>(v: &'a Value, path: &str) -> Option<&'a Value> {
-    path.split('.')
-        .filter(|s| !s.is_empty())
-        .try_fold(v, |v, k| v.get(k))
-}
-fn render(data: &Value, fields: &[String], table: bool) -> String {
-    let rows = data
-        .as_array()
-        .or_else(|| data["contents"].as_array())
-        .map_or(std::slice::from_ref(data), Vec::as_slice);
-    if rows.is_empty() {
-        return if table { "(no rows)" } else { "(empty)" }.into();
-    }
-    let mut columns: IndexSet<String> = fields.iter().cloned().collect();
-    let mut plain = vec![];
-    let items: Vec<_> = rows
-        .iter()
-        .map(|row| {
-            if !table && !row.is_object() {
-                plain.push(scalar(row));
-                return json!({});
-            }
-            let mut v = if row.is_object() {
-                row.clone()
-            } else {
-                json!({"value":row})
-            };
-            if !fields.is_empty() {
-                v = fields
-                    .iter()
-                    .map(|k| (k.clone(), lookup(&v, k).cloned().unwrap_or(json!(""))))
-                    .collect();
-            }
-            let map = v.as_object().unwrap();
-            columns.extend(map.keys().cloned());
-            if !table {
-                let text = map
-                    .iter()
-                    .map(|(k, v)| format!("{k}={}", scalar(v)))
-                    .collect::<Vec<_>>()
-                    .join("\t");
-                plain.push(if text.is_empty() { "{}".into() } else { text });
-            }
-            v
-        })
-        .collect();
-    if !table {
-        return plain.join("\n");
-    }
-    if columns.is_empty() {
-        return "(no columns)".into();
-    }
-    let mut lines = vec![columns.iter().cloned().collect::<Vec<_>>()];
-    for row in items {
-        lines.push(
-            columns
-                .iter()
-                .map(|k| row.get(k).map(scalar).unwrap_or_default())
-                .collect(),
-        )
-    }
-    let widths: Vec<_> = (0..columns.len())
-        .map(|i| lines.iter().map(|line| len(&line[i])).max().unwrap())
-        .collect();
-    let mut text = lines
-        .into_iter()
-        .map(|line| {
-            line.into_iter()
-                .zip(&widths)
-                .map(|(v, w)| format!("{v}{}", " ".repeat(w - len(&v))))
-                .collect::<Vec<_>>()
-                .join(" | ")
-        })
-        .collect::<Vec<_>>();
-    text.insert(
-        1,
-        widths
-            .iter()
-            .map(|w| "-".repeat(*w))
-            .collect::<Vec<_>>()
-            .join("-+-"),
-    );
-    text.join("\n")
-}
-fn quote(s: &str) -> String {
-    let q = if !s.contains('\'') {
-        '\''
-    } else if !s.contains('"') {
-        '"'
-    } else if !s.contains('`') && !s.contains("${") {
-        '`'
-    } else {
-        '\''
-    };
-    let mut out = String::with_capacity(s.len() + 2);
-    out.push(q);
+
+fn cell(s: &str) -> String {
+    let mut out = String::new();
     for c in s.chars() {
-        match c {
-            '\n' => out.push_str("\\n"),
-            '\r' => out.push_str("\\r"),
-            '\t' => out.push_str("\\t"),
-            '\u{8}' => out.push_str("\\b"),
-            '\u{c}' => out.push_str("\\f"),
-            c if c.is_control() => out.push_str(&format!("\\x{:02X}", c as u32)),
-            _ => {
-                if c == q || c == '\\' {
-                    out.push('\\');
-                }
-                out.push(c);
-            }
+        if c.is_control() {
+            out.extend(c.escape_default());
+        } else {
+            out.push(c);
         }
     }
-    out.push(q);
     out
 }
 
-fn inspect_len(text: &str) -> usize {
-    // quote escapes input control characters. Only our own color codes remain.
-    let mut chunks = text.split('\x1b');
-    let mut width = len(chunks.next().unwrap_or_default());
-    for chunk in chunks {
-        width += len(chunk.split_once('m').map_or(chunk, |(_, visible)| visible));
+fn field<'a>(row: &'a Value, key: &str) -> Option<&'a Value> {
+    if !row.is_object() && key == "value" {
+        return Some(row);
     }
-    width
+    row.get(key)
+        .or_else(|| key.split('.').try_fold(row, |v, part| v.get(part)))
 }
-fn inspect(v: &Value, depth: usize, color: bool) -> String {
-    let style = |s: String, c: u8| {
-        if color {
-            format!("\x1b[{c}m{s}\x1b[{}m", if c == 1 { 22 } else { 39 })
-        } else {
-            s
+
+fn render(mut w: impl Write, data: &Value, fields: &[String], table: bool) -> io::Result<()> {
+    let rows = data
+        .as_array()
+        .or_else(|| {
+            [
+                "contents", "profiles", "docs", "hits", "tasks", "media", "apis",
+            ]
+            .iter()
+            .find_map(|key| data[*key].as_array())
+        })
+        .map_or(std::slice::from_ref(data), Vec::as_slice);
+    if rows.is_empty() {
+        if table {
+            writeln!(w, "(no rows)")?;
         }
-    };
-    let (l, r) = match v {
-        Value::String(s) => return style(quote(s), 32),
-        Value::Null => return style("null".into(), 1),
-        Value::Number(_) | Value::Bool(_) => return style(scalar(v), 33),
-        Value::Object(_) => ("{", "}"),
-        Value::Array(_) => ("[", "]"),
-    };
-    if depth > 6 {
-        return style(
-            if v.is_object() { "[Object]" } else { "[Array]" }.into(),
-            36,
-        );
+        return Ok(());
     }
-    let mut parts = vec![];
-    if let Some(a) = v.as_array() {
-        parts.extend(a.iter().take(100).map(|x| inspect(x, depth + 1, color)));
-        if a.len() > 100 {
-            parts.push(format!("... {} more items", a.len() - 100))
-        }
-    }
-    if let Some(obj) = v.as_object() {
-        for (k, value) in obj {
-            let key = if !k.is_empty()
-                && !k.starts_with(|c: char| c.is_ascii_digit())
-                && k.chars()
-                    .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '$')
-            {
-                k.clone()
+    let mut columns: IndexSet<&str> = fields.iter().map(String::as_str).collect();
+    if fields.is_empty() {
+        for row in rows {
+            if let Some(object) = row.as_object() {
+                columns.extend(object.keys().map(String::as_str));
             } else {
-                quote(k)
-            };
-            parts.push(format!("{key}: {}", inspect(value, depth + 1, color)));
+                columns.insert("value");
+            }
         }
     }
-    if parts.is_empty() {
-        return format!("{l}{r}");
+    let mut lines = Vec::new();
+    if table {
+        lines.push(columns.iter().map(|s| cell(s)).collect::<Vec<_>>());
     }
-    let short = format!("{l} {} {r}", parts.join(", "));
-    // Node's compact inspect reserves nine additional units within breakLength.
-    if !short.contains('\n') && inspect_len(&short) + depth * 2 + 9 <= 80 {
-        return short;
+    for row in rows {
+        let values: Vec<String> = columns
+            .iter()
+            .map(|key| match field(row, key) {
+                Some(Value::String(s)) => cell(s),
+                Some(v) => v.to_string(),
+                None => String::new(),
+            })
+            .collect();
+        if table {
+            lines.push(values);
+        } else {
+            writeln!(w, "{}", values.join("\t"))?;
+        }
     }
-    let indent = "  ".repeat(depth);
-    let body = parts.join(&format!(",\n{indent}  "));
-    format!("{l}\n{indent}  {body}\n{indent}{r}")
+    if !table {
+        return Ok(());
+    }
+    let widths: Vec<_> = (0..columns.len())
+        .map(|i| {
+            lines
+                .iter()
+                .map(|line| line[i].width())
+                .max()
+                .unwrap_or_default()
+        })
+        .collect();
+    for line in lines {
+        for (i, text) in line.iter().enumerate() {
+            write!(w, "{text}")?;
+            if i + 1 < widths.len() {
+                write!(w, "{:width$}", "", width = widths[i] - text.width() + 2)?;
+            }
+        }
+        writeln!(w)?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
-    fn inspect_wraps_by_visible_length_in_both_color_modes() {
-        let rows = json!([{"id": "a", "title": "A"}, {"id": "b", "title": "B"}]);
-        let styled = inspect(&rows, 1, true);
-        assert!(styled.contains("\x1b[32m'a'\x1b[39m"));
-        assert!(!styled.contains('\n'));
-        for color in [false, true] {
-            // Measured with the legacy CLI's Node 24 util.inspect options.
-            let title = |n| inspect(&json!({"title": "x".repeat(n)}), 0, color);
-            assert!(!title(58).contains('\n'));
-            assert!(title(59).contains('\n'));
-        }
-    }
-
-    #[test]
-    fn inspect_escapes_control_sequences_from_keys_and_values() {
-        let row = json!({"\x1b[2J": "\x1b[31mhello\u{9b}\u{8}\u{c}"});
+    fn columns_handle_nested_fields_control_characters_and_wide_text() {
+        let data = json!({"contents":[{"a":{"b":"日本"},"n":42},{"n":"\n\t\u{1b}"}]});
+        let mut buf = vec![];
+        let fields = ["a.b".to_string(), "n".to_string()];
+        render(&mut buf, &data, &fields, true).unwrap();
         assert_eq!(
-            inspect(&row, 0, false),
-            r"{ '\x1B[2J': '\x1B[31mhello\x9B\b\f' }"
+            String::from_utf8(buf).unwrap(),
+            "a.b   n\n日本  42\n      \\n\\t\\u{1b}\n"
+        );
+        let mut buf = vec![];
+        render(&mut buf, &data, &fields, false).unwrap();
+        assert_eq!(
+            String::from_utf8(buf).unwrap(),
+            "日本\t42\n\t\\n\\t\\u{1b}\n"
         );
     }
 }

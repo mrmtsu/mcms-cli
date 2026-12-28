@@ -21,7 +21,7 @@ impl<'a> Batch<'a> {
             file: ctx.get("file").unwrap_or_default(),
             interval: integer("interval", ctx.get("interval"), Some(0), Some(60_000))?.unwrap_or(0),
             strict: ctx.has("strict-warnings"),
-            dry: ctx.has("dry-run"),
+            dry: !ctx.has("execute"),
             requests: Requests::default(),
         })
     }
@@ -39,7 +39,7 @@ impl<'a> Batch<'a> {
     }
 
     fn check(&self, mut entry: Value, payload: &Value, schema: &Value) -> Value {
-        let mut validation = schema::validate_payload(payload, schema);
+        let mut validation = schema::validate_fields(payload, schema, entry["action"] == "update");
         let warnings = validation["warnings"]
             .as_array()
             .is_some_and(|v| !v.is_empty());
@@ -140,7 +140,7 @@ fn upsert(ctx: &Ctx, endpoint: &str, id: Option<&str>, payload: &Value) -> Resul
 fn progress_error(mut err: Error, results: Vec<Value>, total: usize) -> Error {
     let completed = results.len();
     if completed > 0 {
-        err.recovery = recovery(
+        *err.recovery = recovery(
             "partial",
             false,
             "verify-state",
@@ -158,24 +158,15 @@ pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     let items = import_items(read_json(batch.file)?)?;
     let total = items.len();
     let mut checks = vec![];
-    let info = if batch.dry || batch.strict {
-        let info = batch.requests.track(client::get_api_info(ctx, endpoint)?);
-        for (index, item) in items.iter().enumerate() {
-            checks.push(batch.check(
-                json!({"index":index+1,"id":item.source}),
-                &item.payload,
-                &info,
-            ));
-        }
-        batch.ensure_valid(&checks, Some(endpoint))?;
-        info
-    } else if items.is_empty() {
-        Value::Null
-    } else {
-        client::get_api_info(ctx, endpoint)
-            .map(|output| output.data)
-            .unwrap_or_default()
-    };
+    let info = batch.requests.track(client::get_api_info(ctx, endpoint)?);
+    for (index, item) in items.iter().enumerate() {
+        checks.push(batch.check(
+            json!({"index":index+1,"id":item.source}),
+            &item.payload,
+            &info,
+        ));
+    }
+    batch.ensure_valid(&checks, Some(endpoint))?;
     let by_id = ctx.has("upsert");
     let mut data = json!({});
     if batch.dry {
@@ -221,7 +212,7 @@ pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
 }
 
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
-#[serde(tag = "action", rename_all = "lowercase")]
+#[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Operation {
     Create {
         endpoint: String,
@@ -288,107 +279,57 @@ impl Operation {
     }
 }
 
-fn type_issue(path: &str, expected: &str, input: Option<&Value>) -> Value {
-    let actual = match input {
-        None => "undefined",
-        Some(Value::Null) => "null",
-        Some(Value::String(_)) => "string",
-        Some(Value::Number(_)) => "number",
-        Some(Value::Bool(_)) => "boolean",
-        Some(Value::Array(_)) => "array",
-        Some(Value::Object(_)) => "object",
-    };
-    json!({"path":path,"message":format!("Invalid input: expected {expected}, received {actual}")})
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BulkFile {
+    operations: Vec<Value>,
 }
 
-fn extra_keys(issues: &mut Vec<Value>, path: &str, input: &Value, allowed: &[&str]) {
-    let extras: Vec<_> = input
-        .as_object()
-        .unwrap()
-        .keys()
-        .filter(|k| !allowed.contains(&k.as_str()))
-        .map(|k| json!(k).to_string())
-        .collect();
-    if !extras.is_empty() {
-        let suffix = if extras.len() == 1 { "" } else { "s" };
-        issues.push(json!({"path":path,"message":format!("Unrecognized key{suffix}: {}",extras.join(", "))}));
+fn operations(input: Value) -> Result<Vec<Operation>> {
+    let file: BulkFile = serde_json::from_value(input)
+        .map_err(|e| Error::invalid(format!("Invalid bulk file: {e}")))?;
+    if file.operations.is_empty() {
+        return Err(Error::invalid("Provide at least one operation."));
     }
-}
-
-// Keep the paths and diagnostics of the previous strict discriminated union.
-// Collect all structural errors before decoding, including unknown keys.
-fn validate_operation(issues: &mut Vec<Value>, index: usize, op: &Value) {
-    let path = format!("operations.{index}");
-    if !op.is_object() {
-        issues.push(type_issue(&path, "object", Some(op)));
-        return;
-    }
-    let keys: &[&str] = match op["action"].as_str() {
-        Some("create") => &["action", "endpoint", "payload"],
-        Some("update") => &["action", "endpoint", "id", "payload"],
-        Some("delete") => &["action", "endpoint", "id"],
-        Some("status") => &["action", "endpoint", "id", "status"],
-        _ => {
-            issues.push(json!({"path":format!("{path}.action"),"message":"Invalid discriminator value. Expected 'create' | 'update' | 'delete' | 'status'"}));
-            return;
+    let mut issues = Vec::new();
+    let mut ops = Vec::with_capacity(file.operations.len());
+    for (index, raw) in file.operations.into_iter().enumerate() {
+        let path = format!("operations.{index}");
+        let op: Operation = match serde_json::from_value(raw) {
+            Ok(op) => op,
+            Err(e) => {
+                issues.push(json!({"path":path,"message":e.to_string()}));
+                continue;
+            }
+        };
+        let (_, endpoint, id) = op.parts();
+        for (field, value) in [("endpoint", Some(endpoint)), ("id", id)] {
+            if value.is_some_and(|s| s.trim().is_empty() || matches!(s, "." | "..")) {
+                issues.push(json!({"path":format!("{path}.{field}"),"message":"Supply a valid identifier."}));
+            }
         }
-    };
-    for &key in &keys[1..] {
-        let field = format!("{path}.{key}");
-        let value = &op[key];
-        match key {
-            "payload" => {
-                if !value.is_object() {
-                    issues.push(type_issue(&field, "record", op.get(key)))
-                }
-            }
-            "status" => {
-                if !matches!(value.as_str(), Some("PUBLISH" | "DRAFT")) {
-                    issues.push(json!({"path":field,"message":"Invalid option: expected one of \"PUBLISH\"|\"DRAFT\""}));
-                }
-            }
-            _ if !value.is_string() => issues.push(type_issue(&field, "string", op.get(key))),
-            _ if value == "" => issues.push(
-                json!({"path":field,"message":"Too small: expected string to have >=1 characters"}),
-            ),
-            _ => {}
+        if op.payload().is_some_and(|v| !v.is_object()) {
+            issues.push(
+                json!({"path":format!("{path}.payload"),"message":"Expected a JSON object."}),
+            );
         }
-    }
-    extra_keys(issues, &path, op, keys);
-}
-
-fn operations(mut input: Value) -> Result<Vec<Operation>> {
-    let mut issues = vec![];
-    if input.is_object() {
-        if let Some(ops) = input["operations"].as_array() {
-            if ops.is_empty() {
-                issues.push(json!({"path":"operations","message":"Too small: expected array to have >=1 items"}))
-            }
-            for (i, op) in ops.iter().enumerate() {
-                validate_operation(&mut issues, i, op)
-            }
-        } else {
-            issues.push(type_issue("operations", "array", input.get("operations")));
+        if let Operation::Status { status, .. } = &op
+            && !matches!(status.as_str(), "DRAFT" | "PUBLISH")
+        {
+            issues.push(json!({"path":format!("{path}.status"),"message":"Use PUBLISH or DRAFT."}));
         }
-        extra_keys(&mut issues, "", &input, &["operations"]);
-    } else {
-        issues.push(type_issue("", "object", Some(&input)))
+        ops.push(op);
     }
     if !issues.is_empty() {
-        return Err(Error::invalid("Invalid bulk operation file").details(json!({"issues":issues})));
+        return Err(Error::invalid("Invalid bulk operation file").always(json!({"issues":issues})));
     }
-    Ok(serde_json::from_value(input["operations"].take())?)
+    Ok(ops)
 }
 
 pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
     let mut batch = Batch::new(ctx)?;
     let ops = operations(read_json(batch.file)?)?;
     let total = ops.len();
-    if ctx.has("continue-on-error") && ctx.has("stop-on-error") {
-        return Err(Error::invalid(
-            "--continue-on-error and --stop-on-error cannot be used together.",
-        ));
-    }
     let stop = !ctx.has("continue-on-error");
     let validate = ctx.has("validate-payload") || batch.strict;
     let mut schemas = HashMap::new();
@@ -464,9 +405,9 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
                 result["status"] = json!("failed");
                 e.hide_api_details();
                 result["error"] = e.to_json(ctx.verbose);
-                failures.push(e.recovery);
+                failures.push(*e.recovery);
                 if stop {
-                    batch.progress("Stopping due to error (--stop-on-error).")
+                    batch.progress("Stopped at the first error.")
                 }
             }
         }
@@ -482,10 +423,21 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
         data["recovery"] = aggregate_recovery(succeeded, &failures)
     }
     data["results"] = Value::Array(results);
-    Ok(batch
-        .requests
-        .done(confirm("content.bulk", data))
-        .exit(i32::from(!failures.is_empty())))
+    let report = confirm("content.bulk", data);
+    if failures.is_empty() {
+        Ok(batch.requests.done(report))
+    } else {
+        let mut error = Error::new(
+            "BULK_FAILED",
+            format!(
+                "{} of {total} operations failed. Inspect the results before resuming.",
+                failures.len()
+            ),
+            1,
+        );
+        *error.recovery = report["recovery"].clone();
+        Err(error.always(report))
+    }
 }
 
 #[cfg(test)]
@@ -506,11 +458,13 @@ mod tests {
         let err = operations(json!({"operations":[
             {"action":"create","endpoint":"notes"},
             {"action":"status","endpoint":"n","id":"a","status":"draft","x":true},
-            {"action":"custom"}
+            {"action":"custom"},
+            {"action":"create","endpoint":" ","payload":[]},
+            {"action":"status","endpoint":"notes","id":"a","status":"draft"}
         ]}))
         .unwrap_err();
         assert_eq!(err.code, "INVALID_INPUT");
-        let details = err.details.unwrap();
+        let details = &err.to_json(false)["details"];
         let paths = details["issues"]
             .as_array()
             .unwrap()
@@ -520,10 +474,12 @@ mod tests {
         assert_eq!(
             paths,
             [
-                "operations.0.payload",
-                "operations.1.status",
+                "operations.0",
                 "operations.1",
-                "operations.2.action"
+                "operations.2",
+                "operations.3.endpoint",
+                "operations.3.payload",
+                "operations.4.status"
             ]
         );
         assert!(operations(json!({"operations":[]})).is_err());

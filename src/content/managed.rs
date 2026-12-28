@@ -2,7 +2,7 @@
 //! before execution. --force may override stale timestamps only.
 use super::layout::{self, Layout, Local, Manifest};
 use super::{Requests, aggregate_recovery, api_error, list_all, nonempty, read, recovery};
-use crate::{Ctx, Error, Output, Result, client, locale_cmp, now, schema};
+use crate::{Ctx, Error, Output, Result, client, now, schema};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs};
@@ -67,7 +67,7 @@ fn endpoints(ctx: &Ctx, endpoint: &str, dir: &str) -> Result<Vec<String>> {
             "No managed endpoints were found in: {dir}"
         )));
     }
-    names.sort_by(|a, b| locale_cmp(a, b));
+    names.sort();
     Ok(names)
 }
 
@@ -75,7 +75,7 @@ fn fetch_schema(ctx: &Ctx, endpoint: &str, req: &mut Requests) -> Result<Value> 
     let info = req.track(client::get_api_info(ctx, endpoint)?);
     if read::object_api(&info) {
         return Err(Error::invalid(format!(
-            "managed-json workflow v1 supports list APIs only: {endpoint}"
+            "managed-json workflow v2 supports list APIs only: {endpoint}"
         )));
     }
     Ok(info)
@@ -355,7 +355,7 @@ impl Plan {
             a.action
                 .name()
                 .cmp(b.action.name())
-                .then_with(|| locale_cmp(&a.local.file, &b.local.file))
+                .then_with(|| a.local.file.cmp(&b.local.file))
         });
         Ok(())
     }
@@ -428,7 +428,7 @@ fn execute_item(ctx: &Ctx, plan: &mut Plan, item: &Item, requests: &mut Requests
         Some(local_id.as_str())
     };
     reconcile(ctx,plan,item,id,requests).map_err(|mut e|{
-        e.recovery=recovery("partial",false,"verify-state",item.action.recovery_message());
+        *e.recovery=recovery("partial",false,"verify-state",item.action.recovery_message());
         e.always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
     })
 }
@@ -446,7 +446,7 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
                         e.hide_api_details();
                         results.push(json!({"endpoint":plan.paths.endpoint,"action":item.action.name(),
                             "id":item.local.id,"file":item.local.file,"status":"failed","error":e.to_json(ctx.verbose)}));
-                        let verdict = aggregate_recovery(succeeded, &[e.recovery]);
+                        let verdict = aggregate_recovery(succeeded, &[*e.recovery]);
                         return (
                             json!({"attempted":results.len(),"succeeded":succeeded,"failed":1,"recovery":verdict,"results":results}),
                             e.exit_code,
@@ -514,6 +514,8 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     data["endpoints"] = Value::Array(summaries);
     if ctx.path == "content push" {
         data["execute"] = json!(ctx.has("execute"));
+        data["dryRun"] = json!(!ctx.has("execute"));
+        data = crate::confirm("content.push", data);
         if ctx.has("execute") {
             let force = ctx.has("force");
             let blocked = invalid || conflict && !force;
@@ -528,7 +530,24 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
             }
         }
     }
-    Ok(req.done(data).exit(exit))
+    if exit == 0 {
+        return Ok(req.done(data));
+    }
+    let mut error = if invalid {
+        Error::invalid("Managed files failed validation. Review the per-record errors.")
+    } else if data["execution"]["recovery"].is_object() {
+        let mut err = Error::new(
+            "PUSH_FAILED",
+            "Push stopped. Review the execution results before resuming.",
+            exit,
+        );
+        *err.recovery = data["execution"]["recovery"].clone();
+        err
+    } else {
+        Error::new("CONFLICT", "Managed files conflict with remote changes.", 6)
+    };
+    error.retryable = false;
+    Err(error.always(data))
 }
 
 #[cfg(test)]

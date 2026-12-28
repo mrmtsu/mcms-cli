@@ -75,10 +75,9 @@ fn selects(v: &Value) -> Vec<String> {
     index::items(v, true)
         .iter()
         .filter_map(|v| {
-            v.as_str().map(str::to_owned).or_else(|| {
-                v.as_f64()
-                    .map(|n| ryu_js::Buffer::new().format(n).to_owned())
-            })
+            v.as_str()
+                .map(str::to_owned)
+                .or_else(|| v.as_number().map(ToString::to_string))
         })
         .collect()
 }
@@ -315,7 +314,7 @@ fn checks(
             if empty(value) {
                 continue;
             }
-            let value = crate::js_json::compact_json(value);
+            let value = value.to_string();
             if let Some(first) = seen.get(&value) {
                 add(
                     "unique-duplicate",

@@ -139,7 +139,7 @@ pub(super) fn outside(model: &Value) -> Vec<&str> {
         .map(|r| text(&r["to"]))
         .filter(|id| !known.contains(id))
         .collect();
-    ids.sort_by(|a, b| a.encode_utf16().cmp(b.encode_utf16()));
+    ids.sort();
     ids.dedup();
     ids
 }

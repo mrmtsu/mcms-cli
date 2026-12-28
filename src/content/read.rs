@@ -1,8 +1,8 @@
 use super::{Requests, SYSTEM_FIELDS, api_error};
-use crate::{Ctx, Error, Output, Result, client, integer, locale_cmp, now, schema};
+use crate::{Ctx, Error, Output, Result, client, integer, now, schema};
 use indexmap::IndexSet;
 use serde_json::{Value, json};
-use std::{env, fs, path::Path};
+use std::{env, path::Path};
 
 pub(super) fn draft_query(ctx: &Ctx) -> Value {
     match ctx.get("draft-key") {
@@ -160,18 +160,14 @@ pub(super) fn targets(ctx: &Ctx, requests: &mut Requests) -> Result<(Vec<String>
 fn export_page(path: &Path, format: &str, endpoint: &str, mut page: Value) -> Result<usize> {
     let rows = page["contents"].as_array().unwrap();
     let count = rows.len();
-    let body = if format == "csv" {
-        csv(rows)
+    if format == "csv" {
+        crate::files::write(path, csv(rows))?;
     } else {
         let mut payload =
             json!({"endpoint":endpoint,"totalCount":page["totalCount"],"exportedAt":now()});
         payload["contents"] = page["contents"].take();
-        crate::js_json::json_file(&payload)
-    };
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?
+        crate::files::write_json(path, &payload)?;
     }
-    fs::write(path, body)?;
     Ok(count)
 }
 
@@ -207,7 +203,6 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     } else {
         path
     };
-    let dir = super::joined_dir(dir);
     let (targets, mut skipped) = targets(ctx, &mut requests)?;
     let mut exported = vec![];
     for name in targets {
@@ -224,10 +219,13 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
             Err(e) => return Err(e),
         };
         let safe: String = name
-            .encode_utf16()
-            .map(|c| match u8::try_from(c) {
-                Ok(b) if b.is_ascii_alphanumeric() || b"._-".contains(&b) => b as char,
-                _ => '_',
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || "._-".contains(c) {
+                    c
+                } else {
+                    '_'
+                }
             })
             .collect();
         let file = dir.join(format!("{safe}.{format}"));
@@ -240,7 +238,7 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
 fn stringify(v: &Value) -> String {
     match v {
         Value::String(s) => s.clone(),
-        _ => crate::js_json::compact_json(v),
+        _ => v.to_string(),
     }
 }
 
@@ -256,9 +254,7 @@ fn csv(rows: &[Value]) -> String {
     let mut columns = IndexSet::new();
     for row in rows {
         if let Some(fields) = row.as_object() {
-            let mut entries: Vec<_> = fields.iter().collect();
-            entries.sort_by_key(|(key, _)| crate::js_json::index_key(key));
-            for (key, value) in entries {
+            for (key, value) in fields {
                 if !value.is_object() && !value.is_array() {
                     columns.insert(key.as_str());
                 }
@@ -310,15 +306,13 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
         .chain(after.keys())
         .filter(|key| !SYSTEM_FIELDS.contains(&key.as_str()))
         .collect();
-    keys.sort_by(|l, r| locale_cmp(l, r));
+    keys.sort();
     let (mut added, mut removed, mut changed) = (vec![], vec![], vec![]);
     for key in keys {
         match (before.get(key), after.get(key)) {
             (None, Some(v)) => added.push(json!({"field":key,"value":v})),
             (Some(v), None) => removed.push(json!({"field":key,"value":v})),
-            (Some(a), Some(b)) if !crate::js_json::same_json(a, b, true) => {
-                changed.push(json!({"field":key,"before":a,"after":b}))
-            }
+            (Some(a), Some(b)) if a != b => changed.push(json!({"field":key,"before":a,"after":b})),
             _ => {}
         }
     }
@@ -357,7 +351,7 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
         }
         Value::Array(rows)
     } else {
-        json!({"operation":"content.diff","endpoint":endpoint,"id":id,"draftKey":ctx.get("draft-key"),"hasDiff":has_diff,"added":added,"removed":removed,"changed":changed})
+        json!({"operation":"content.diff","endpoint":endpoint,"id":id,"hasDiff":has_diff,"added":added,"removed":removed,"changed":changed})
     };
     Ok(requests.done(data))
 }
@@ -417,11 +411,11 @@ mod tests {
             ]),
             "x,z,y\n\"one,\ntwo\",true,\n,,\"\"\"\"\n"
         );
-        assert_eq!(csv(&[json!(1.0), json!(false)]), "value\n1\nfalse\n");
+        assert_eq!(csv(&[json!(1.0), json!(false)]), "value\n1.0\nfalse\n");
         assert_eq!(csv(&[json!({"nested":[]})]), "");
         assert_eq!(
             csv(&[json!({"id":"row","10":1.0,"2":0.000001,"01":true})]),
-            "2,10,id,01\n0.000001,1,row,true\n"
+            "id,10,2,01\nrow,1.0,1e-6,true\n"
         );
     }
 }

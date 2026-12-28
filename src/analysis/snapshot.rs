@@ -1,7 +1,5 @@
 use super::*;
 use index::{Relation, items, relation_id};
-use std::fs::{self, OpenOptions};
-use std::io::Write;
 use std::path::Path;
 
 pub(super) const VERSION: &str = "content-snapshot/v1";
@@ -98,30 +96,6 @@ fn document(mut data: Dataset, apis: Vec<Value>) -> Value {
     doc
 }
 
-fn save(path: &Path, doc: &Value) -> Result<()> {
-    if let Some(dir) = path.parent() {
-        fs::create_dir_all(dir)?;
-    }
-    let mut options = OpenOptions::new();
-    options.create(true).write(true);
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::OpenOptionsExt;
-        options.mode(0o600);
-    }
-    let file = options.open(path)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        file.set_permissions(fs::Permissions::from_mode(0o600))?;
-    }
-    file.set_len(0)?;
-    let mut writer = std::io::BufWriter::new(file);
-    crate::js_json::write_pretty(&mut writer, doc)?;
-    writer.flush()?;
-    Ok(())
-}
-
 pub(super) fn capture(ctx: &Ctx) -> Result<Output> {
     let path=ctx.get("out").filter(|s|!s.is_empty()).ok_or_else(||Error::invalid("Missing --out <path>: the snapshot file to write. Use `microcms content snapshot diff <before> <after>` to compare snapshots."))?;
     let mut report = Report::default();
@@ -146,7 +120,7 @@ pub(super) fn capture(ctx: &Ctx) -> Result<Output> {
         "summary":{"endpoints":data.endpoints.len(),"records":records,"unknownEndpoints":data.unknown.len()},
         "warnings":report.warnings
     });
-    save(Path::new(path), &document(data, apis))?;
+    crate::files::write_json(Path::new(path), &document(data, apis))?;
     Ok(Output::with_id(response, report.request_id))
 }
 

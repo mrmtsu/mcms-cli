@@ -1,6 +1,4 @@
 //! Real CLI processes, synthetic credentials, isolated file-backed transport.
-//! fixtures/content-managed.json contains the byte strings from the legacy
-//! "content pull notes --out managed --all --json" output files.
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -9,16 +7,12 @@ mod common;
 struct Sandbox(tempfile::TempDir);
 
 impl Sandbox {
-    fn legacy() -> Self {
+    fn pulled() -> Self {
         let fixture: Value =
             serde_json::from_str(include_str!("fixtures/content-managed.json")).unwrap();
         let this = Self(tempfile::tempdir().unwrap());
-        this.save("store.json", &fixture["store"]);
-        for (file, data) in fixture["files"].as_object().unwrap() {
-            let path = this.dir().join(file);
-            fs::create_dir_all(path.parent().unwrap()).unwrap();
-            fs::write(path, data.as_str().unwrap()).unwrap();
-        }
+        this.save("store.json", &fixture);
+        this.run(&["pull", "notes", "--out", "managed", "--all"], 0);
         this
     }
     fn dir(&self) -> &Path {
@@ -33,11 +27,19 @@ impl Sandbox {
     fn run(&self, args: &[&str], exit: i32) -> Value {
         let output = self.invoke(args);
         assert_eq!(output.status.code(), Some(exit), "{args:?}: {output:?}");
-        assert!(output.stderr.is_empty(), "{output:?}");
-        let v: Value = serde_json::from_slice(&output.stdout).unwrap();
-        assert_eq!(v["ok"], true);
-        assert!(!v.to_string().contains("test-only-fake"));
-        v["data"].clone()
+        let data = if exit == 0 {
+            assert!(output.stderr.is_empty(), "{output:?}");
+            let v: Value = serde_json::from_slice(&output.stdout).unwrap();
+            assert_eq!(v["ok"], true);
+            v["data"].clone()
+        } else {
+            assert!(output.stdout.is_empty());
+            let v: Value = serde_json::from_slice(&output.stderr).unwrap();
+            assert_eq!(v["ok"], false);
+            v["error"]["details"].clone()
+        };
+        assert!(!data.to_string().contains("test-only-fake"));
+        data
     }
     fn invoke(&self, args: &[&str]) -> std::process::Output {
         common::isolated(env!("CARGO_BIN_EXE_microcms"), self.dir())
@@ -58,7 +60,14 @@ impl Sandbox {
         let v: Value = serde_json::from_slice(&output.stderr).unwrap();
         assert_eq!(v["ok"], false);
         assert_eq!(v["error"]["code"], "INVALID_INPUT");
-        assert!(v["error"]["message"].as_str().unwrap().contains(message));
+        assert!(
+            v["error"]["message"]
+                .as_str()
+                .unwrap()
+                .to_lowercase()
+                .contains(&message.to_lowercase()),
+            "{args:?}: {v}"
+        );
         assert_eq!(self.read("store.json"), store);
     }
     fn preview(&self, id: &str) {
@@ -72,7 +81,7 @@ impl Sandbox {
 
 #[test]
 fn invalid_manifest_cannot_turn_an_update_into_a_create() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     let path = "managed/notes/_manifest.json";
     let original = s.read(path);
     for (key, value) in [
@@ -81,7 +90,7 @@ fn invalid_manifest_cannot_turn_an_update_into_a_create() {
         ("/records/0/id", json!("b")),
         ("/records/0/file", json!("records/b.json")),
         ("/endpoint", json!("posts")),
-        ("/formatVersion", json!("managed-json/v2")),
+        ("/formatVersion", json!("managed-json/v1")),
         ("/totalCount", json!(0)),
     ] {
         let mut broken = original.clone();
@@ -97,7 +106,7 @@ fn invalid_manifest_cannot_turn_an_update_into_a_create() {
 
 #[test]
 fn empty_explicit_filters_cannot_expand_a_push_to_every_record() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     s.save(
         "managed/notes/records/a.json",
         &json!({"title":"local edit"}),
@@ -129,7 +138,7 @@ fn empty_explicit_filters_cannot_expand_a_push_to_every_record() {
 
 #[test]
 fn full_pull_cannot_turn_a_missing_remote_record_into_a_local_create() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     let mut store = s.read("store.json");
     store["endpoints"]["notes"]
         .as_object_mut()
@@ -159,7 +168,7 @@ fn full_pull_cannot_turn_a_missing_remote_record_into_a_local_create() {
 #[cfg(unix)]
 #[test]
 fn symlinked_record_cannot_hide_a_delete_conflict() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     let record = s.dir().join("managed/notes/records/a.json");
     let original = s.dir().join("original.json");
     fs::rename(&record, &original).unwrap();
@@ -170,8 +179,8 @@ fn symlinked_record_cannot_hide_a_delete_conflict() {
 }
 
 #[test]
-fn accepts_legacy_files_and_emits_identical_bytes() {
-    let s = Sandbox::legacy();
+fn pull_preserves_untouched_files_and_has_stable_hashes() {
+    let s = Sandbox::pulled();
     let data = s.run(
         &["verify", "notes", "--dir", "managed", "--only-changed"],
         0,
@@ -179,19 +188,20 @@ fn accepts_legacy_files_and_emits_identical_bytes() {
     assert_eq!(data["totalRecords"], 0);
     let data = s.run(&["pull", "notes", "--all", "--out", "new"], 0);
     assert_eq!(data["endpoints"][0]["count"], 2);
-    let fixture: Value =
-        serde_json::from_str(include_str!("fixtures/content-managed.json")).unwrap();
-    for (path, legacy) in fixture["files"].as_object().unwrap() {
-        let new = path.replacen("managed/", "new/", 1);
-        let mut text = fs::read_to_string(s.dir().join(&new)).unwrap();
-        if path.ends_with("_manifest.json") {
-            let pulled_at = s.read(&new)["pulledAt"].as_str().unwrap().to_owned();
-            assert!(pulled_at.parse::<jiff::Timestamp>().is_ok());
-            assert_eq!(pulled_at.len(), 24);
-            text = text.replace(&pulled_at, s.read(path)["pulledAt"].as_str().unwrap());
-        }
-        assert_eq!(text, legacy.as_str().unwrap(), "{path}");
-    }
+    let manifest = s.read("new/notes/_manifest.json");
+    assert_eq!(manifest["formatVersion"], "managed-json/v2");
+    assert!(
+        manifest["pulledAt"]
+            .as_str()
+            .unwrap()
+            .parse::<jiff::Timestamp>()
+            .is_ok()
+    );
+    assert_eq!(
+        manifest["records"],
+        s.read("managed/notes/_manifest.json")["records"]
+    );
+    assert_eq!(s.read("new/notes/records/a.json")["category"], "abc");
     // A partial pull must leave manifest entries for all unselected records.
     s.run(&["pull", "notes", "--id", "b", "--out", "managed"], 0);
     assert_eq!(s.read("managed/notes/_manifest.json")["totalCount"], 2);
@@ -199,7 +209,7 @@ fn accepts_legacy_files_and_emits_identical_bytes() {
 
 #[test]
 fn force_cannot_bypass_validation_or_write_a_valid_prefix() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     s.save(
         "managed/notes/records/a.json",
         &json!({"title":"must not land"}),
@@ -217,7 +227,7 @@ fn force_cannot_bypass_validation_or_write_a_valid_prefix() {
 
 #[test]
 fn readback_failure_after_update_is_partial_and_retains_the_remote_id() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     s.save("managed/notes/records/a.json", &json!({"title":"landed"}));
     s.preview("a");
     let mut store = s.read("store.json");
@@ -252,7 +262,7 @@ fn readback_failure_after_update_is_partial_and_retains_the_remote_id() {
 
 #[test]
 fn local_writeback_failure_after_create_preserves_both_files() {
-    let s = Sandbox::legacy();
+    let s = Sandbox::pulled();
     s.save("managed/notes/records/draft.json", &json!({"title":"new"}));
     s.save(
         "managed/notes/records/mock-created-11.json",

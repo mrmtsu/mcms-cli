@@ -5,29 +5,10 @@ mod managed;
 mod read;
 
 use crate::{Ctx, Error, Output, Result, client, confirm, read_json, schema};
-use serde_json::{Value, json};
-use std::path::{Component, Path, PathBuf};
-
 pub(crate) use read::list_all;
+use serde_json::{Value, json};
 
 const SYSTEM_FIELDS: [&str; 5] = ["id", "createdAt", "updatedAt", "publishedAt", "revisedAt"];
-
-// Match path.join when deriving child names, without resolving symlinks or
-// requiring the output directory to exist. The top-level "out" stays verbatim.
-fn joined_dir(path: &Path) -> PathBuf {
-    let mut dir = PathBuf::new();
-    for part in path.components() {
-        match part {
-            Component::CurDir => {}
-            Component::ParentDir if dir.file_name().is_some() => {
-                dir.pop();
-            }
-            Component::ParentDir if dir.has_root() => {}
-            _ => dir.push(part.as_os_str()),
-        }
-    }
-    dir
-}
 
 pub fn run(ctx: &Ctx) -> Result<Output> {
     let endpoint = ctx.args.first().map_or("", String::as_str);
@@ -92,45 +73,30 @@ fn write_record(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
     let info = client::get_api_info(ctx, endpoint)
         .map(|output| requests.track(output))
         .unwrap_or_default();
+    let mut validation = schema::validate_fields(&payload, &info, !create);
+    if info.is_null() {
+        validation["warnings"] =
+            json!(["Schema unavailable. Only the JSON object shape was checked."]);
+    }
+    if validation["valid"] != true {
+        let reason = schema::failure_summary(&validation, false);
+        validation["endpoint"] = json!(endpoint);
+        if !create {
+            validation["id"] = json!(id);
+        }
+        validation["file"] = json!(file);
+        return Err(
+            Error::invalid(format!("Content {action} validation failed: {reason}"))
+                .always(validation),
+        );
+    }
     let normalized = schema::normalize_payload(&payload, &info);
-    if !ctx.has("dry-run") {
+    if ctx.has("execute") {
         return if create {
             client::create_content(ctx, endpoint, &normalized)
         } else {
             client::update_content(ctx, endpoint, id, &normalized)
         };
-    }
-    let validation = schema::validate_payload(&payload, &info);
-    if validation["valid"] != true {
-        let mut message = format!("Content {action} dry-run validation failed");
-        let reasons = validation["errors"]
-            .as_array()
-            .filter(|v| !v.is_empty())
-            .or_else(|| validation["warnings"].as_array());
-        if let Some(reasons) = reasons.filter(|v| !v.is_empty()) {
-            message.push_str(": ");
-            message.push_str(
-                &reasons
-                    .iter()
-                    .take(3)
-                    .filter_map(Value::as_str)
-                    .collect::<Vec<_>>()
-                    .join("; "),
-            );
-            if reasons.len() > 3 {
-                message.push_str(&format!(" (+{} more)", reasons.len() - 3))
-            }
-        }
-        let mut details = json!({"endpoint":endpoint});
-        if !create {
-            details["id"] = json!(id)
-        }
-        details["file"] = json!(file);
-        details
-            .as_object_mut()
-            .unwrap()
-            .extend(validation.as_object().unwrap().clone());
-        return Err(Error::invalid(message).always(details));
     }
     let operation = format!("content.{action}");
     let mut data = json!({"dryRun":true,"operation":operation,"endpoint":endpoint});
@@ -146,7 +112,7 @@ fn write_record(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
 fn modify(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
     let operation = ctx.path.replace(' ', ".");
     let mut data = json!({"dryRun":true,"operation":operation,"endpoint":endpoint,"id":id});
-    let dry = ctx.has("dry-run");
+    let dry = !ctx.has("execute");
     match ctx.path.as_str() {
         "content status set" => {
             let raw = ctx.get("status").unwrap_or_default();
@@ -234,24 +200,6 @@ fn aggregate_recovery(succeeded: usize, failures: &[Value]) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn generated_paths_follow_legacy_join_without_canonicalization() {
-        for (input, expected) in [
-            (".", ""),
-            ("./old/../new", "new"),
-            ("./dir//sub/.", "dir/sub"),
-            ("../../old/../new", "../../new"),
-        ] {
-            assert_eq!(
-                joined_dir(Path::new(input)).as_os_str(),
-                Path::new(expected)
-                    .components()
-                    .collect::<PathBuf>()
-                    .as_os_str()
-            );
-        }
-    }
 
     #[test]
     fn confirmation_policies_cover_mutations_and_default() {

@@ -1,5 +1,5 @@
-//! File-backed compatible simulator. Failures are consumed in request order.
-use crate::{Error, Output, Result, error::merge, locale_cmp, schema};
+//! File-backed simulator. Failures are consumed in request order.
+use crate::{Error, Output, Result, error::merge, schema};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -125,7 +125,7 @@ pub fn run(
                 .into_iter()
                 .flat_map(|k| store[k].as_object().unwrap().keys())
                 .collect();
-            eps.sort_by(|a, b| locale_cmp(a, b));
+            eps.sort();
             eps.dedup();
             json!({"contents":eps.iter().map(|e|json!({"endpoint":e})).collect::<Vec<_>>(),"totalCount":eps.len()})
         }
@@ -173,13 +173,7 @@ pub fn run(
             };
             let limit = num("limit", 10);
             let offset = num("offset", 0);
-            let mut items: Vec<_> = records.as_object().into_iter().flatten().collect();
-            items.sort_by_key(|(k, _)| {
-                k.parse::<u32>()
-                    .ok()
-                    .filter(|i| i.to_string() == **k)
-                    .unwrap_or(u32::MAX)
-            });
+            let items: Vec<_> = records.as_object().into_iter().flatten().collect();
             let contents: Vec<_> = items
                 .iter()
                 .skip(offset)
@@ -194,7 +188,6 @@ pub fn run(
                 .map(str::trim)
                 .filter(|s| !s.is_empty())
             {
-                details["draftKey"] = json!(key);
                 store["drafts"][ep][id].get(key).ok_or_else(|| {
                     Error::http(404, "mock draft content not found", details, true)
                 })?

@@ -22,6 +22,11 @@
     "riskLevel": "high",
     "reason": "Writes many records and may overwrite existing content when --upsert is used."
   },
+  "content.push": {
+    "requiresConfirmation": true,
+    "riskLevel": "high",
+    "reason": "Applies local changes, including deletions. Inspect conflicts and pending operations first."
+  },
   "content.bulk": {
     "requiresConfirmation": true,
     "riskLevel": "high",

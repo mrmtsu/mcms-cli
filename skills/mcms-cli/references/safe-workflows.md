@@ -7,7 +7,7 @@
 3. Save a backup and read the schema. Validate each payload.
 4. Preview with `--dry-run`. Require exit code 0 and `.ok == true` at every step.
 5. Review the normalized payload, risk and confirmation fields. Only for an
-   authorized operation, repeat the exact preview command without `--dry-run`.
+   authorized operation, replace `--dry-run` with `--execute` in the reviewed command.
 6. Read back the result. Verify the intended change before continuing.
 
 ## Prepare and preview
@@ -37,5 +37,5 @@ microcms media unused --json
 Treat `error.outcome` of `partial` or `unknown`, or `error.safeToRepeat == false`,
 as a stop signal. Follow `error.nextAction`. Check existence with `content list`
 after a create, and use `content get` or `content meta get` after a change.
-After a managed JSON failure, inspect `error.details.landedOperation` before
+After a managed JSON failure, inspect `error.details.execution.results[].error.details.landedOperation` before
 repairing local state. A CLI rollback does not undo a remote operation.

@@ -1,293 +1,295 @@
-use crate::{CATALOG, Ctx, Error, Result};
-use serde_json::{Value, json};
+mod commands;
+mod spec;
 
-fn failure(ctx: &Ctx, path: &str, kind: &str, reason: String) -> Result<Option<i32>> {
-    let message = format!("error: {reason}");
-    if !ctx.json {
-        eprint!("{message}\n\n{}", help(path))
-    }
-    if !path.is_empty() {
-        return Ok(Some(1));
-    }
-    Err(Error::invalid(message).details(json!({"commanderCode":format!("commander.{kind}")})))
-}
-fn help(path: &str) -> &'static str {
-    CATALOG["tree"][path]["help"].as_str().unwrap()
-}
-fn flags(opt: &Value) -> &str {
-    opt["flags"].as_str().unwrap()
-}
-fn name(opt: &Value) -> &str {
-    flags(opt)
-        .split_whitespace()
-        .find_map(|x| x.strip_prefix("--"))
-        .unwrap()
-}
-fn options(path: &str) -> impl Iterator<Item = &'static Value> {
-    CATALOG["tree"][path]["options"].as_array().unwrap().iter()
-}
-fn join(path: &str, token: &str) -> String {
-    if path.is_empty() {
-        token.into()
-    } else {
-        format!("{path} {token}")
-    }
-}
-fn show(ctx: &Ctx) -> Result<Option<i32>> {
-    if !ctx.json {
-        print!("{}", help(&ctx.path))
-    }
-    Ok(Some(0))
-}
-// A command that also has a handler (content snapshot) accepts operands
-// directly. Only command groups implicitly register the help subcommand.
-fn group(path: &str) -> bool {
-    !CATALOG["tree"][path]["children"]
-        .as_array()
-        .unwrap()
-        .is_empty()
-        && !CATALOG["spec"]["commands"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|cmd| cmd["path"] == path)
-}
-fn missing_command(ctx: &Ctx) -> Result<Option<i32>> {
-    if !ctx.json {
-        eprint!("{}", help(&ctx.path));
-    }
-    if ctx.path.is_empty() {
-        return Err(
-            Error::invalid("(outputHelp)").details(json!({"commanderCode":"commander.help"}))
-        );
-    }
-    Ok(Some(1))
+use crate::{Ctx, Error, Output, Result, output};
+use clap::{
+    ArgMatches, Command,
+    error::{ContextKind, ErrorKind},
+    parser::ValueSource,
+};
+use clap_complete::Shell;
+use commands::cli;
+use serde_json::json;
+pub(crate) use spec::spec;
+
+pub(crate) fn completion(shell: Shell) -> String {
+    let mut script = Vec::new();
+    clap_complete::generate(shell, &mut cli(), "microcms", &mut script);
+    String::from_utf8(script).expect("completion scripts are UTF-8")
 }
 
-// Match the previous CLI's typo hints, including adjacent transpositions.
-// Bound both dimensions by the catalog entry before allocating any rows.
-fn typo_distance(typed: &str, candidate: &str) -> Option<usize> {
-    let target: Vec<_> = candidate.encode_utf16().collect();
-    let n = target.len();
-    if n <= 1 || typed.len() > 3 * (n + 3) {
-        return None;
-    }
-    let input: Vec<_> = typed.encode_utf16().collect();
-    if input.len().abs_diff(n) > 3 {
-        return None;
-    }
-    let mut previous: Vec<_> = (0..=n).collect();
-    let mut older = previous.clone();
-    for (i, ch) in input.iter().enumerate() {
-        let mut current = vec![i + 1];
-        for (j, expected) in target.iter().enumerate() {
-            let mut cost = (previous[j] + usize::from(ch != expected))
-                .min(1 + current[j].min(previous[j + 1]));
-            if i > 0 && j > 0 && ch == &target[j - 1] && input[i - 1] == *expected {
-                cost = cost.min(older[j - 1] + 1);
-            }
-            current.push(cost);
+/// Keep parser diagnostics useful without ever interpolating untrusted argument values.
+fn invalid(error: clap::Error) -> Error {
+    let mut message = match error.kind() {
+        ErrorKind::MissingSubcommand
+        | ErrorKind::MissingRequiredArgument
+        | ErrorKind::ArgumentConflict
+        | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand => {
+            let text = error.to_string();
+            return Error::invalid(text.trim_start_matches("error: ").trim_end());
         }
-        older = previous;
-        previous = current;
-    }
-    let distance = previous[n];
-    (distance <= 3 && distance * 5 < 3 * n.max(input.len())).then_some(distance)
-}
-
-fn suggestion(path: &str, word: &str, option: bool) -> String {
-    let mut candidates = Vec::new();
-    let mut prefix = "";
-    let mut typed = word;
-    if option {
-        let Some(flag) = word.strip_prefix("--") else {
-            return String::new();
-        };
-        prefix = "--";
-        typed = flag;
-        candidates.push("help");
-        let mut parent = path;
-        loop {
-            candidates.extend(options(parent).map(name));
-            if parent.is_empty() {
-                break;
-            }
-            parent = parent.rsplit_once(' ').map_or("", |(p, _)| p);
-        }
-    } else {
-        candidates.extend(
-            CATALOG["tree"][path]["children"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .filter_map(Value::as_str),
-        );
-        if group(path) {
-            candidates.push("help");
-        }
-    }
-    let matches: Vec<_> = candidates
-        .iter()
-        .filter_map(|s| typo_distance(typed, s).map(|d| (d, s)))
-        .collect();
-    let Some(best) = matches.iter().map(|(d, _)| d).min() else {
-        return String::new();
+        ErrorKind::InvalidSubcommand => "Unrecognized subcommand.".to_owned(),
+        ErrorKind::UnknownArgument => "Unexpected argument.".to_owned(),
+        _ => match error.get(ContextKind::InvalidArg) {
+            Some(arg) => format!("Invalid or missing value for {arg}."),
+            None => "Invalid arguments.".to_owned(),
+        },
     };
-    let mut hints: Vec<_> = matches
-        .iter()
-        .filter(|(d, _)| d == best)
-        .map(|(_, s)| format!("{prefix}{s}"))
-        .collect();
-    hints.sort_by(|a, b| crate::locale_cmp(a, b));
-    hints.dedup();
-    let plural = if hints.len() > 1 { "one of " } else { "" };
-    format!("\n(Did you mean {plural}{}?)", hints.join(", "))
+    for key in [
+        ContextKind::SuggestedSubcommand,
+        ContextKind::SuggestedArg,
+        ContextKind::SuggestedValue,
+    ] {
+        if let Some(hint) = error.get(key) {
+            message.push_str(&format!(" Did you mean {hint}?"));
+            break;
+        }
+    }
+    if let Some(values) = error.get(ContextKind::ValidValue)
+        && !values.to_string().is_empty()
+    {
+        message.push_str(&format!(" Choose from {values}."));
+    }
+    if let Some(usage) = error.get(ContextKind::Usage) {
+        message.push_str(&format!("\n\n{usage}"));
+    }
+    message.push_str("\nRun with --help for available commands and options.");
+    Error::invalid(message)
 }
 
 pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
-    let tree = &CATALOG["tree"];
-    let mut tokens = argv.iter();
-    let mut literal = false;
-    while let Some(arg) = tokens.next() {
-        if !literal {
-            match arg.as_str() {
-                "--" => {
-                    literal = true;
-                    continue;
-                }
-                "--help" | "-h" => return show(ctx),
-                "--version" | "-V" => {
-                    if !ctx.json {
-                        println!("{}", env!("CARGO_PKG_VERSION"))
-                    }
-                    return Ok(Some(0));
-                }
-                "help" if group(&ctx.path) => {
-                    if let Some(sub) = tokens.find(|token| !token.starts_with('-')) {
-                        let path = join(&ctx.path, sub);
-                        if !tree[&ctx.path]["children"]
-                            .as_array()
-                            .unwrap()
-                            .iter()
-                            .any(|name| name == sub.as_str())
-                        {
-                            return missing_command(ctx);
-                        }
-                        ctx.path = path;
-                    }
-                    return show(ctx);
-                }
-                _ => {}
+    // Errors and help can short-circuit clap before it returns ArgMatches.
+    let options = argv.iter().take_while(|s| *s != "--");
+    ctx.json = options.clone().any(|s| s == "--json");
+    ctx.verbose = options.clone().any(|s| s == "--verbose");
+    if argv
+        .iter()
+        .any(|s| s == "--api-key" || s.starts_with("--api-key="))
+    {
+        return Err(Error::invalid(
+            "Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.",
+        ));
+    }
+    let mut command = cli();
+    let args = std::iter::once("microcms").chain(argv.iter().map(String::as_str));
+    let matches = match command.try_get_matches_from_mut(args) {
+        Ok(matches) => matches,
+        Err(mut error) => {
+            // clap interprets every token after its built-in "help" command as a
+            // command name. Permit a trailing --json there, for help output only.
+            if error.kind() == ErrorKind::InvalidSubcommand
+                && argv.last().is_some_and(|s| s == "--json")
+                && argv.iter().any(|s| s == "help")
+                && let Err(help) = cli().try_get_matches_from(
+                    std::iter::once("microcms")
+                        .chain(argv[..argv.len() - 1].iter().map(String::as_str)),
+                )
+                && help.kind() == ErrorKind::DisplayHelp
+            {
+                error = help;
             }
-            if arg.starts_with('-') && arg != "-" {
-                let (key, value) = arg
-                    .split_once('=')
-                    .map_or((arg.as_str(), None), |(k, v)| (k, Some(v)));
-                let mut found = None;
-                let mut path = ctx.path.as_str();
-                loop {
-                    if let Some(o) = options(path).find(|o| {
-                        key.strip_prefix("--") == Some(name(o))
-                            && (value.is_none() || flags(o).contains('<'))
-                    }) {
-                        found = Some(o);
-                        break;
-                    }
-                    if path.is_empty() {
-                        break;
-                    }
-                    path = path.rsplit_once(' ').map_or("", |(p, _)| p);
+            let data = match error.kind() {
+                ErrorKind::DisplayHelp if ctx.json => json!({"help":error.to_string()}),
+                ErrorKind::DisplayHelp => json!(error.to_string().trim_end()),
+                ErrorKind::DisplayVersion if ctx.json => {
+                    json!({"name":command.get_name(),"version":command.get_version()})
                 }
-                let Some(opt) = found else {
-                    return failure(
-                        ctx,
-                        &ctx.path,
-                        "unknownOption",
-                        format!("unknown option '{arg}'{}", suggestion(&ctx.path, arg, true)),
-                    );
-                };
-                let v = if flags(opt).contains('<') {
-                    let Some(v) = value.or_else(|| tokens.next().map(String::as_str)) else {
-                        return failure(
-                            ctx,
-                            path,
-                            "optionMissingArgument",
-                            format!("option '{}' argument missing", flags(opt)),
-                        );
-                    };
-                    v.to_owned()
-                } else {
-                    "true".into()
-                };
-                ctx.options.insert(name(opt).to_owned(), v);
-                continue;
-            }
-            let path = join(&ctx.path, arg);
-            if !arg.contains(' ') && tree.get(&path).is_some() && ctx.args.is_empty() {
-                ctx.path = path;
-                continue;
-            }
-            if group(&ctx.path) {
-                return failure(
-                    ctx,
-                    &ctx.path,
-                    "unknownCommand",
-                    format!(
-                        "unknown command '{arg}'{}",
-                        suggestion(&ctx.path, arg, false)
-                    ),
-                );
-            }
+                ErrorKind::DisplayVersion => json!(command.get_version()),
+                _ => return Err(invalid(error)),
+            };
+            return Ok(Some(output::success(ctx, &Output::new(data))));
         }
-        ctx.args.push(arg.clone());
-    }
-    let cmd = &tree[&ctx.path];
-    if group(&ctx.path) {
-        return missing_command(ctx);
-    }
-    for opt in options("").chain(options(&ctx.path)) {
-        if let Some(v) = opt["default"].as_str() {
-            ctx.options
-                .entry(name(opt).into())
-                .or_insert_with(|| v.to_owned());
-        }
-        if opt["required"] == true && !ctx.has(name(opt)) {
-            return failure(
-                ctx,
-                &ctx.path,
-                "missingMandatoryOptionValue",
-                format!("required option '{}' not specified", flags(opt)),
-            );
-        }
-    }
-    let args = cmd["arguments"].as_array().unwrap();
-    for a in args.iter().skip(ctx.args.len()) {
-        if a["required"] == true {
-            return failure(
-                ctx,
-                &ctx.path,
-                "missingArgument",
-                format!(
-                    "missing required argument '{}'",
-                    a["name"].as_str().unwrap()
-                ),
-            );
-        }
-    }
-    let n = args.len();
-    if ctx.args.len() > n {
-        let command = ctx.path.split_whitespace().last().unwrap_or("microcms");
-        return failure(
-            ctx,
-            &ctx.path,
-            "excessArguments",
-            format!(
-                "too many arguments for '{command}'. Expected {n} argument{} but got {}: {}.",
-                if n == 1 { "" } else { "s" },
-                ctx.args.len(),
-                ctx.args[n..].join(", ")
-            ),
-        );
-    }
+    };
+    collect(ctx, &command, &matches)?;
     Ok(None)
+}
+
+fn collect(ctx: &mut Ctx, mut command: &Command, mut matches: &ArgMatches) -> Result<()> {
+    while let Some((name, sub)) = matches.subcommand() {
+        if let Some(arg) = command.get_arguments().find(|arg| {
+            !arg.is_global_set()
+                && matches.value_source(arg.get_id().as_str()) == Some(ValueSource::CommandLine)
+        }) {
+            return Err(Error::invalid(format!("{arg} cannot be used with {name}.")));
+        }
+        if !ctx.path.is_empty() {
+            ctx.path.push(' ');
+        }
+        ctx.path.push_str(name);
+        command = command.find_subcommand(name).expect("parsed subcommand");
+        matches = sub;
+    }
+    ctx.json = matches.get_flag("json");
+    ctx.verbose = matches.get_flag("verbose");
+    if let Some(id) = commands::required_global(&ctx.path)
+        && !matches.contains_id(id)
+    {
+        return Err(Error::invalid(format!("{} requires --{id}.", ctx.path)));
+    }
+    ctx.timeout = *matches.get_one("timeout").expect("default timeout");
+    ctx.retry = *matches.get_one("retry").expect("default retry");
+    ctx.max_delay = *matches
+        .get_one("retry-max-delay")
+        .expect("default retry delay");
+    if let Some(fields) = matches.get_one::<String>("select") {
+        ctx.select = selected_fields(fields)?;
+    }
+
+    // Domain handlers consume positional arguments in declaration order and named
+    // options by ID. Keep the original spelling of typed values, never absent flags.
+    for arg in command.get_arguments() {
+        let id = arg.get_id().as_str();
+        let supplied = matches.value_source(id) == Some(ValueSource::CommandLine);
+        if !arg.get_action().takes_values() && !supplied {
+            continue;
+        }
+        // clap checks conflicts at each level before propagating global options.
+        // Check the merged set too, e.g. --json content list posts --plain.
+        if supplied
+            && let Some(other) = command
+                .get_arg_conflicts_with(arg)
+                .into_iter()
+                .find(|other| {
+                    matches.value_source(other.get_id().as_str()) == Some(ValueSource::CommandLine)
+                })
+        {
+            return Err(Error::invalid(format!("{arg} conflicts with {other}.")));
+        }
+        if let Some(value) = matches.get_raw(id).and_then(|mut values| values.next()) {
+            let value = value.to_str().expect("argv is UTF-8").to_owned();
+            if arg.is_positional() {
+                ctx.args.push(value);
+            } else {
+                ctx.options.insert(id.to_owned(), value);
+            }
+        }
+    }
+    Ok(())
+}
+
+fn selected_fields(fields: &str) -> Result<Vec<String>> {
+    let fields: indexmap::IndexSet<_> = fields
+        .split(',')
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .collect();
+    if fields.is_empty()
+        || fields.iter().any(|s| {
+            s.split('.').any(|segment| {
+                segment.is_empty()
+                    || !segment
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"_-".contains(&b))
+            })
+        })
+    {
+        return Err(Error::invalid(
+            "Use comma-separated field paths with --select, e.g. id,title,author.name.",
+        ));
+    }
+    Ok(fields.into_iter().map(str::to_owned).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn input(command: &str) -> Result<Ctx> {
+        let mut ctx = Ctx::default();
+        let argv = command
+            .split_whitespace()
+            .map(str::to_owned)
+            .collect::<Vec<_>>();
+        assert_eq!(parse(&mut ctx, &argv)?, None);
+        Ok(ctx)
+    }
+
+    #[test]
+    fn grammar_and_examples_are_self_consistent() {
+        cli().debug_assert();
+        for cmd in spec()["commands"].as_array().unwrap() {
+            for example in cmd["examples"].as_array().into_iter().flatten() {
+                let line = example.as_str().unwrap().strip_prefix("microcms ").unwrap();
+                let ctx = input(line).unwrap_or_else(|e| panic!("{line}: {e}"));
+                assert_eq!(ctx.path, cmd["path"]);
+                assert!(!ctx.has("execute"));
+            }
+        }
+    }
+
+    #[test]
+    fn global_values_survive_subcommand_boundaries() {
+        let ctx = input("--profile staging content --timeout 123 list posts --orders=-publishedAt --retry 0 --verbose").unwrap();
+        assert_eq!(ctx.path, "content list");
+        assert_eq!(ctx.args, ["posts"]);
+        assert_eq!(ctx.get("profile"), Some("staging"));
+        assert_eq!(ctx.get("orders"), Some("-publishedAt"));
+        let ordered = input("content list posts --orders -publishedAt,id").unwrap();
+        assert_eq!(ordered.get("orders"), Some("-publishedAt,id"));
+        assert_eq!((ctx.timeout, ctx.retry, ctx.max_delay), (123, 0, 3000));
+        assert!(ctx.verbose && !ctx.json && !ctx.has("all"));
+        let ctx = input("content snapshot --json diff before after --exit-code").unwrap();
+        assert_eq!(ctx.args, ["before", "after"]);
+        assert!(ctx.json && ctx.has("exit-code"));
+        assert!(input("--service-domain sample auth profile add stage").is_ok());
+        let ctx = input("search -- --json").unwrap();
+        assert!(!ctx.json);
+        assert_eq!(ctx.args, ["--json"]);
+        let ctx = input("spec --plain --select id,title,id,author.name").unwrap();
+        assert_eq!(ctx.select, ["id", "title", "author.name"]);
+    }
+
+    #[test]
+    fn invalid_values_and_conflicts_fail_before_dispatch() {
+        for line in [
+            "spec --json --table",
+            "--json content list posts --plain",
+            "--json config doctor --select title",
+            "--plain content --table get posts 1",
+            "--api-key-stdin auth login --prompt",
+            "auth login --prompt --api-key-stdin",
+            "auth profile add stage",
+            "content list posts --limit 101",
+            "content list posts --depth 4",
+            "content list posts --limit 0",
+            "content list posts --orders --json",
+            "content snapshot --full diff a b",
+            "content pull --out local",
+            "spec --select a..b",
+            "spec --retry 11",
+            "spec --retry-max-delay 99",
+            "spec --timeout 0",
+            "spec --timeout 120001",
+            "docs get manual/getting-started --offline --refresh",
+            "docs list --category wrong",
+        ] {
+            let Some(err) = input(line).err() else {
+                panic!("accepted {line}")
+            };
+            assert_eq!(err.code, "INVALID_INPUT", "{line}");
+        }
+    }
+
+    #[test]
+    fn preview_is_default_and_execution_is_always_explicit() {
+        for line in [
+            "api create --file api.json",
+            "content create books --file book.json",
+            "content update books 1 --file book.json",
+            "content delete books 1",
+            "content import books --file books.json",
+            "content bulk --file operations.json",
+            "content push --dir content",
+            "content status set books 1 --status DRAFT",
+            "content created-by set books 1 --member editor",
+            "media upload example.png",
+            "media delete --url https://example.com/image.png",
+        ] {
+            assert!(!input(line).unwrap().has("execute"));
+            let preview = input(&format!("{line} --dry-run")).unwrap();
+            assert!(preview.has("dry-run") && !preview.has("execute"));
+            assert!(input(&format!("{line} --execute")).unwrap().has("execute"));
+            assert!(input(&format!("{line} --dry-run --execute")).is_err());
+        }
+    }
 }

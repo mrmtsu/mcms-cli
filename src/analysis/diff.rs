@@ -183,7 +183,7 @@ fn changed_fields(a: &Value, b: &Value) -> Vec<String> {
         .filter(|k| {
             k.as_str() != "id"
                 && match (a.get(*k), b.get(*k)) {
-                    (Some(x), Some(y)) => !crate::js_json::same_json(x, y, false),
+                    (Some(x), Some(y)) => x != y,
                     _ => true,
                 }
         })
