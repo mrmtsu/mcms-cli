@@ -1,4 +1,4 @@
-> **歴史資料** [互換検証時点のソース](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/) に対応する記録です。現行版の操作・配布手順は [README](../../../README.ja.md) を参照してください。
+> **歴史資料** [互換検証時点のソース](https://github.com/mrmtsu/mcms-cli/tree/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/) に対応する記録です。現行版の操作・配布手順は [README](../../../README.ja.md) を参照してください。
 
 # Rust 移行進捗
 

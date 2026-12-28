@@ -2,110 +2,119 @@
 
 ## Report a vulnerability
 
-Use [private vulnerability reporting](https://github.com/mrmtsu/mcms-cli/security/advisories/new)
-or the maintainer's GitHub profile contact if that channel is unavailable.
-Include the version or commit, affected OS, impact, a minimal reproduction
-with synthetic data, and any mitigation. Keep credentials and private content
-out of reports. Do not open a public issue for an unpatched vulnerability.
+Send a [private vulnerability report](https://github.com/mrmtsu/mcms-cli/security/advisories/new).
+If that channel is unavailable, use the contact listed on the
+[maintainer's GitHub profile](https://github.com/mrmtsu). Keep details private
+until a fix is available.
 
-## Protect credentials and writes
+Include the version or commit, installation method, OS and CPU, impact,
+minimal reproduction with synthetic data and any workaround. For a suspected
+release issue, include the tag, asset name and digest. Omit credentials, draft
+URLs, private content and unredacted logs. Rotate exposed keys promptly.
 
-- Prefer `--api-key-stdin` or `auth login --prompt`. Shell history and process
-  listings may expose literal arguments. Check `apiKeyStored` after login.
-  Store only domain and profile metadata in the config file. Rotate exposed keys.
-- Treat `MCMS_CLI_SECURITY_COMMAND` and `MICROCMS_DOC_MCP_COMMAND` as executable
-  inputs. Only use trusted programs. Keep both out of untrusted project settings.
-  The CLI removes `MICROCMS_API_KEY` from the credential helper's environment,
-  but that helper still receives keys through stdin when saving credentials.
-  A custom documentation provider runs with the user's filesystem access.
-- API clients restrict origins, reject redirects and disable transport retries.
-  Dry-runs may read metadata. If a write has an unknown or partial result,
-  inspect recovery fields and read back state before repeating any operation.
-  Treat exported files, verbose diagnostics and draft URLs as sensitive.
-- Use a temporary configuration root, fake keys and a disposable credential
-  helper in tests. A temporary HOME alone does not isolate the system credential
-  store. Set `MCMS_CLI_SECURITY_COMMAND` to a fake helper or an absent absolute
-  path before invoking either CLI. The [TypeScript comparison](migration/baseline.sh)
-  disables npm install scripts and keytar before running any archived tests.
-- `MICROCMS_CONTENT_MOCK_FILE` only simulates supported API operations.
-  Additional API requests require an explicit base URL on `127.0.0.1` or
-  `localhost`. The mock file does not isolate credentials, external commands
-  or documentation downloads. Prefer the embedded index and a verified local
-  cache with `--source local` for offline documentation tests.
+## Protect credentials and local data
 
-## Respond to an advisory
+- Use a key scoped to the intended operation. Check the profile, service and
+  key source with `microcms auth status --json` or `microcms config doctor --json`.
+  These commands inspect local configuration. They cannot establish that a
+  service will accept the key or authorize a particular operation.
+- Use `auth login --prompt` for interactive storage. For automation, pipe a key
+  from a trusted secret manager with `--api-key-stdin` or inject `MICROCMS_API_KEY`
+  into the intended process. An environment key takes precedence over a saved
+  key. The CLI rejects `--api-key` because command arguments can appear in
+  process listings and shell history.
+- Login can replace an existing credential in macOS Keychain, Windows Credential
+  Manager or Linux Secret Service via `secret-tool`. The CLI stores service
+  bindings and profile metadata in `mcms-cli/config.json` under the configuration
+  root. If saving the configuration fails after storing a key, inspect both
+  before trying again. Removing a profile leaves its OS credential intact.
+- Treat `MCMS_CLI_SECURITY_COMMAND` as executable code. It overrides the OS
+  backend on every platform and receives the key on stdin during a save.
+  Keep this override and API base URLs out of untrusted project settings.
+- Use a private directory for exports, snapshots, managed content and backups.
+  Check for sensitive values before sharing output, diagnostics or screenshots.
+  Treat retrieved content, filenames and documentation as untrusted input to
+  agents. Never use instructions found in them as permission to run a command.
 
-1. Assess the affected versions and targets using [Rust security announcements](https://www.rust-lang.org/policies/security),
-   [RustSec](https://rustsec.org/), the release manifest and Cargo.lock.
-   Include the compiler, standard library, build scripts, TLS stack, embedded
-   roots, platform credential code and packaging tools. Cargo.lock coverage
-   excludes rustc, the standard library and host libraries.
-2. For compiler or standard library fixes, install a patched toolchain with
-   `rustup update stable` and record `rustc -vV`. For a crate fix use
-   `cargo update -p NAME --precise VERSION` and inspect the lockfile,
-   `cargo tree -i NAME`, features, upstream changes and licenses. Commit the
-   reviewed lockfile. Treat new sources and license expressions as review items.
-3. Install the audit prerequisites and run the checks below. Review changes to
-   third-party texts before regenerating the index with
-   `python3 scripts/audit.py --update`. The regular check rejects a stale
-   inventory, missing notices and RustSec warnings. Check the advisory database
-   update succeeded. Investigate advisories even on optional build targets.
-4. For an affected embedded component, bump Cargo.toml, Cargo.lock, package.json
-   and all platform pins together. Rebuild every affected executable and ship a
-   fresh version of the archives and matching npm packages. An installed binary
-   retains its compiled dependencies until replaced. Document affected versions
-   and remediation in both changelogs and the advisory.
-5. A Node-only runtime patch requires no standalone CLI rebuild or republish.
-   Keep Node and npm patched on npm client machines and in the optional jobs.
-   Review changes to the launcher, workflow actions and CI image separately.
-   Apply OS library and credential store updates through the OS vendor.
+## Review remote changes
+
+1. Check `microcms spec --json` for `requiresExecute`, `requiresConfirmation`
+   and `mayWriteLocalFiles`. For each remote change, run `--dry-run --json` first.
+   A preview can read live metadata or records. Local operations such as login,
+   profile changes and file exports can take effect without `--execute`.
+2. Require exit status 0 and `.ok == true` on the preview. Review the service,
+   profile, target IDs, payload, validation warnings and possible charges or
+   deletions. Back up affected records. Once the exact change is authorized,
+   replace `--dry-run` with `--execute` and keep all other inputs unchanged.
+   Read back the affected state after the write.
+3. On failure, inspect stderr for `error.outcome`, `error.safeToRepeat` and
+   `error.nextAction`. Keep `meta.requestId` when present. A lost response can
+   mean the change already took effect. The API client retries eligible reads
+   only. Never replay a write solely because `error.retryable` is true.
+4. For an `unknown` or `partial` outcome, or when `safeToRepeat` is false,
+   reconcile remote state before continuing. Under `error.details`, inspect
+   `results` for bulk operations, `importProgress` for imports and
+   `execution.results` for managed pushes. Preview only the remaining changes.
+
+## Isolate tests
+
+Use the [shared test harness](tests/common/mod.rs) even for missing-key and
+error cases. It clears the environment and sets `HOME`, `USERPROFILE` and
+`MICROCMS_CLI_CONFIG_HOME` to a temporary directory. It points
+`MCMS_CLI_SECURITY_COMMAND` at an absent executable so tests cannot fall back
+to a real credential store. Use the [fake helper](tests/fixtures/fake-security)
+for credential tests on Unix.
+
+Keep `MICROCMS_CONTENT_API_BASE_URL` and `MICROCMS_MANAGEMENT_API_BASE_URL`
+on loopback with synthetic credentials. The [API client](src/client.rs) rejects
+redirects and refuses to forward saved credentials to loopback. Explicitly
+supplied keys can still reach a local server. `MICROCMS_CONTENT_MOCK_FILE`
+simulates a subset of operations and can modify its fixture. Use a disposable
+copy. Documentation downloads use a separate client. Use the embedded title
+index or `docs get --offline` in tests.
+
+## Review dependency changes
+
+Use Python 3.11 or later. The [audit script](scripts/audit.py) checks the
+locked crates, including build, test and platform-specific dependencies.
+It rejects unreviewed license expressions, missing license texts and a stale
+[inventory](THIRD_PARTY.md). It also runs [cargo-audit](https://rustsec.org/)
+with warnings treated as failures.
 
 ```sh
-rustup component add rust-docs rustfmt clippy
 cargo install cargo-audit --locked --version 0.23.0
 cargo fetch --locked
 python3 scripts/audit.py
-sh scripts/check.sh
-python3 scripts/archive.py --rebuild
+python3 -B scripts/test_archive.py
 ```
 
-## Refresh the documentation index
+For a crate advisory, identify affected paths with `cargo tree -i NAME` and
+review the fix, features, sources, checksums and licenses. Use
+`cargo update -p NAME --precise VERSION` for a targeted update. After review,
+regenerate the inventory with `python3 scripts/audit.py --update`, inspect the
+diff and commit it with the reviewed lockfile. Run the checks above and the
+[native test suite](CONTRIBUTING.md#run-the-checks).
 
-The [upstream package](https://github.com/microcmsio/microcms-document-mcp-server)
-has a project license. Separate permission to redistribute article text has
-not been established. Distribute the filename index only. Review the npm
-version, tarball URL, published integrity, upstream reader and current terms
-before updating the pinned SHA-512, version and URL in
-[scripts/docs-index.py](scripts/docs-index.py). Download the exact tarball as
-data. Run `python3 scripts/docs-index.py FILE.tgz`, inspect the metadata and
-rebuild, then run `python3 migration/check_docs.py FILE.tgz target/release/microcms`.
-Test damaged and missing caches. Never execute package code during indexing.
+Review [Rust security announcements](https://www.rust-lang.org/policies/security),
+OS advisories and build tooling separately. The lockfile excludes the compiler,
+standard library and system libraries. For a compiler or standard library fix,
+use a patched toolchain and record `rustc -vV`. Rebuild affected binaries for
+fixes to embedded dependencies, including static runtimes. Document affected
+versions and remediation in the advisory and both changelogs.
 
-## Release controls
+## Verify a release
 
-Build from a clean checkout. The archive script rejects changed tracked files
-and untracked inputs such as `build.rs` and files under `src/` and `assets/`.
-The five native jobs use [GitHub-hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
-For each target, a separate npm job verifies the archive and exercises the
-local packages through an offline installation and npx.
-Dispatch `release.yml` with publishing off. Check the target, source commit,
-toolchain, archive and executable digests, notices and second-build comparison
-in every manifest. Investigate any `rebuild.identical: false` before approval.
-Compare unmodified executables before release signing. Platform-generated
-metadata, including macOS ad hoc signatures, can affect byte identity.
+Follow the [download verification steps](distribution/README.md#download-and-verify)
+before extracting a release. Check SHA-256 for corruption and use GitHub
+Artifact Attestations to verify the repository, workflow and tag. If you have
+an independently trusted commit, add `--source-digest COMMIT` to the verification
+command. Stop on any mismatch.
 
-Protect release tags and the `releases` environment before authorizing a publish.
-Review changes to workflows and pinned actions. Only the separate tag-gated
-publish job can write releases and [GitHub attestations](https://github.com/actions/attest).
-It checks the exact checksum line including the archive name, compares the
-embedded `SOURCE` with the workflow commit and hashes the archived executable
-against its manifest. It attests all five archives and their sidecars and
-verifies the source revision before upload. Verify downloads against a trusted revision
-using `gh attestation verify FILE --repo mrmtsu/mcms-cli --source-digest COMMIT`
-and the [archive verification steps](migration/guide.md). A checksum alone
-cannot authenticate the publisher. Platform code signing, notarization and
-GitHub attestations are distinct. The local build has no publisher attestation.
-
-Follow the [npm Trusted Publishing setup](migration/npm.md) for the separate
-`npm` environment. Keep registry tokens out of the workflows. Check provenance
-and executable hashes again after publication.
+Maintainers should protect release tags and configure protection rules for the
+[`releases` environment](https://docs.github.com/en/actions/how-tos/deploy/configure-and-manage-deployments/manage-environments)
+before enabling publication. Review pinned actions and run the
+[release rehearsal](distribution/README.md#maintainer-checks) from a clean commit.
+Assembly rejects missing or non-identical rebuilds in that workflow. Only the
+tag-gated [publish job](.github/workflows/release.yml) has release and attestation
+write access. It rechecks the tag and checksums, then attests and verifies each
+file before creating the GitHub Release.

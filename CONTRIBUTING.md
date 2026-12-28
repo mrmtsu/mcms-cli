@@ -1,58 +1,103 @@
 # Contributing to mcms-cli
 
-## Native development
+The Rust package is `mcms-cli`. Its executable is `microcms`. You can build it,
+run the tests and change commands without a microCMS account or a JavaScript runtime.
+Report vulnerabilities through the [private reporting channel](SECURITY.md#report-a-vulnerability).
 
-Install Rust 1.88 or newer, Cargo, rustfmt, Clippy and the platform linker. Use a
-patched stable compiler for releases. No npm install is needed for development.
+## Build from source
+
+Install Git, Rust 1.88 or later, Cargo and a native C compiler and linker.
+Use the MSVC toolchain on Windows. From the repository root, build the CLI and
+inspect its command list offline.
 
 ```sh
-rustup component add rustfmt clippy
 cargo fetch --locked
-sh scripts/check.sh
+cargo build --release --locked --bin microcms
+cargo run --release --locked --bin microcms -- spec --json
 ```
 
-On Windows run the script in Git Bash, or run its five Cargo commands directly.
-Tests bind ephemeral loopback ports. On Linux and macOS, `sh scripts/no-node.sh`
-runs the checks offline with only compiler and shell tools on PATH. To opt into
-the pre-push hook, run `git config --local core.hooksPath .githooks` once in a
-clone where it will not displace existing hooks.
+With Cargo's default output directory, the executable is `target/release/microcms`
+or `target/release/microcms.exe`. The `spec` command skips credential lookup.
+Check for exit status 0, `.ok == true` and `.data.jsonContractVersion == 1`.
+For distributable builds use the [native packaging instructions](distribution/README.md#maintainer-checks).
+
+## Run the checks
+
+Install the formatter and linter with `rustup component add rustfmt clippy`.
+Run `sh scripts/check.sh` from the repository root, using Git Bash on Windows.
+You can also run the same checks individually.
+
+```sh
+cargo fmt --all -- --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
+cargo run --locked --quiet --bin generate-skill -- --check
+cargo build --release --locked --bin microcms
+```
+
+Use `sh scripts/check.sh --skip-build` to skip the final release build while
+iterating. On macOS and Linux, `sh scripts/no-node.sh` runs the checks with
+Cargo offline and a restricted tool path after `cargo fetch --locked`.
+The optional [pre-push hook](.githooks/pre-push) runs the full check script.
+Enable it with `git config --local core.hooksPath .githooks` only if this
+clone has no other hooks you need.
 
 ## Change a command
 
-Start a focused branch from main. Keep the JSON types, exit codes and output
-channels stable. Use the command registry in [assets/commands.json](assets/commands.json)
-for arguments, help and spec. Update the corresponding Rust handler and
-the operation policy in [assets/policies.json](assets/policies.json) where applicable.
-Review the workflow definitions in [assets/tasks.json](assets/tasks.json) and
-the [Skill template](assets/skill.md), then run the generator.
+1. Define arguments, help and examples in the [clap command tree](src/args/commands.rs).
+   It also drives shell completion and the [machine-readable spec](src/args/spec.rs).
+   Add the handler to the relevant module and check [dispatch](src/lib.rs).
+2. For a remote mutation, use the shared `write` helper and add an entry to
+   [the operation policies](assets/policies.json). Preview by default and require
+   `--execute` to send a change. Describe any local file effects in the spec.
+3. Test the exit status and both output streams. With `--json`, successes write
+   `ok`, `data` and `meta` to stdout. Failures write `ok`, `error` and `meta` to
+   stderr. A diff with `--exit-code` can report changes with status 1 and
+   `ok: true`. Keep [error recovery](src/error.rs) consistent with the operation.
+4. Review [task guides](assets/tasks.json), the [Skill template](assets/skill.md)
+   and its [reference files](skills/mcms-cli/references/). Regenerate the
+   [Agent Skill](skills/mcms-cli/SKILL.md) and review the diff.
 
 ```sh
 cargo run --locked --bin generate-skill
 cargo run --locked --bin generate-skill -- --check
 ```
 
-Add unit tests for logic and process tests for the user-visible contract. Use
-synthetic values, isolated configuration, fake keychains and loopback HTTP.
-Review the preview first for every write. A successful preview must send
-zero mutation requests. Exercise denial, partial success and lost responses.
-Avoid retrying uncertain writes. Never include real user data or keys in logs,
-fixtures, reports or screenshots.
+## Test without a real service or keychain
 
-The optional [migration comparison](migration/results.md) is the only test
-job that installs the old TypeScript project. Keep that checkout disposable.
-Review any proposed change to [recorded cases](tests/fixtures/contract.json)
-against the original behavior and [test map](migration/test-map.md). Record
-intentional differences in [compatibility.md](migration/compatibility.md).
-Do not regenerate expectations from the implementation being tested.
+Place unit tests next to the code. For process tests, create a fresh
+`tempfile::tempdir()` and use [`common::isolated`](tests/common/mod.rs) with
+`env!("CARGO_BIN_EXE_microcms")` and the temporary directory. This clears
+inherited variables, redirects the working directory, home and configuration,
+overrides the OS credential helper and points both APIs at loopback. A temporary
+home alone still allows access to system credentials.
 
-Before submitting, run the checks and update the English and Japanese
-changelogs for user-facing changes. Describe the motivation, before and after
-examples, security impact, exit codes and verification. Include desktop and
-mobile comparisons for a changed diagram view.
+- Use [auth tests](tests/auth.rs) for fake credential storage and redaction.
+  Use only synthetic keys, domains and records.
+- Follow the [HTTP tests](tests/http.rs) for local servers on ephemeral ports.
+  Verify that previews send zero mutations. Cover rejected writes, partial
+  success and a dropped response after the server receives the request.
+- Use [discovery tests](tests/discovery.rs) for help, spec and cached documents.
+  Use `docs get --offline` with a fixture cache to avoid external requests.
 
-## Packaging
+To refresh the bundled title index, save the [official table of contents](https://document.microcms.io/llms.txt)
+to a temporary file. Run `cargo run --locked --example docs-index -- PATH_TO_FILE`
+and inspect the [index diff](assets/documents.json) for removed pages, changed
+IDs and new categories. Keep article bodies out of the repository.
 
-Use Python 3.12+ and the rust-docs component for packaging. Run
-`python3 scripts/archive.py --rebuild` from a clean commit after the native
-checks and review both digests. Follow the [security procedures](SECURITY.md)
-and [npm guide](migration/npm.md). A real release requires separate approval.
+## Submit a pull request
+
+Run the checks above. For dependency changes, follow the
+[dependency review steps](SECURITY.md#review-dependency-changes).
+Update the English and Japanese READMEs and changelogs for user-facing changes.
+Use the [PR template](.github/PULL_REQUEST_TEMPLATE.md) to describe the change,
+its trade-offs, what you tested and any remaining risks. For visual changes,
+attach before and after screenshots at matching sizes and states. Include
+desktop and mobile when both are affected. Keep screenshots out of Git.
+
+[Native CI](.github/workflows/ci.yml) tests on macOS and Linux for both ARM64
+and x86-64, plus Windows x86-64. It builds and runs each packaged executable,
+checks the combined release files and Homebrew formula syntax, and audits
+dependencies. [Dependency review](.github/workflows/dependency-review.yml)
+also runs on pull requests. Release rehearsal and publication are separate
+manual operations described in the [distribution guide](distribution/README.md).
