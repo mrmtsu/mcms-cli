@@ -1,0 +1,381 @@
+{
+  "startedUtc": "2026-12-28T15:42:38.754890+00:00",
+  "host": "macOS-26.6.2-arm64-arm-64bit-Mach-O",
+  "method": "Before each pair, copy only the executable from measurements.json to a new temporary directory with shutil.copyfile, set mode 0755, verify SHA256. TS copies the Node runtime, reuses the isolated JS entry and dependencies without keytar. Each process uses scripts/benchmark.py environment, measure and valid on --help. No copies or hashing within timed intervals. Order rotated left by round, pairs run consecutively, OS caches untouched.",
+  "samples": {
+    "ts": {
+      "new": [
+        {
+          "ms": 1133.285083,
+          "rssBytes": 75612160
+        },
+        {
+          "ms": 850.782417,
+          "rssBytes": 75350016
+        },
+        {
+          "ms": 939.199167,
+          "rssBytes": 75530240
+        },
+        {
+          "ms": 834.062584,
+          "rssBytes": 75481088
+        },
+        {
+          "ms": 835.925583,
+          "rssBytes": 75415552
+        },
+        {
+          "ms": 948.989417,
+          "rssBytes": 75431936
+        },
+        {
+          "ms": 848.144042,
+          "rssBytes": 75595776
+        },
+        {
+          "ms": 842.395791,
+          "rssBytes": 75464704
+        },
+        {
+          "ms": 907.327709,
+          "rssBytes": 75497472
+        },
+        {
+          "ms": 840.372166,
+          "rssBytes": 75726848
+        },
+        {
+          "ms": 843.653417,
+          "rssBytes": 75743232
+        },
+        {
+          "ms": 927.397958,
+          "rssBytes": 75644928
+        }
+      ],
+      "same": [
+        {
+          "ms": 61.088916,
+          "rssBytes": 75464704
+        },
+        {
+          "ms": 70.716334,
+          "rssBytes": 75710464
+        },
+        {
+          "ms": 58.947875,
+          "rssBytes": 75710464
+        },
+        {
+          "ms": 58.364042,
+          "rssBytes": 75808768
+        },
+        {
+          "ms": 59.9575,
+          "rssBytes": 75628544
+        },
+        {
+          "ms": 59.335333,
+          "rssBytes": 75612160
+        },
+        {
+          "ms": 58.866708,
+          "rssBytes": 75792384
+        },
+        {
+          "ms": 59.712666,
+          "rssBytes": 75759616
+        },
+        {
+          "ms": 59.533625,
+          "rssBytes": 75448320
+        },
+        {
+          "ms": 63.524167,
+          "rssBytes": 75579392
+        },
+        {
+          "ms": 58.630791,
+          "rssBytes": 75546624
+        },
+        {
+          "ms": 57.170542,
+          "rssBytes": 75726848
+        }
+      ]
+    },
+    "compat": {
+      "new": [
+        {
+          "ms": 401.522833,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 160.760875,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 201.710459,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 198.278417,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 157.97475,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 198.759958,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 198.296917,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 154.771208,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 196.542958,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 200.244,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 158.193083,
+          "rssBytes": 3014656
+        },
+        {
+          "ms": 198.033417,
+          "rssBytes": 3014656
+        }
+      ],
+      "same": [
+        {
+          "ms": 7.51575,
+          "rssBytes": 3014656
+        },
+        {
+          "ms": 7.5675,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 4.773292,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 5.139334,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 7.812708,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 5.851125,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 8.015875,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 7.493292,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 7.136625,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 5.440042,
+          "rssBytes": 3047424
+        },
+        {
+          "ms": 6.015459,
+          "rssBytes": 3031040
+        },
+        {
+          "ms": 7.388958,
+          "rssBytes": 3047424
+        }
+      ]
+    },
+    "native": {
+      "new": [
+        {
+          "ms": 365.147083,
+          "rssBytes": 3653632
+        },
+        {
+          "ms": 251.112458,
+          "rssBytes": 3637248
+        },
+        {
+          "ms": 199.610167,
+          "rssBytes": 3620864
+        },
+        {
+          "ms": 150.773292,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 150.552208,
+          "rssBytes": 3670016
+        },
+        {
+          "ms": 188.347458,
+          "rssBytes": 3670016
+        },
+        {
+          "ms": 151.31925,
+          "rssBytes": 3653632
+        },
+        {
+          "ms": 152.952375,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 190.584333,
+          "rssBytes": 3588096
+        },
+        {
+          "ms": 151.205625,
+          "rssBytes": 3588096
+        },
+        {
+          "ms": 152.4715,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 190.845875,
+          "rssBytes": 3588096
+        }
+      ],
+      "same": [
+        {
+          "ms": 7.678541,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 7.741208,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 7.14,
+          "rssBytes": 3620864
+        },
+        {
+          "ms": 7.3965,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 8.064125,
+          "rssBytes": 3588096
+        },
+        {
+          "ms": 6.324,
+          "rssBytes": 3588096
+        },
+        {
+          "ms": 7.233875,
+          "rssBytes": 3588096
+        },
+        {
+          "ms": 7.412834,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 4.97725,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 7.546833,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 7.900417,
+          "rssBytes": 3604480
+        },
+        {
+          "ms": 6.385833,
+          "rssBytes": 3620864
+        }
+      ]
+    }
+  },
+  "summary": {
+    "ts": {
+      "new": {
+        "ms": {
+          "median": 849.4632295,
+          "p95": 1133.285083
+        },
+        "rssBytes": {
+          "median": 75513856.0,
+          "p95": 75743232
+        }
+      },
+      "same": {
+        "ms": {
+          "median": 59.434478999999996,
+          "p95": 70.716334
+        },
+        "rssBytes": {
+          "median": 75669504.0,
+          "p95": 75808768
+        }
+      }
+    },
+    "compat": {
+      "new": {
+        "ms": {
+          "median": 198.155917,
+          "p95": 401.522833
+        },
+        "rssBytes": {
+          "median": 3039232.0,
+          "p95": 3047424
+        }
+      },
+      "same": {
+        "ms": {
+          "median": 7.2627915000000005,
+          "p95": 8.015875
+        },
+        "rssBytes": {
+          "median": 3031040.0,
+          "p95": 3047424
+        }
+      }
+    },
+    "native": {
+      "new": {
+        "ms": {
+          "median": 170.6499165,
+          "p95": 365.147083
+        },
+        "rssBytes": {
+          "median": 3612672.0,
+          "p95": 3670016
+        }
+      },
+      "same": {
+        "ms": {
+          "median": 7.404667,
+          "p95": 8.064125
+        },
+        "rssBytes": {
+          "median": 3604480.0,
+          "p95": 3620864
+        }
+      }
+    }
+  }
+}
