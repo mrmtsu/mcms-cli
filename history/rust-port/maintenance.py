@@ -1,7 +1,7 @@
 """Historical repository inventory for the Rust port. Python 3.11+ and Git only.
 
-From the repository root, with all three commits available locally:
-    python3 maintenance.py <native-commit> > maintenance.json
+From the repository root, with all three commits available locally, run
+    python3 history/rust-port/maintenance.py 6a64b17
 Or use --repo /path/to/microcms-cli. No checkout, install, build or network required.
 The two earlier revisions are immutable. The third is resolved once, before counting.
 """

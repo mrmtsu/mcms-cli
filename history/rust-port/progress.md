@@ -19,6 +19,7 @@
 3. **配布**。Windows の先行 CI 成果物から `VCRUNTIME140.dll` への依存を確認し、静的 CRT と ZIP 内の依存検査を追加した。PowerShell の展開先は毎回新しい場所にする。配布用の再ビルドが一致しなければ公開ジョブに進まない。[配布試験](../../scripts/test_archive.py)
 4. **隔離と再確認**。実キーチェーンを無効にした上で CLI の成功・失敗両方を検証。macOS ARM64 では Node を PATH に含めず 131 件が成功し、明示的なプレビューを含む README の例など 30 通りの JSON 出力を合成データで確認した。Rust 1.88.0 と 1.101.0 の fmt と Clippy が通過。RustSec の 1,695 件のアドバイザリとロック内の外部 179 件のライセンスを検査した。
 5. **配布経路**。ローカル HTTP で GitHub のリリース応答を模擬し、隔離した mise 2026.11.4 に実際の macOS ARM64 用アーカイブをバージョン指定で導入。実行ファイルの SHA-256、Skill、`spec --json` の版を照合して削除した。公開 URL と実際の来歴証明は未発行。
+6. **Homebrew**。CI が生成した Formula を Homebrew の Formulary で読み込み、SimulateSystem で macOS と Linux の ARM64 と Intel を指定した。4 通りの URL と実アーカイブの SHA-256 が一致した。Tap への追加やインストールは行っていない。
 
 ## 公開時に残る作業
 
