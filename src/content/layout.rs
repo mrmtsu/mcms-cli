@@ -113,15 +113,15 @@ pub(super) struct Manifest {
 }
 
 impl Manifest {
-    pub fn new(endpoint: &str) -> Self {
+    pub fn new(endpoint: &str, service: &str) -> Self {
         Self {
             records: IndexMap::new(),
-            headers: json!({"formatVersion":"managed-json/v2","endpoint":endpoint,"pulledAt":null,"schemaPath":format!("schema/{endpoint}.json")}),
+            headers: json!({"formatVersion":"managed-json/v2","serviceDomain":service,"endpoint":endpoint,"pulledAt":null,"schemaPath":format!("schema/{endpoint}.json")}),
         }
     }
 
-    fn load(paths: &Layout) -> Result<Self> {
-        let mut manifest = Self::new(&paths.endpoint);
+    fn load(paths: &Layout, service: &str) -> Result<Self> {
+        let mut manifest = Self::new(&paths.endpoint, service);
         if !paths.manifest.try_exists()? {
             return Ok(manifest);
         }
@@ -145,6 +145,11 @@ impl Manifest {
                 "expected managed-json/v2. Pull into a new directory and review local changes before copying any records.",
             ));
         }
+        if raw["serviceDomain"] != service {
+            return Err(invalid(
+                "service domain mismatch. Check the selected profile and pull to a separate directory.",
+            ));
+        }
         if raw["endpoint"] != manifest.headers["endpoint"] {
             return Err(invalid("unexpected endpoint"));
         }
@@ -166,8 +171,13 @@ impl Manifest {
                 return Err(invalid(&format!("duplicate record id: {id}")));
             }
             let file = format!("records/{id}.json");
-            if entry.get("file").is_some_and(|path| path != &file) {
+            if entry["file"] != file {
                 return Err(invalid(&format!("unexpected file for record: {id}")));
+            }
+            if !entry["sha256"].as_str().is_some_and(|digest| {
+                digest.len() == 64 && digest.bytes().all(|b| b.is_ascii_hexdigit())
+            }) {
+                return Err(invalid(&format!("invalid sha256 for record: {id}")));
             }
             manifest.records.insert(
                 id.into(),
@@ -271,8 +281,8 @@ impl Layout {
         }
     }
 
-    pub fn load(&self) -> Result<(Manifest, Vec<Local>)> {
-        let manifest = Manifest::load(self)?;
+    pub fn load(&self, service: &str) -> Result<(Manifest, Vec<Local>)> {
+        let manifest = Manifest::load(self, service)?;
         let mut records = vec![];
         for (dir, name) in [(&self.records, "records"), (&self.deletions, "deletions")] {
             let entries = match fs::read_dir(dir) {
@@ -358,7 +368,7 @@ mod tests {
     fn layout_roundtrip_and_manifest_updates() {
         let root = tempfile::tempdir().unwrap();
         let paths = Layout::new(root.path().to_str().unwrap(), "notes").unwrap();
-        let mut manifest = Manifest::new("notes");
+        let mut manifest = Manifest::new("notes", "mock");
         let data = json!({"title":"note-1"});
         manifest.upsert("1", &data, &json!({"updatedAt":"2026-03-10T00:00:00.000Z"}));
         paths.save_record("1", &data, None).unwrap();
@@ -367,7 +377,7 @@ mod tests {
             .unwrap();
         fs::write(paths.deletions.join("2.json"), b"{}").unwrap();
         manifest.save(&paths, "2026-03-12T00:00:00.000Z").unwrap();
-        let (mut loaded, records) = paths.load().unwrap();
+        let (mut loaded, records) = paths.load("mock").unwrap();
         assert_eq!(records.len(), 3);
         assert_eq!(loaded.records.len(), 1);
         assert_eq!(
@@ -410,9 +420,9 @@ mod tests {
                 .save_record("other", &json!({}), Some("local"))
                 .is_err()
         );
-        assert_eq!(paths.load().unwrap().1.len(), 2);
+        assert_eq!(paths.load("mock").unwrap().1.len(), 2);
         fs::create_dir(&paths.manifest).unwrap();
-        assert!(paths.load().is_err());
+        assert!(paths.load("mock").is_err());
         #[cfg(unix)]
         {
             std::os::unix::fs::symlink(root.path().join("notes"), root.path().join("alias"))

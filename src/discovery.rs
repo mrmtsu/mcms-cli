@@ -1,4 +1,4 @@
-use crate::{Ctx, Error, Output, Result, SPEC, confirm, documents, integer};
+use crate::{Ctx, Error, Output, Result, args, confirm, documents, integer};
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -84,9 +84,10 @@ pub fn skill() -> String {
         .collect::<Vec<_>>()
         .join("\n\n");
     let template = concat!(include_str!("../assets/skill.md"), "\n");
+    let spec = args::spec();
     for line in template.lines().filter_map(|s| s.strip_prefix("microcms ")) {
         assert!(
-            SPEC["commands"]
+            spec["commands"]
                 .as_array()
                 .unwrap()
                 .iter()
@@ -180,7 +181,7 @@ fn search(ctx: &Ctx) -> Result<Value> {
     let limit = integer("limit", ctx.get("limit"), Some(1), Some(50))?.unwrap_or(10) as usize;
     let mut hits = vec![];
     if scope != "docs" {
-        for c in SPEC["commands"].as_array().unwrap() {
+        for c in args::spec()["commands"].as_array().unwrap() {
             let title = format!("microcms {}", text(&c["path"]));
             let mut recs = vec![title.clone()];
             recs.extend(
@@ -254,7 +255,7 @@ fn search(ctx: &Ctx) -> Result<Value> {
 }
 pub fn run(ctx: &Ctx) -> Result<Output> {
     Ok(Output::new(match ctx.path.as_str() {
-        "spec" => SPEC.clone(),
+        "spec" => args::spec(),
         "task list" => {
             json!({"tasks":TASKS.iter().map(catalog).collect::<Vec<_>>(),"total":TASKS.len()})
         }

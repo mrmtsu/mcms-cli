@@ -4,7 +4,7 @@
 
 1. Check `microcms auth status --json` and `microcms config doctor --json`.
 2. Confirm the service, endpoint, IDs, credential source and permission to write.
-3. Save a backup and read the schema. Validate each payload.
+3. Save a backup and read the schema. Use `validate` on full records. For partial updates, check the supplied fields with `content update --dry-run` and inspect the validation warnings.
 4. Preview with `--dry-run`. Require exit code 0 and `.ok == true` at every step.
 5. Review the normalized payload, risk and confirmation fields. Only for an
    authorized operation, replace `--dry-run` with `--execute` in the reviewed command.
@@ -20,7 +20,8 @@ microcms content export blogs --out backup.json --json
 microcms schema pull --out schema.json --json
 microcms validate blogs --file payload.json --json
 microcms content create blogs --file payload.json --dry-run --json
-microcms content update blogs post-1 --file payload.json --dry-run --json
+microcms api info blogs --json
+microcms content update blogs post-1 --file changes.json --dry-run --json
 ```
 
 Before deletion or unpublishing, check references. Before deleting media, inspect

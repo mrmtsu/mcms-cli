@@ -69,16 +69,6 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
             | "content snapshot diff"
     ) || ctx.has("snapshot")
         || (ctx.has("schema") && ctx.path != "types sync")
-        || (!ctx.has("execute")
-            && matches!(
-                ctx.path.as_str(),
-                "api create"
-                    | "media upload"
-                    | "media delete"
-                    | "content delete"
-                    | "content status set"
-                    | "content created-by set"
-            ))
     {
         return Ok(());
     }
@@ -132,6 +122,19 @@ pub fn resolve(ctx: &mut Ctx) -> Result<()> {
             ));
         }
         ctx.service_domain = Some(domain);
+    }
+    if !ctx.has("execute")
+        && matches!(
+            ctx.path.as_str(),
+            "api create"
+                | "media upload"
+                | "media delete"
+                | "content delete"
+                | "content status set"
+                | "content created-by set"
+        )
+    {
+        return Ok(());
     }
     let (key, source) = if ctx.has("api-key-stdin") {
         if std::io::stdin().is_terminal() {

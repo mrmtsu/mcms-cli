@@ -91,11 +91,13 @@ fn record(value: Value, endpoint: &str, id: &str) -> Result<Value> {
 }
 
 fn fetch_record(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Value> {
-    record(
-        req.track(client::get_content(ctx, endpoint, id, &json!({}))?),
-        endpoint,
-        id,
-    )
+    let value = req.track(client::get_content(ctx, endpoint, id, &json!({}))?);
+    if value["id"].as_str() != Some(id) {
+        return Err(api_error(format!(
+            "Response id does not match {endpoint}/{id}. Local files were left unchanged."
+        )));
+    }
+    Ok(value)
 }
 
 fn remote(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Option<Value>> {
@@ -139,7 +141,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     for name in targets {
         let paths = Layout::new(out, &name)?;
         let info = fetch_schema(ctx, &name, &mut requests)?;
-        let (existing, locals) = paths.load()?;
+        let (existing, locals) = paths.load(ctx.service_domain.as_deref().unwrap_or_default())?;
         let time = now();
         let records: Vec<_> = if full {
             let mut page = requests.track(list_all(ctx, &name, &json!({}))?);
@@ -158,7 +160,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
         };
         let count = records.len();
         let mut incoming = IndexMap::with_capacity(count);
-        let mut manifest = Manifest::new(&name);
+        let mut manifest = Manifest::new(&name, ctx.service_domain.as_deref().unwrap_or_default());
         for item in &records {
             let id = nonempty(&item["id"]).ok_or_else(|| {
                 api_error(format!(
@@ -181,7 +183,23 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                     )));
                 }
             }
-        } else {
+        }
+        for local in &locals {
+            if incoming.contains_key(local.id.as_str())
+                && !local.payload.as_ref().is_some_and(|payload| {
+                    existing
+                        .records
+                        .get(&local.id)
+                        .is_some_and(|entry| entry["sha256"] == layout::hash(payload))
+                })
+            {
+                return Err(Error::invalid(format!(
+                    "Pull would overwrite local changes to {name}/{}. Review them or pull into a new directory.",
+                    local.id
+                )));
+            }
+        }
+        if !full {
             manifest.records = existing.records
         }
         paths.save_schema(&info)?;
@@ -360,7 +378,7 @@ impl Plan {
         Ok(())
     }
 
-    fn summary(&self) -> Value {
+    fn summary(&self, force: bool) -> Value {
         let count = |action| {
             self.items
                 .iter()
@@ -369,7 +387,7 @@ impl Plan {
         };
         let counts = json!({"create":count(Action::Create),"update":count(Action::Update),"delete":count(Action::Delete),
             "conflicts":self.items.iter().filter(|i|i.conflict).count(),
-            "failed":self.items.iter().filter(|i|!i.ok()||i.conflict).count()});
+            "failed":self.items.iter().filter(|i|!i.ok()||i.conflict && !force).count()});
         json!({"endpoint":self.paths.endpoint,"counts":counts,"records":self.items.iter().map(Item::render).collect::<Vec<_>>()})
     }
 }
@@ -477,8 +495,14 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     let mut plans = vec![];
     for name in names {
         let paths = Layout::new(dir, &name)?;
+        if !paths.manifest.is_file() {
+            return Err(Error::invalid(format!(
+                "Missing managed manifest for {name}. Pull into a new directory before planning changes."
+            )));
+        }
         let schema = fetch_schema(ctx, &name, &mut req)?;
-        let (manifest, mut locals) = paths.load()?;
+        let (manifest, mut locals) =
+            paths.load(ctx.service_domain.as_deref().unwrap_or_default())?;
         locals.retain(|l| l.selected(&ids));
         if status {
             summaries.push(sync_status(ctx, &paths, &manifest, locals, &mut req)?);
@@ -490,7 +514,7 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                 items: vec![],
             };
             plan.verify(ctx, locals, &mut req)?;
-            summaries.push(plan.summary());
+            summaries.push(plan.summary(ctx.has("force")));
             plans.push(plan);
         }
     }
@@ -502,26 +526,25 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     let items = plans.iter().flat_map(|p| &p.items);
     let invalid = items.clone().any(|item| !item.ok());
     let conflict = items.clone().any(|item| item.conflict);
+    let force = ctx.has("force");
     let mut exit = if invalid {
         2
-    } else if conflict {
+    } else if conflict && !force {
         6
     } else {
         0
     };
     data["totalRecords"] = json!(items.count());
-    data["hasFailures"] = json!(exit != 0);
+    data["hasConflicts"] = json!(conflict);
     data["endpoints"] = Value::Array(summaries);
     if ctx.path == "content push" {
         data["execute"] = json!(ctx.has("execute"));
         data["dryRun"] = json!(!ctx.has("execute"));
         data = crate::confirm("content.push", data);
+        data["force"] = json!(force);
+        data["blocked"] = json!(exit != 0);
         if ctx.has("execute") {
-            let force = ctx.has("force");
-            let blocked = invalid || conflict && !force;
-            data["force"] = json!(force);
-            data["blocked"] = json!(blocked);
-            if blocked {
+            if exit != 0 {
                 data["execution"] = json!({"attempted":0,"succeeded":0,"failed":0,"results":[]});
             } else {
                 let (result, code) = execute(ctx, &mut plans, &mut req);
@@ -530,6 +553,7 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
             }
         }
     }
+    data["hasFailures"] = json!(exit != 0);
     if exit == 0 {
         return Ok(req.done(data));
     }

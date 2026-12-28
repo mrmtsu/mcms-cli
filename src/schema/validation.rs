@@ -35,7 +35,13 @@ fn issue(code: &str, key: &str, reason: String, expected: &str, actual: Value) -
 
 fn mismatch(field: &Value, value: &Value) -> Option<(&'static str, &'static str)> {
     // Single selects allow either representation even with a string type hint.
-    if kind(&field["kind"]) == "select" && !multiple(field) {
+    if kind(&field["kind"]) == "select" {
+        if multiple(field) {
+            let valid = value
+                .as_array()
+                .is_some_and(|items| items.iter().all(Value::is_string));
+            return (!valid).then_some(("string[]", "array of strings"));
+        }
         let valid = value.is_string()
             || value
                 .as_array()

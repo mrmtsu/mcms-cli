@@ -92,6 +92,7 @@ enum Reply {
     Truncate,
     Timeout,
     Redirect,
+    InvalidBody(&'static str),
     EchoKey,
     EchoRequestId,
     Media,
@@ -114,6 +115,7 @@ impl Reply {
                 format!("Location: {redirect}/unexpected\r\n"),
                 "{}".to_owned(),
             ),
+            Self::InvalidBody(body) => (200, String::new(), body.into()),
             Self::EchoKey => (
                 400,
                 String::new(),
@@ -616,4 +618,17 @@ fn incomplete_media_scans_never_mark_an_asset_safe_to_delete() {
     assert_eq!(data["summary"]["unknown"], 1);
     assert_eq!(data["summary"]["unreferenced"], 0);
     assert_eq!(data["unreferencedCandidates"][0]["status"], "unknown");
+}
+
+#[test]
+fn unexpected_success_bodies_are_not_accepted_as_content_or_replayed() {
+    for invalid in ["", "{", "null", "<html>private text</html>"] {
+        let response = Reply::InvalidBody(invalid);
+        let failed = execute(CREATE, &[OK, response], 1);
+        assert_eq!(failed.json["error"]["outcome"], "unknown");
+        assert_eq!(failed.json["error"]["safeToRepeat"], false);
+        assert!(!failed.stderr.contains("private text"));
+        let read = run(&["content", "get", "notes", "a"], &[response], 1);
+        assert_eq!(read.json["error"]["safeToRepeat"], true);
+    }
 }

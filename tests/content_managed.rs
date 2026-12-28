@@ -92,6 +92,8 @@ fn invalid_manifest_cannot_turn_an_update_into_a_create() {
         ("/endpoint", json!("posts")),
         ("/formatVersion", json!("managed-json/v1")),
         ("/totalCount", json!(0)),
+        ("/serviceDomain", json!("another-service")),
+        ("/records/0/sha256", json!("broken")),
     ] {
         let mut broken = original.clone();
         *broken.pointer_mut(key).unwrap() = value;
@@ -295,5 +297,83 @@ fn local_writeback_failure_after_create_preserves_both_files() {
     assert_eq!(
         store["endpoints"]["notes"]["mock-created-11"]["title"],
         "new"
+    );
+}
+
+#[test]
+fn force_preview_and_execution_agree_on_stale_timestamps() {
+    let s = Sandbox::pulled();
+    let mut remote = s.read("store.json");
+    remote["endpoints"]["notes"]["a"]["updatedAt"] = json!("2026-11-01T00:00:00.000Z");
+    s.save("store.json", &remote);
+    s.save("managed/notes/records/a.json", &json!({"title":"local"}));
+    let mut args = vec![
+        "push",
+        "notes",
+        "--dir",
+        "managed",
+        "--id",
+        "a",
+        "--dry-run",
+    ];
+    assert_eq!(s.run(&args, 6)["blocked"], true);
+    args.push("--force");
+    let plan = s.run(&args, 0);
+    assert_eq!(plan["hasConflicts"], true);
+    assert_eq!(plan["blocked"], false);
+    assert_eq!(plan["hasFailures"], false);
+    assert_eq!(plan["endpoints"][0]["counts"]["conflicts"], 1);
+    assert_eq!(plan["endpoints"][0]["counts"]["failed"], 0);
+    assert_eq!(s.read("store.json"), remote);
+    args[6] = "--execute";
+    let result = s.run(&args, 0);
+    assert_eq!(result["execution"]["succeeded"], 1);
+    assert_eq!(result["endpoints"], plan["endpoints"]);
+    assert_eq!(
+        s.read("store.json")["endpoints"]["notes"]["a"]["title"],
+        "local"
+    );
+}
+
+#[test]
+fn mismatched_response_id_cannot_replace_a_record() {
+    let s = Sandbox::pulled();
+    let path = "managed/notes/records/a.json";
+    let before = s.read(path);
+    let manifest = s.read("managed/notes/_manifest.json");
+    let mut remote = s.read("store.json");
+    remote["endpoints"]["notes"]["a"]["id"] = json!("unrelated");
+    s.save("store.json", &remote);
+    let result = s.invoke(&["pull", "notes", "--out", "managed", "--id", "a"]);
+    assert_eq!(result.status.code(), Some(1));
+    assert_eq!(
+        serde_json::from_slice::<Value>(&result.stderr).unwrap()["ok"],
+        false
+    );
+    assert_eq!(s.read(path), before);
+    assert_eq!(s.read("managed/notes/_manifest.json"), manifest);
+}
+
+#[test]
+fn pull_protects_edits_and_a_lost_manifest_never_turns_an_update_into_a_create() {
+    let s = Sandbox::pulled();
+    let record = "managed/notes/records/a.json";
+    s.save(record, &json!({"title":"edited"}));
+    let manifest = "managed/notes/_manifest.json";
+    let before = s.read(manifest);
+    s.assert_rejected(
+        &["pull", "notes", "--id", "a", "--out", "managed"],
+        "overwrite local changes",
+    );
+    assert_eq!(s.read(manifest), before);
+    assert_eq!(s.read(record)["title"], "edited");
+    fs::rename(s.dir().join(manifest), s.dir().join("saved-manifest.json")).unwrap();
+    s.assert_rejected(
+        &["push", "notes", "--dir", "managed", "--dry-run"],
+        "manifest",
+    );
+    s.assert_rejected(
+        &["push", "notes", "--dir", "managed", "--execute", "--force"],
+        "manifest",
     );
 }

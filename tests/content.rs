@@ -211,3 +211,28 @@ fn partial_bulk_results_distinguish_skips_from_continued_execution() {
         );
     }
 }
+
+#[test]
+fn non_string_elements_in_multiple_selects_are_rejected_before_import() {
+    let s = Fixture::new();
+    let mut store = s.read("store.json");
+    store["schemas"]["notes"]["apiFields"][1]["multipleSelect"] = json!(true);
+    s.write("store.json", store.clone());
+    s.write("items.json", json!([{"title":"note","state":["a",42]}]));
+    let error = s.run(
+        &[
+            "import",
+            "notes",
+            "--file",
+            "items.json",
+            "--dry-run",
+            "--strict-warnings",
+        ],
+        2,
+    );
+    assert_eq!(
+        error["details"]["items"][0]["issues"][0]["code"],
+        "FIELD_TYPE_MISMATCH"
+    );
+    assert_eq!(s.read("store.json"), store);
+}

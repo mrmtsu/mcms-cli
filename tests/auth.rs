@@ -226,7 +226,14 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
             "Invalid service domain",
         ),
     ] {
-        let error = invoke(&mut home.cli(&args), " \n", 2);
+        // Syntax errors can exit before the parent has a chance to write.
+        // Only the valid stdin option needs input to test whitespace rejection.
+        let input = if args == ["auth", "login", "--api-key-stdin"] {
+            " \n"
+        } else {
+            ""
+        };
+        let error = invoke(&mut home.cli(&args), input, 2);
         assert!(
             error["message"].as_str().unwrap().contains(message),
             "{error}"
@@ -387,4 +394,30 @@ fn login_does_not_replace_symlinks_or_update_the_key_before_refusal() {
     );
     assert!(home.config().is_symlink());
     assert!(!home.path().join("service:mock").exists());
+}
+
+#[test]
+fn blank_selectors_cannot_silently_choose_another_destination() {
+    let home = Home::new();
+    for option in ["--profile", "--service-domain"] {
+        let error = invoke(
+            home.cli(&["content", "delete", "notes", "a", "--dry-run", option, "  "])
+                .env("MICROCMS_SERVICE_DOMAIN", "unexpected"),
+            "",
+            2,
+        );
+        assert_eq!(error["code"], "INVALID_INPUT");
+    }
+    home.ok(&["auth", "profile", "add", "work", "--service-domain", "mock"]);
+    let preview = home.ok(&[
+        "content",
+        "delete",
+        "notes",
+        "a",
+        "--profile",
+        "work",
+        "--dry-run",
+    ]);
+    assert_eq!(preview["profile"], "work");
+    assert_eq!(preview["serviceDomain"], "mock");
 }

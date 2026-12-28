@@ -157,6 +157,9 @@ fn collect(ctx: &mut Ctx, mut command: &Command, mut matches: &ArgMatches) -> Re
         }
         if let Some(value) = matches.get_raw(id).and_then(|mut values| values.next()) {
             let value = value.to_str().expect("argv is UTF-8").to_owned();
+            if value.trim().is_empty() {
+                return Err(Error::invalid(format!("{arg} cannot be blank.")));
+            }
             if arg.is_positional() {
                 ctx.args.push(value);
             } else {

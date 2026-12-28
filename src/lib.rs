@@ -20,7 +20,6 @@ use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
 type Result<T> = std::result::Result<T, Error>;
 
-static SPEC: LazyLock<Value> = LazyLock::new(args::spec);
 static POLICIES: LazyLock<Value> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../assets/policies.json"))
         .expect("invalid operation policies")
@@ -180,7 +179,16 @@ fn run(argv: Vec<String>) -> i32 {
         Ok(None) => {}
     }
     match auth::resolve(&mut ctx).and_then(|_| dispatch(&mut ctx)) {
-        Ok(out) => output::success(&ctx, &out),
+        Ok(mut out) => {
+            if out.data["dryRun"] == true
+                && POLICIES.get(ctx.path.replace(' ', ".")).is_some()
+                && !ctx.has("execute")
+            {
+                out.data["serviceDomain"] = json!(ctx.service_domain);
+                out.data["profile"] = json!(ctx.profile);
+            }
+            output::success(&ctx, &out)
+        }
         Err(err) => output::failure(&ctx, err),
     }
 }

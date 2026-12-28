@@ -150,7 +150,7 @@ Requires confirmation: `yes`
    Risk: `high`, confirmation: `yes`
    Reason: Creates an API and may incur additional charges when --allow-additional-charge is used.
    Note: Use --name/--endpoint/--type when the file contains schema fields without the basic API settings. Add --allow-additional-charge only when the extra charge is intended.
-3. `microcms schema pull --format api-export --endpoints <endpoint> --json`
+3. `microcms api schema inspect <endpoint> --json`
    Risk: `low`, confirmation: `no`
    Note: If creation timed out, check here first whether the API was created before retrying.
 
@@ -178,7 +178,7 @@ Validate and update an existing item while preserving dry-run safety checks.
 Risk: `medium`
 Requires confirmation: `no`
 
-1. `microcms validate <endpoint> --file <payload.json> --json`
+1. `microcms api info <endpoint> --json`
    Risk: `low`, confirmation: `no`
 2. `microcms content update <endpoint> <id> --file <payload.json> --dry-run --json`
    Risk: `medium`, confirmation: `no`

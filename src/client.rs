@@ -248,21 +248,28 @@ fn request(
             };
             let id = header("x-request-id").map(|id| id.replace(key, "[redacted]"));
             retry = header("retry-after").as_deref().and_then(retry_after);
-            (status, id, res.text())
+            (status, id, res.bytes())
         }) {
             Ok((_, _, Err(e))) => network(e, ctx, read),
-            Ok((status, id, Ok(text))) => {
-                let mut data = if text.is_empty() {
-                    json!({})
-                } else {
-                    serde_json::from_str(&text).unwrap_or_else(|_| json!({"raw":text}))
-                };
+            Ok((status, id, Ok(bytes))) => {
                 if (200..300).contains(&status) {
-                    return Ok(Output::with_id(
-                        if data.is_null() { json!({}) } else { data },
-                        id,
-                    ));
+                    if status == 204 && !read {
+                        return Ok(Output::with_id(json!({}), id));
+                    }
+                    let data: Value = serde_json::from_slice(&bytes)
+                        .ok()
+                        .filter(|value: &Value| value.is_object() || value.is_array())
+                        .ok_or_else(|| {
+                            Error::http(
+                                status,
+                                "Expected a JSON object or array from microCMS.",
+                                json!({"status":status,"requestId":id}),
+                                read,
+                            )
+                        })?;
+                    return Ok(Output::with_id(data, id));
                 }
+                let mut data = serde_json::from_slice::<Value>(&bytes).unwrap_or_default();
                 if !data.is_object() {
                     data = json!({"body":data})
                 }
