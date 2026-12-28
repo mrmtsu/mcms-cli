@@ -1,0 +1,151 @@
+# ネイティブ版の配布
+
+[English](README.md) · [プロジェクトの README](../README.ja.md)
+
+正式な配布先は [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) です。
+以下のダウンロード手順はネイティブ版公開後に利用できます。対象タグの添付ファイルを
+確認してください。公開前は[手元でビルド](../CONTRIBUTING.md)できます。
+実行に必要なファイルは `microcms`（Windows では `microcms.exe`）だけです。
+
+## ダウンロードと検証
+
+ファイル名は `mcms-cli-<version>-<target>.<拡張子>`、タグ名は先頭に `v` を付けた形式です。
+各アーカイブには `.sha256` と `.json` が付属します。JSON にはコミット、コンパイラ、
+ロックファイルと実行ファイルのハッシュ、サイズ、再ビルド結果を記録します。
+
+| OS | CPU | ターゲット | 拡張子 |
+| --- | --- | --- | --- |
+| macOS | Apple Silicon | `aarch64-apple-darwin` | `tar.gz` |
+| macOS | Intel | `x86_64-apple-darwin` | `tar.gz` |
+| Linux | ARM64 | `aarch64-unknown-linux-musl` | `tar.gz` |
+| Linux | x86-64 | `x86_64-unknown-linux-musl` | `tar.gz` |
+| Windows | x86-64 | `x86_64-pc-windows-msvc` | `zip` |
+
+macOS と Linux では `uname -sm` で環境を確認して `target` を選びます。
+以下は認証済みの [GitHub CLI](https://cli.github.com/manual/gh_attestation_verify) で
+最新安定版を取得する例です。空のディレクトリで実行してください。プレリリースや
+特定の版を選ぶ場合は `tag` に対象タグを直接指定します。
+検証が失敗したら中断してください。チェックサムで破損を、アテステーションで
+配布元リポジトリ、ワークフロー、タグと配布ファイルの対応を確認します。
+
+```sh
+set -eu
+target=aarch64-apple-darwin
+repo=mrmtsu/mcms-cli
+tag=$(gh release view --repo "$repo" --json tagName --jq .tagName)
+file="mcms-cli-${tag#v}-$target.tar.gz"
+gh release download "$tag" --repo "$repo" -p "$file" -p "$file.sha256"
+gh attestation verify "$file" --repo "$repo" --source-ref "refs/tags/$tag" \
+  --signer-workflow "$repo/.github/workflows/release.yml"
+shasum -a 256 "$file" | cmp - "$file.sha256"
+tar -xzf "$file"
+mkdir -p "$HOME/.local/bin"
+install -m 755 microcms "$HOME/.local/bin/microcms"
+"$HOME/.local/bin/microcms" --version
+```
+
+Linux では `shasum -a 256` を `sha256sum` に置き換えられます。
+`~/.local/bin` に `PATH` を通してください。更新時は別の空ディレクトリで手順を繰り返し、
+自分で配置した実行ファイルだけを上書きします。アンインストール時は
+`~/.local/bin/microcms` を削除してください。
+
+Windows では同じタグから ZIP と `.sha256` を取得します。ダウンロード先で PowerShell を開き、
+例のバージョンを実際の値に置き換えてから検証と展開を行います。
+
+```powershell
+$version = "0.13.0"
+$file = "mcms-cli-$version-x86_64-pc-windows-msvc.zip"
+gh attestation verify $file --repo mrmtsu/mcms-cli --source-ref "refs/tags/v$version" --signer-workflow mrmtsu/mcms-cli/.github/workflows/release.yml
+if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed" }
+$sha = (Get-FileHash -Algorithm SHA256 $file).Hash
+if ((Get-Content -Raw "$file.sha256").Trim() -ne "$sha  $file") { throw "Checksum mismatch" }
+Expand-Archive $file -DestinationPath .\verified
+.\verified\microcms.exe --version
+```
+
+検証した実行ファイルをユーザーの `PATH` に含まれるディレクトリへコピーします。
+更新時はそのファイルを差し替え、アンインストール時は削除します。
+全環境で `SOURCE`、ライセンス、任意で利用できる `skills/mcms-cli/` が付属します。
+`SKILL.md` と参照ファイルはまとめて配置してください。
+実行ファイルを削除してもプロファイルや認証情報は残ります。
+
+## mise
+
+[mise](https://mise.jdx.dev/dev-tools/backends/github.html) を有効にしてリポジトリ名を
+指定します。バージョンを省略する場合は対応ファイルを含む安定版の公開が必要です。
+
+```sh
+mise use -g github:mrmtsu/mcms-cli
+mise which microcms
+microcms --version
+mise upgrade --global github:mrmtsu/mcms-cli
+mise unuse -g github:mrmtsu/mcms-cli
+```
+
+末尾の2行はそれぞれグローバル設定の更新と解除です。版を固定するには
+`mise use -g github:mrmtsu/mcms-cli@<version>` の `<version>` を先頭の `v` を除いた
+バージョンに置き換えます。固定した版の更新時は改めて版を指定します。
+プロジェクト側の設定が優先される場合があります。Skill はインストールされた
+実行ファイルと同じディレクトリの `skills/mcms-cli/` にあります。
+
+## Homebrew
+
+配布用の [Tap](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) は未公開です。
+`mrmtsu/homebrew-tap` に Formula が公開された後は、導入に
+`brew install mrmtsu/tap/mcms-cli`、更新に `brew upgrade mrmtsu/tap/mcms-cli`、
+削除に `brew uninstall mrmtsu/tap/mcms-cli` を使います。
+Formula は同じリリースの実行ファイルを使い、Skill を
+`$(brew --prefix mcms-cli)/share/mcms-cli/skills/mcms-cli/` に配置します。
+このリポジトリに Tap 用の認証情報を登録する必要はありません。
+
+## メンテナー向けの検証手順
+
+- Python 3.11 以上で `python3 -B scripts/test_archive.py` を実行します。両アーカイブ形式、
+  改ざんの拒否、配布一覧、Homebrew の4つの URL をオフラインで検査します。
+  任意で macOS または Linux から `python3 -B scripts/test_mise.py` を実行すると、
+  一時 HOME とループバック上の模擬サーバーで手元の mise を検証できます。
+  導入・更新・削除のほか、glibc と musl の Linux を含む7環境で `mise lock` が選ぶ
+  URL とチェックサムを確認します。mise 2026.11.4 で検証済みです。
+- 未コミットの変更がない状態で `cargo fetch --locked` と
+  `rustup component add rust-docs` を実行します。Ubuntu は `musl-tools` と `binutils`
+  を導入し、`rustup target add "$(uname -m)-unknown-linux-musl"` も実行します。
+  各環境で `python3 scripts/archive.py --rebuild` を実行して `artifacts/` を確認します。
+  独立した2つのディレクトリでビルドし、パスとアーカイブのメタデータを正規化します。
+  展開した実行ファイルは空の `PATH` と隔離した認証環境でテストします。
+  再現性の検証範囲は同一ランナー・ツールチェーン内です。リンカー、SDK、コンパイラの
+  バージョンが異なるとバイト列が変わる場合があります。
+- **Native archives** の **publish** をオフにしたまま実行すれば、公開せずに全環境を
+  検証できます。読み取り専用のジョブで5種類のアーカイブと内容物、コミット、
+  付属ファイル、ロックファイル、実行ファイルのハッシュ、再ビルドの一致を確認します。
+  手元でまとめて検証する場合は5組各3ファイルを空のディレクトリに配置して
+  `python3 -B scripts/release.py --artifacts DIR --require-rebuild` を実行します。
+- 公開時は既存の `v<package.version>` タグに同じワークフローを指定し、**publish** と
+  保護された `releases` 環境を使用します。書き込み権限を持つ公開ジョブだけが
+  タグと検証済み一覧のハッシュを再照合し、全配布ファイルにアテステーションを発行して
+  検証します。公開物には `SHA256SUMS` を含みます。タグにハイフンがある版はプレリリースです。
+- 安定版では同じ実行の `release-index` を取得します。`SHA256SUMS` とアテステーションを
+  検証した公開物の一覧を照合し、`Formula/mcms-cli.rb` 内の URL と SHA-256 を4組とも
+  確認した上で Tap に提出します。Tap 側で `brew audit --strict mrmtsu/tap/mcms-cli`、
+  インストール、`brew test mrmtsu/tap/mcms-cli` を行います。
+  このワークフローから Tap の作成や書き込みは行いません。
+
+## 設計上の判断
+
+[ripgrep](https://github.com/BurntSushi/ripgrep/blob/master/.github/workflows/release.yml) と
+[fd](https://github.com/sharkdp/fd/blob/master/.github/workflows/CICD.yml) を参考に、
+ターゲットごとのアーカイブにまとめました。ファイル名にリポジトリ名とターゲットを
+含めると [mise の判定処理](https://github.com/jdx/mise/blob/main/src/backend/asset_matcher.rs)
+が OS と CPU を識別でき、実行コマンドは `microcms` を保てます。
+5環境のビルドと1つの [Formula](https://docs.brew.sh/Formula-Cookbook) に絞り、
+別レジストリの運用、独自インストーラー、
+[配布フレームワーク](https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/homebrew.md)
+の追加による作業の重複を避けています。
+
+Linux は静的リンクで glibc と musl の両環境に配布できます。
+パッケージ作成時に ELF の `INTERP` と `NEEDED` がないことを検査します。
+比較用にコミット `3a8d4ce`、Rust 1.88.0、Debian Bookworm ARM64 で
+`cargo build --locked --offline --release --bin microcms --target <target>` を実行した結果、
+musl は 8,525,496 バイト、GNU は 8,853,800 バイトでした。過去の同一ソースでの比較値です。
+[musl 1.2.5 の著作権表示](musl-COPYRIGHT) は
+[上流の配布物](https://musl.libc.org/releases/musl-1.2.5.tar.gz) から取得しています。
+ツールチェーンの更新時に見直してください。静的リンクしたライブラリの修正を反映するには再ビルドが必要です。

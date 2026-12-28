@@ -14,7 +14,7 @@ body:
     id: steps
     attributes:
       label: Steps to reproduce
-      description: Include concrete CLI commands
+      description: Include commands with synthetic data. Remove API keys, draft keys and private content.
       placeholder: |
         1. microcms ...
         2. microcms ...
@@ -36,4 +36,4 @@ body:
     id: env
     attributes:
       label: Environment
-      description: OS and CPU, CLI version, install method, Node and npm versions for npm installs
+      description: OS and CPU, output of microcms --version, installation method and release asset if applicable

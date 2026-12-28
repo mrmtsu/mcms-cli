@@ -29,38 +29,32 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          pattern: microcms-*
+          pattern: mcms-cli-*
           merge-multiple: true
           path: release
-      - name: Verify archives, source revisions and executable digests
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-index
+          path: index
+      - name: Check the tag and the exact files verified by the read-only job
         working-directory: release
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SUMS: ${{ needs.verify.outputs.sums }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           test "$(find . -type f | wc -l)" -eq 15
-          version=${GITHUB_REF_NAME#v}
-          archive_member() {
-            if [[ $1 == *.zip ]]; then unzip -p "$1" "$2"; else tar -xOzf "$1" "$2"; fi
-          }
-          for target in aarch64-apple-darwin x86_64-apple-darwin aarch64-unknown-linux-gnu x86_64-unknown-linux-gnu x86_64-pc-windows-msvc; do
-            ext=tar.gz
-            program=microcms
-            if [[ $target == *windows* ]]; then ext=zip; program=microcms.exe; fi
-            file="microcms-$version-$target.$ext"
-            sha256sum "$file" | cmp - "$file.sha256"
-            read -r digest _ < "$file.sha256"
-            archive_member "$file" SOURCE | cmp - <(printf '%s\n' "$GITHUB_SHA")
-            binary=$(archive_member "$file" "$program" | sha256sum | cut -d ' ' -f1)
-            jq -e --arg sha "$GITHUB_SHA" --arg version "$version" --arg target "$target" \
-              --arg digest "$digest" --arg binary "$binary" '
-              .sourceSha == $sha and .version == $version and .target == $target and
-              .sha256 == $digest and .executableSha256 == $binary and
-              (.rebuild.sha256 | test("^[a-f0-9]{64}$")) and
-              .rebuild.identical == (.rebuild.sha256 == $binary)' "$file.json"
-          done
+          test -z "$(find . -type l)"
+          cp ../index/SHA256SUMS .
+          printf '%s  SHA256SUMS\n' "$SUMS" | sha256sum --strict --check
+          sha256sum --strict --check SHA256SUMS
       - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
         with:
           create-storage-record: false
-          subject-path: 'release/microcms-*'
+          subject-path: 'release/*'
       - name: Publish verified artifacts
         env:
           GH_TOKEN: ${{ github.token }}

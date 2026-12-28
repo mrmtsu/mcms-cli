@@ -1,18 +1,11 @@
-## Summary
+## What changes for users?
 
--
+## Verification
 
-## Changes
+- [ ] Ran `sh scripts/check.sh` with isolated fixtures
+- [ ] Checked help, JSON output, exit status and recovery instructions for changed commands
+- [ ] Reviewed credential handling and preview behavior for mutations
+- [ ] Updated documentation and regenerated the Skill where needed
+- [ ] Included comparable screenshots for visual changes
 
--
-
-## Test
-
-- [ ] `sh scripts/check.sh`
-
-## Notes
-
-- `--json` contract impact:
-- Exit code behavior impact:
-- Security impact:
-- Hook harness impact:
+## Trade-offs and remaining risks

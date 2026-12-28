@@ -12,5 +12,5 @@ done
   for bin in node npm npx tsx; do
     if command -v "$bin"; then exit 1; fi
   done
-  sh scripts/check.sh
+  sh scripts/check.sh "$@"
 )

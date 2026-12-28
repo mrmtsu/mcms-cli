@@ -1,3 +1,5 @@
+> **歴史資料** [互換検証時点のソース](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/) に対応する記録です。現行版の操作・配布手順は [README](../../../README.ja.md) を参照してください。
+
 # Rust 移行の検証結果
 
 以下は初回移行時の記録。レビューで修正した版は[独立レビュー](review.md)を参照。
@@ -14,7 +16,7 @@
 - ホストは Apple M4、macOS-26.6.2-arm64-arm-64bit-Mach-O。Node v24.24.0、npm 11.21.3、
   rustc 1.101.0 (4fe83d837 2026-12-22)、cargo 1.101.0 (6b5fa4792 2026-12-16)。測定開始は 2026-12-27T08:03:28.892082+00:00。
 - Cargo の release 設定は thin LTO、strip 有効。ロック済み依存をオフラインでビルドし、
-  [梱包スクリプト](../scripts/archive.py) のパス置換とリンカー設定を適用した。
+  [梱包スクリプト](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/scripts/archive.py) のパス置換とリンカー設定を適用した。
   アーカイブから取り出した実行ファイルを使った。
 - 両版ともコマンドごとに新しい子プロセスを起動し、標準出力と標準エラーは同じ一時ファイルに
   向けた。最初の1回を別掲し、さらに各5回のウォームアップ後、旧→新の順で交互に各50回。
@@ -57,11 +59,11 @@
 | 4 スキーマ | API 情報、生成ファイル、型、差分、参照、図、検証、終了コード | 45/45件合格。図の位置と経路以外の生成バイトを照合 |
 | 5 更新 | 適用前プレビュー、拒否、成功、5xx、応答切断、multipart、復旧情報 | HTTP 10操作42/42件一致。転送拒否の検査2件合格 |
 | 6 ファイル同期 | managed JSON、競合、部分成功、再取得・書き戻し失敗、旧版への復帰 | 内容操作と合わせ54/54件一致。main と公開版の双方で切り戻しに成功 |
-| 7 分析 | 読み取り範囲、欠損・循環、参照の移動、除外、異なるサービス、未使用と未比較、full | [分析試験](../tests/analysis.rs) と[単体試験](../src/analysis/tests.rs)、契約再生に合格 |
+| 7 分析 | 読み取り範囲、欠損・循環、参照の移動、除外、異なるサービス、未使用と未比較、full | [分析試験](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/tests/analysis.rs) と[単体試験](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/src/analysis/tests.rs)、契約再生に合格 |
 | 8 エージェント | 独立した文書照合、外部コマンドの偽プロセス、検索、タスクとガイド、Skill 生成 | 一覧85件、入れ子を含む本文86件、タスク14件と生成済みSkillが一致 |
 | 9 切替 | Rust 単体45件、統合26件、記録済み呼び出し、npm、配布の検査、旧実装の撤去 | macOS arm64 は71/71件と199/199件。旧契約・E2Eは旧新それぞれ137/137件 |
 
-検査群には重複があるため合算しない。対象は[登録情報](../assets/commands.json)から列挙した。
+検査群には重複があるため合算しない。対象は[登録情報](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/assets/commands.json)から列挙した。
 比較対象に未実装のパス、原因を説明できない差、移行先や廃止理由が不明な旧テストファイルは各0件。
 全入力での同一性を保証する数値ではない。[61ファイルの対応表](test-map.md)には Node 起動判定と
 CLI から到達しない旧内部の冪等性キーテストの廃止理由も記した。
@@ -85,7 +87,7 @@ CLI から到達しない旧内部の冪等性キーテストの廃止理由も�
 ## Node 更新を模擬した保守負担
 
 [模擬更新の生データ](maintenance.json)には仮適用した行単位の差分と、
-[再現スクリプト](maintenance.py)で実行したパッチ判定の結果を収録した。
+[再現スクリプト](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/maintenance.py)で実行したパッチ判定の結果を収録した。
 
 | 対象 | 変更するファイル | 再配布 | 確認方法 |
 |---|---:|---:|---|
@@ -106,7 +108,7 @@ Cargo.lock にある外部188件のライセンスと配布用本文を照合し
 `cargo audit --deny warnings` で既知の脆弱性と警告はともに0件。
 途中で保守停止の警告が出た依存経路を除き、時刻処理を jiff に変更した。
 この検査だけでは Rust 本体とOSの更新はカバーしない。更新時の判断と再配布手順は
-[SECURITY.md](../SECURITY.md) に記載した。
+[SECURITY.md](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/SECURITY.md) に記載した。
 
 ## 配布サイズとビルド負担
 
@@ -185,8 +187,8 @@ Cargo.lock にある外部188件のライセンスと配布用本文を照合し
   と各 `.sha256`・`.json`、`artifacts/npm/*.tgz` と SHA256SUMS。Git 管理外。
   npm はローカル確認用に4ターゲットとランチャーを用意した。通常の梱包はホスト分、
   CI で `--all` を指定した場合は全5ターゲットが必要。
-- [CI](../.github/workflows/ci.yml)、[直接配布](../.github/workflows/release.yml)、
-  [npm 配布](../.github/workflows/npm.yml) は actionlint v1.7.12 で検査した。
+- [CI](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/.github/workflows/ci.yml)、[直接配布](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/.github/workflows/release.yml)、
+  [npm 配布](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/.github/workflows/npm.yml) は actionlint v1.7.12 で検査した。
   CI は5ターゲットに対応。Windows のネイティブ確認、GitHub 上の実行と来歴証明、
   署名・公証、保護環境の設定、npm Trusted Publishing と provenance は手元では未実施。
   本番データ変更、push、PR、マージ、タグ作成、公開は行っていない。
@@ -224,15 +226,15 @@ python3 migration/bench.py "$work/ts" "$bin" "$work/measurements.json"
 
 - `scripts/check.sh` が整形、全ターゲットのClippy警告、テスト、Skill生成結果、
   release ビルドを検査する。`scripts/no-node.sh` はその PATH を制限する。
-  `scripts/audit.py` の準備は [SECURITY.md](../SECURITY.md) に記載した。
+  `scripts/audit.py` の準備は [SECURITY.md](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/SECURITY.md) に記載した。
 - 旧版の npm サイズは比較用のディレクトリで `npm pack --offline --ignore-scripts --json`
   の size と unpackedSize を取得。Node 本体、CLI、依存のサイズは別々に記録した。
 - 旧テストから候補データを再抽出する場合だけ、空の `"$work/trace"` を作って
   `MCMS_TRACE="$work/trace" sh migration/compare.sh "$work/ts" "$bin"` を実行し、
   `python3 migration/fixture.py "$work/trace" "$work/candidate.json"` の結果をレビューする。
   既存の期待値への上書きを禁止している。
-- 認証名と設定を残したまま戻す手順は[移行ガイド](guide.ja.md)、公開環境の条件は
-  [npm の案内](npm.md)と[セキュリティ方針](../SECURITY.md)に記載した。
+- 認証名と設定を残したまま戻す手順は[移行ガイド](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/guide.ja.md)、公開環境の条件は
+  [npm の案内](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/npm.md)と[セキュリティ方針](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/SECURITY.md)に記載した。
 
 ### 追加の環境別検査
 
@@ -244,7 +246,7 @@ Docker の Linux コンテナにアーカイブと試験スクリプトだけを
 sh migration/keytar-linux.sh artifacts/verified/microcms-0.13.0-rc.1-aarch64-unknown-linux-gnu.tar.gz
 ```
 
-Windows では [CI](../.github/workflows/ci.yml) の Windows 2025 ホストで
+Windows では [CI](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/.github/workflows/ci.yml) の Windows 2025 ホストで
 `sh scripts/check.sh` と `python scripts/archive.py --target x86_64-pc-windows-msvc --rebuild`
 を実行する。今回は macOS 上で Rust の x86_64-pc-windows-msvc 標準ライブラリを一時環境に
 導入し、C 依存を Apple Clang の freestanding モード、ライブラリアンを rust-lld の

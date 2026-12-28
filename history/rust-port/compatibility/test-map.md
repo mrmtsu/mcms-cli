@@ -1,10 +1,12 @@
+> **歴史資料** [互換検証時点のソース](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/) に対応する記録です。現行版の操作・配布手順は [README](../../../README.ja.md) を参照してください。
+
 # TypeScript 版テストの移行先
 
 比較元は `e731cb05217e9088a27fa0724c2b1ec0b4bb80d2`。旧ファイル名はすべて当該コミットの `tests/` からの相対パス。全 61 ファイルを以下の表に 1 行ずつ記載した。複数の旧テストを同じデータ駆動テストで検証する箇所があるため、Rust のテスト関数数と旧版のケース数は一致しない。
 
 ## contract と e2e
 
-26 ファイル、137 テストの 199 回の呼び出しを [tests/fixtures/contract.json](../tests/fixtures/contract.json) に記録した。全行の移行先は [tests/contract.rs](../tests/contract.rs)。元のファイル名とテスト名は各要素の `test.file` と `test.name` から検索できる。表の数値はテスト数と呼び出し数の順。補足欄の Rust ファイルは追加の検証先。
+26 ファイル、137 テストの 199 回の呼び出しを [tests/fixtures/contract.json](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/tests/fixtures/contract.json) に記録した。全行の移行先は [tests/contract.rs](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/tests/contract.rs)。元のファイル名とテスト名は各要素の `test.file` と `test.name` から検索できる。表の数値はテスト数と呼び出し数の順。補足欄の Rust ファイルは追加の検証先。
 
 | 旧ファイル | 件数 / 呼び出し | 再生する観点と補足 |
 |---|---:|---|
@@ -90,7 +92,7 @@
 ## 比較の実行範囲
 
 - `cargo test --locked` が通常の検証。HTTP テストはループバックへのバインドが必要。
-- [compare.sh](compare.sh) は隔離した旧版アーカイブで元の contract と e2e を再実行する。旧テストの期待値には版番号ごとの検査を適用する。
-- [paths.py](paths.py) は基準の 57 パスを列挙し、各成功例と `--retry 11` の拒否を比較する。この共通の異常例に加え、上表の固有の失敗ケースを実行する。
-- [content_compare.py](content_compare.py) は模擬ストアと旧版への切り戻しを双方向で確認する。[http_compare.py](http_compare.py) はループバックでメソッド、URL、認証・Content-Type、本文、送信順と回数を比較する。multipart の境界値は各クライアントが生成するので整合性を検査してからパートを比較する。307 の転送は Rust で拒否する。旧版が別のローカルオリジンへ送った偽キーと本文を Rust が転送しないことを別途検査する。
-- [auth_compare.py](auth_compare.py) は POSIX の疑似端末と偽の認証ストアを使う。実 OS 別のキーチェーンや別 CPU での実行を保証する試験には含めない。
+- [compare.sh](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/compare.sh) は隔離した旧版アーカイブで元の contract と e2e を再実行する。旧テストの期待値には版番号ごとの検査を適用する。
+- [paths.py](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/paths.py) は基準の 57 パスを列挙し、各成功例と `--retry 11` の拒否を比較する。この共通の異常例に加え、上表の固有の失敗ケースを実行する。
+- [content_compare.py](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/content_compare.py) は模擬ストアと旧版への切り戻しを双方向で確認する。[http_compare.py](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/http_compare.py) はループバックでメソッド、URL、認証・Content-Type、本文、送信順と回数を比較する。multipart の境界値は各クライアントが生成するので整合性を検査してからパートを比較する。307 の転送は Rust で拒否する。旧版が別のローカルオリジンへ送った偽キーと本文を Rust が転送しないことを別途検査する。
+- [auth_compare.py](https://github.com/mrmtsu/mcms-cli/blob/3a8d4ce05db2ff296eb0c0803745cbdf1906e27c/migration/auth_compare.py) は POSIX の疑似端末と偽の認証ストアを使う。実 OS 別のキーチェーンや別 CPU での実行を保証する試験には含めない。
