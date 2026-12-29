@@ -31,12 +31,16 @@ the compiler. Three kinds of mistake are turned into build errors.
 path, summary and argument type. A macro turns the table into two enums:
 `Operation` names a command, and `Command` is a command together with its
 parsed arguments. Parsing, help, shell completion and the
-[spec](../src/args/spec.rs) are built from the table. Every property of a
-command is a `match` without a catch-all arm: whether it changes remote data,
-whether it writes local files, which commands relate to it, how its output is
-shaped and which handler runs it. A new row therefore fails to build until
-each of these is answered. The table is the only list of commands that the
-program is built from.
+[spec](../src/args/spec.rs) are built from the table. A row also says
+whether the command changes remote data: it then names its `WriteOperation`,
+and the macro creates that enum and both directions of the mapping, so the two
+cannot disagree. Every other property of a command is a `match` without a
+catch-all arm: whether it writes local files, which commands relate to it,
+how its output is shaped and which handler runs it. A new row therefore fails
+to build until each of these is answered. A row that does not name a change
+gets no `--execute` option, and without it a handler cannot obtain a `Writer`
+(see below). The table is the only list of commands that the program is built
+from.
 
 **A value that was not checked.** An endpoint, a content ID, a publish status
 and a service domain that a person types each become a type (`Endpoint`,
@@ -100,7 +104,9 @@ does the command's `Arguments::parse` convert the text to types.
   matches on `WriteOperation`. A [test](../tests/contracts.rs) compares them
   with a table of expected values in a
   [separate file](../tests/fixtures/contracts/write-policies.json), so
-  changing a risk level takes a deliberate edit in two places.
+  changing a risk level takes a deliberate edit in two places. The same test
+  fails when a command starts or stops being a remote change without an edit
+  to that file.
 
 ## Credentials
 

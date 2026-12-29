@@ -2,9 +2,11 @@
 //!
 //! The table below is the only list of commands. From each row it creates a
 //! variant of [`Operation`] (the name) and of [`Command`] (the name with its
-//! parsed arguments). Everything else that differs between commands is an
-//! exhaustive `match` on one of the two, so a new row does not build until
-//! each of them has an answer for it.
+//! parsed arguments). A row that ends in `=> WriteOperation::…` is a command
+//! that changes remote data, and it also creates that variant of
+//! [`WriteOperation`]. Everything else that differs between commands is an
+//! exhaustive `match` on one of these enums, so a new row does not build
+//! until each of them has an answer for it.
 use super::define::{Arguments, Matches, NoArguments};
 use crate::{
     Result, analysis, auth, completion, content, discovery, documents, media, member, schema,
@@ -13,7 +15,10 @@ use clap::Arg;
 use serde_json::{Value, json};
 
 macro_rules! operations {
-    ($($variant:ident => $path:literal, $about:literal, $arguments:ty;)*) => {
+    ($(
+        $variant:ident => $path:literal, $about:literal, $arguments:ty
+        $(=> WriteOperation::$write:ident)?;
+    )*) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum Operation {
             $($variant,)*
@@ -22,6 +27,12 @@ macro_rules! operations {
         /// A command line after parsing: which command, with which arguments.
         pub(crate) enum Command {
             $($variant($arguments),)*
+        }
+
+        /// A change to remote data that one command can make.
+        #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+        pub(crate) enum WriteOperation {
+            $($($write,)?)*
         }
 
         impl Operation {
@@ -57,6 +68,25 @@ macro_rules! operations {
                 m.assert_all_read();
                 Ok(command)
             }
+
+            /// The remote change this command makes, if it makes one. Exactly
+            /// these commands take `--dry-run` and `--execute`.
+            pub fn write(self) -> Option<WriteOperation> {
+                match self {
+                    $($(Self::$variant => Some(WriteOperation::$write),)?)*
+                    // Every row that does not name a change.
+                    _ => None,
+                }
+            }
+        }
+
+        impl WriteOperation {
+            /// The command that makes this change.
+            pub fn command(self) -> Operation {
+                match self {
+                    $($(Self::$write => Operation::$variant,)?)*
+                }
+            }
         }
     };
 }
@@ -78,24 +108,24 @@ operations! {
     ApiInfo => "api info", "Inspect one API", schema::Api;
     ApiSchemaInspect => "api schema inspect", "Inspect one API and its schema", schema::Api;
     ApiSchemaExport => "api schema export", "Export a single schema for API import", schema::Export;
-    ApiCreate => "api create", "Create an API from a schema file", schema::Create;
+    ApiCreate => "api create", "Create an API from a schema file", schema::Create => WriteOperation::ApiCreate;
     ContentList => "content list", "List content", content::List;
     ContentGet => "content get", "Get content by ID", content::Get;
     ContentDiff => "content diff", "Compare published and draft content", content::Diff;
-    ContentCreate => "content create", "Create content from JSON", content::Create;
-    ContentUpdate => "content update", "Update content by ID", content::Update;
-    ContentDelete => "content delete", "Delete content by ID", content::Delete;
+    ContentCreate => "content create", "Create content from JSON", content::Create => WriteOperation::ContentCreate;
+    ContentUpdate => "content update", "Update content by ID", content::Update => WriteOperation::ContentUpdate;
+    ContentDelete => "content delete", "Delete content by ID", content::Delete => WriteOperation::ContentDelete;
     ContentExport => "content export", "Export JSON or CSV", content::Export;
-    ContentImport => "content import", "Import content from JSON", content::Import;
-    ContentBulk => "content bulk", "Run a batch of content operations", content::Bulk;
+    ContentImport => "content import", "Import content from JSON", content::Import => WriteOperation::ContentImport;
+    ContentBulk => "content bulk", "Run a batch of content operations", content::Bulk => WriteOperation::ContentBulk;
     ContentMetaList => "content meta list", "List content metadata", content::MetaList;
     ContentMetaGet => "content meta get", "Get metadata by content ID", content::MetaGet;
-    ContentStatusSet => "content status set", "Change the publishing status", content::StatusSet;
-    ContentCreatedBySet => "content created-by set", "Set the creator of a content record", content::CreatedBySet;
+    ContentStatusSet => "content status set", "Change the publishing status", content::StatusSet => WriteOperation::ContentStatusSet;
+    ContentCreatedBySet => "content created-by set", "Set the creator of a content record", content::CreatedBySet => WriteOperation::ContentCreatedBySet;
     ContentPull => "content pull", "Download content into managed JSON files", content::Pull;
     ContentVerify => "content verify", "Validate managed JSON files", content::Verify;
     ContentSyncStatus => "content sync-status", "Compare local files and remote content", content::SyncStatus;
-    ContentPush => "content push", "Verify and apply managed JSON changes", content::Push;
+    ContentPush => "content push", "Verify and apply managed JSON changes", content::Push => WriteOperation::ContentPush;
     ContentDoctor => "content doctor", "Check content against schemas and optional rules", analysis::Doctor;
     ContentSnapshot => "content snapshot", "Save published records and schemas for offline analysis", analysis::Snapshot;
     ContentSnapshotDiff => "content snapshot diff", "Compare two saved snapshots offline", analysis::SnapshotDiff;
@@ -104,8 +134,8 @@ operations! {
     ContentGraph => "content graph", "Explore references between content records", analysis::Graph;
     MediaList => "media list", "List media files", media::List;
     MediaUnused => "media unused", "Find media unused by the scanned content", analysis::MediaUnused;
-    MediaUpload => "media upload", "Upload a file", media::Upload;
-    MediaDelete => "media delete", "Delete a media file by URL", media::Delete;
+    MediaUpload => "media upload", "Upload a file", media::Upload => WriteOperation::MediaUpload;
+    MediaDelete => "media delete", "Delete a media file by URL", media::Delete => WriteOperation::MediaDelete;
     MemberGet => "member get", "Get a member by ID", member::Get;
     SchemaPull => "schema pull", "Fetch and save one or more API schemas", schema::Pull;
     SchemaDiff => "schema diff", "Compare a baseline bundle with current or saved schemas", schema::Diff;
@@ -166,35 +196,6 @@ impl Operation {
     /// The name used in JSON output, e.g. `content.status.set`.
     pub fn name(self) -> String {
         self.path().replace(' ', ".")
-    }
-
-    /// The remote change this command makes, if it makes one. Exactly these
-    /// commands take `--dry-run` and `--execute`.
-    pub fn write(self) -> Option<WriteOperation> {
-        use Operation::*;
-        match self {
-            ApiCreate => Some(WriteOperation::ApiCreate),
-            ContentCreate => Some(WriteOperation::ContentCreate),
-            ContentUpdate => Some(WriteOperation::ContentUpdate),
-            ContentDelete => Some(WriteOperation::ContentDelete),
-            ContentImport => Some(WriteOperation::ContentImport),
-            ContentBulk => Some(WriteOperation::ContentBulk),
-            ContentStatusSet => Some(WriteOperation::ContentStatusSet),
-            ContentCreatedBySet => Some(WriteOperation::ContentCreatedBySet),
-            ContentPush => Some(WriteOperation::ContentPush),
-            MediaUpload => Some(WriteOperation::MediaUpload),
-            MediaDelete => Some(WriteOperation::MediaDelete),
-            AuthLogin | AuthStatus | AuthProfileList | AuthProfileAdd | AuthProfileUse
-            | AuthProfileRemove | ApiList | ApiInfo | ApiSchemaInspect | ApiSchemaExport
-            | ContentList | ContentGet | ContentDiff | ContentExport | ContentMetaList
-            | ContentMetaGet | ContentPull | ContentVerify | ContentSyncStatus | ContentDoctor
-            | ContentSnapshot | ContentSnapshotDiff | ContentReferences | ContentMergePlan
-            | ContentGraph | MediaList | MediaUnused | MemberGet | SchemaPull | SchemaDiff
-            | SchemaRelations | SchemaDiagram | TypesGenerate | TypesSync | Validate
-            | ConfigDoctor | DocsList | DocsGet | Search | TaskList | TaskSuggest | TaskGuide
-            | Spec | CompletionGenerate | CompletionInstall | CompletionUninstall
-            | CompletionEndpoints => None,
-        }
     }
 
     /// Whether the command can create or change files on this computer.
@@ -287,41 +288,7 @@ impl Risk {
     }
 }
 
-/// A change to remote data that one command can make.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum WriteOperation {
-    ApiCreate,
-    ContentCreate,
-    ContentUpdate,
-    ContentDelete,
-    ContentImport,
-    ContentBulk,
-    ContentStatusSet,
-    ContentCreatedBySet,
-    ContentPush,
-    MediaUpload,
-    MediaDelete,
-}
-
 impl WriteOperation {
-    /// The command that makes this change. [`Operation::write`] is the other
-    /// direction, and a test checks that the two agree.
-    pub fn command(self) -> Operation {
-        match self {
-            Self::ApiCreate => Operation::ApiCreate,
-            Self::ContentCreate => Operation::ContentCreate,
-            Self::ContentUpdate => Operation::ContentUpdate,
-            Self::ContentDelete => Operation::ContentDelete,
-            Self::ContentImport => Operation::ContentImport,
-            Self::ContentBulk => Operation::ContentBulk,
-            Self::ContentStatusSet => Operation::ContentStatusSet,
-            Self::ContentCreatedBySet => Operation::ContentCreatedBySet,
-            Self::ContentPush => Operation::ContentPush,
-            Self::MediaUpload => Operation::MediaUpload,
-            Self::MediaDelete => Operation::MediaDelete,
-        }
-    }
-
     /// The name of the command that makes this change, e.g. `content.delete`.
     pub fn name(self) -> String {
         self.command().name()
@@ -403,9 +370,8 @@ mod tests {
     #[test]
     fn remote_changes_have_names_and_reads_have_no_risk() {
         let writes: Vec<_> = Operation::ALL.iter().filter_map(|op| op.write()).collect();
-        assert_eq!(writes.len(), 11);
+        assert!(!writes.is_empty());
         for write in writes {
-            assert_eq!(write.command().write(), Some(write));
             let name = write.name();
             assert_eq!(WriteOperation::from_name(&name), Some(write));
             let data = write.describe(json!({}));
