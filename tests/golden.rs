@@ -1164,11 +1164,12 @@ fn managed_content_results_match_the_recorded_output() {
             &["content", "push", "missing", "--dir", "managed", "--json"],
         ),
         // A folder that `content pull` did not make. Its name is taken as an
-        // endpoint as it is, so the service answers for it.
+        // endpoint as it is, so the service answers for it. The name is an
+        // ideographic space: blank, and a valid folder name on Windows too.
         managed(
             &[(
-                "managed/ /_manifest.json",
-                r#"{"formatVersion":"managed-json/v2","serviceDomain":"mock","endpoint":" ","records":[]}"#,
+                "managed/\u{3000}/_manifest.json",
+                "{\"formatVersion\":\"managed-json/v2\",\"serviceDomain\":\"mock\",\"endpoint\":\"\u{3000}\",\"records\":[]}",
             )],
             &["content", "verify", "--dir", "managed", "--json"],
         ),
