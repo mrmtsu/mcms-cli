@@ -304,13 +304,27 @@ pub(crate) enum WriteOperation {
 }
 
 impl WriteOperation {
+    /// The command that makes this change. [`Operation::write`] is the other
+    /// direction, and a test checks that the two agree.
+    pub fn command(self) -> Operation {
+        match self {
+            Self::ApiCreate => Operation::ApiCreate,
+            Self::ContentCreate => Operation::ContentCreate,
+            Self::ContentUpdate => Operation::ContentUpdate,
+            Self::ContentDelete => Operation::ContentDelete,
+            Self::ContentImport => Operation::ContentImport,
+            Self::ContentBulk => Operation::ContentBulk,
+            Self::ContentStatusSet => Operation::ContentStatusSet,
+            Self::ContentCreatedBySet => Operation::ContentCreatedBySet,
+            Self::ContentPush => Operation::ContentPush,
+            Self::MediaUpload => Operation::MediaUpload,
+            Self::MediaDelete => Operation::MediaDelete,
+        }
+    }
+
     /// The name of the command that makes this change, e.g. `content.delete`.
     pub fn name(self) -> String {
-        Operation::ALL
-            .iter()
-            .find(|operation| operation.write() == Some(self))
-            .expect("every remote change belongs to a command")
-            .name()
+        self.command().name()
     }
 
     /// The inverse of [`WriteOperation::name`].
@@ -391,6 +405,7 @@ mod tests {
         let writes: Vec<_> = Operation::ALL.iter().filter_map(|op| op.write()).collect();
         assert_eq!(writes.len(), 11);
         for write in writes {
+            assert_eq!(write.command().write(), Some(write));
             let name = write.name();
             assert_eq!(WriteOperation::from_name(&name), Some(write));
             let data = write.describe(json!({}));
