@@ -7,4 +7,5 @@ coverage
 .env.*
 !.env.example
 .npmrc.local
-docs
+/target/
+/artifacts/

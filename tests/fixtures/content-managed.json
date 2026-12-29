@@ -1,0 +1,56 @@
+{
+  "nextId": 11,
+  "schemas": {
+    "notes": {
+      "endpoint": "notes",
+      "apiType": "list",
+      "apiFields": [
+        {
+          "fieldId": "title",
+          "kind": "text",
+          "required": true
+        },
+        {
+          "fieldId": "category",
+          "kind": "relation"
+        },
+        {
+          "fieldId": "cover",
+          "kind": "media"
+        },
+        {
+          "fieldId": "intent",
+          "kind": "select",
+          "selectItems": [
+            "guide",
+            "comparison"
+          ]
+        }
+      ]
+    }
+  },
+  "endpoints": {
+    "notes": {
+      "a": {
+        "title": "旧版のデータ",
+        "category": {
+          "id": "abc",
+          "title": "カテゴリ"
+        },
+        "cover": {
+          "url": "https://example.com/cover.png"
+        },
+        "intent": [
+          "guide"
+        ],
+        "updatedAt": "2026-03-10T00:00:00.000Z",
+        "publishedAt": "2026-03-09T00:00:00.000Z"
+      },
+      "b": {
+        "title": "second",
+        "intent": [],
+        "updatedAt": "2026-03-11T00:00:00.000Z"
+      }
+    }
+  }
+}

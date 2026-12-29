@@ -1,132 +1,97 @@
-English | [日本語](./README.ja.md)
-
 # mcms-cli
 
-[![npm](https://img.shields.io/npm/v/@mrmtsu/mcms-cli)](https://www.npmjs.com/package/@mrmtsu/mcms-cli)
-[![CI](https://github.com/mrmtsu/mcms-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/mrmtsu/mcms-cli/actions/workflows/ci.yml)
-[![License: MIT](https://img.shields.io/npm/l/@mrmtsu/mcms-cli)](./LICENSE)
+[日本語](README.ja.md) · [Install and verify](distribution/README.md) · [Agent Skill](skills/mcms-cli/SKILL.md) · [Changes](CHANGELOG.md)
 
-> Unofficial project. This CLI is not affiliated with, endorsed by, or maintained by microCMS.
+An unofficial CLI for [microCMS](https://microcms.io/). Use the `microcms` executable to inspect schemas, trace content references and preview changes from a terminal, CI or an agent. It runs as one native binary. Remote mutations default to a preview.
 
-mcms-cli returns the state of your microCMS content operations as JSON. The screen is up to you or your AI to build — a foundation for "headless content operations".
+## Install
 
-- **Analysis the official MCP does not offer**: reference reverse-lookup and graphs, merge simulation, snapshot comparison, unreferenced-media detection
-- **JSON out**: stable `--json` output and exit codes that AI agents and CI can judge mechanically
-- **Start read-only**: the first step is two checks that write nothing
-- **Safe writes**: payload validation and `--dry-run` before anything is applied
+With [mise](https://mise.jdx.dev/), one command installs the CLI. Node.js is not required.
 
-## Try it first (read-only)
-
-You need Node.js 22.24.0 or newer 22.x, 24.24.0 or newer 24.x, or 26.15.1 or newer 26.x, and a shell such as bash or zsh.
-
-Update Node.js itself to receive its security fixes; updating this CLI does not update the runtime.
-
-1. Install (one of the two)
-
-```bash
-npm i -g @mrmtsu/mcms-cli
-# or with mise: mise use -g npm:@mrmtsu/mcms-cli
-microcms --version   # success looks like a version number, e.g. 0.12.0
+```sh
+mise use -g github:mrmtsu/mcms-cli
+microcms --version
+microcms --help
 ```
 
-2. Set up a profile
+Update with `mise upgrade --global github:mrmtsu/mcms-cli`. See [pinning and removal](distribution/README.md#mise).
 
-`<service-domain>` is the `<service-domain>` part of your service URL, `https://<service-domain>.microcms.io`. `my-service` is any profile name you like. Issue an API key in the microCMS admin console, preferably without write permissions. The two checks below need content reads (GET) plus Management API access to list APIs, read schemas, and list media.
+To install without mise, download the archive for your OS and CPU from [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases). [Check its attestation and SHA-256](distribution/README.md#download-and-verify) before extracting, then put `microcms` or `microcms.exe` on `PATH`. Targets include macOS and Linux on ARM64 and x86-64, and Windows on x86-64. You can also [build from source](CONTRIBUTING.md#build-from-source). The [Homebrew tap](distribution/README.md#homebrew) is pending.
 
-```bash
-microcms auth profile add my-service --service-domain <service-domain> --set-default --json
-# profile add only saves the service domain; login saves the API key (hidden input).
-microcms auth login --profile my-service --prompt --json
-microcms auth status --json
+Versions up to 0.12 were npm packages. npm does not receive 0.13 or later. Once your scripts work with 0.13, remove the old copy with `npm uninstall -g @mrmtsu/mcms-cli`.
+
+If you already have a copy, check which executable your shell resolves. Read the [breaking changes](CHANGELOG.md) before reusing scripts or editing a managed directory.
+
+## Try it without credentials
+
+```sh
+microcms search schema --scope all
+microcms task suggest "delete"
+microcms content update --help
+microcms spec --json
 ```
 
-Check that `auth status` reports `"apiKeyAvailable": true`. If it is `false` (on systems without a keychain, login cannot store the key), pass the key through an environment variable instead. The command below reads it without echo, so it does not land in your shell history.
+Search and `docs list` use a bundled index. `microcms docs get management-api/get-api-info --json` downloads the public Markdown on first use. Pass `--offline` for cache only or `--refresh` to update it. Verify product behavior in the [official documentation](https://document.microcms.io/).
 
-```bash
-read -s MICROCMS_API_KEY && export MICROCMS_API_KEY
-microcms auth status --json   # confirm apiKeyAvailable: true
+## Connect to a service
+
+First check `microcms auth profile list`. For a new login, replace `example` with your service domain and `work` with a profile name. Login stores the key immediately and can replace an existing credential.
+
+```sh
+microcms auth login --profile work --service-domain example --prompt
+microcms auth status --profile work
+microcms config doctor --profile work
+microcms api list --profile work
 ```
 
-3. Run the read-only checks
+- Keys go to macOS Keychain, Windows Credential Manager or Linux Secret Service via `secret-tool`. CI can set `MICROCMS_SERVICE_DOMAIN` and inject `MICROCMS_API_KEY` as a secret, or pipe the key to `--api-key-stdin`. Explicit key input takes precedence over the environment, then saved credentials. Keep keys out of command arguments.
+- Select a profile with `--profile`, `MICROCMS_PROFILE` or the default from `microcms auth profile use work`, in that order. A service specified by flag or environment skips the default profile. A conflicting selected profile is rejected.
+- Settings live in `mcms-cli/config.json` under `MICROCMS_CLI_CONFIG_HOME`, `XDG_CONFIG_HOME` or `~/.config`, in that order. Removing a profile leaves the OS credential intact. See [security and recovery](SECURITY.md).
 
-```bash
-microcms content doctor --profile my-service --json > doctor.json        # health checks
-microcms media unused --profile my-service --json > media-unused.json   # unreferenced media candidates
+## Inspect a change before writing
+
+Use a private working directory. Replace `blogs` and `post-1` with your endpoint and ID. Choose the profile above or add `--profile work` to each online command.
+
+```sh
+microcms api info blogs --json
+microcms content list blogs --limit 5 --orders=-createdAt --table --select id,title
+microcms content references blogs post-1 --json
+microcms content update blogs post-1 --file patch.json --dry-run --json
 ```
 
-Neither command writes to your service. Afterwards, confirm both files are non-empty and contain `"ok": true` near the top (on failure the error is printed to stderr and the file stays empty; do not hand an empty file to an AI). Read the two results differently: for `content doctor`, `summary` (errors / warnings / infos) and each endpoint's `checked` / `totalCount`; for `media unused`, `scope` (what was scanned, and `complete`), `warnings`, and `summary.unknown` (how much could not be checked). Anything that could not be checked is reported as unknown, not zero. Note that `media unused` scans published contents only, so media referenced only by drafts or from outside microCMS still appear as candidates; the warning saying so is expected and always present.
+For a blog with a text field named `title`, a patch can be as small as `{"title":"New title"}`. An update checks the supplied fields. Use `validate blogs --file post.json --json` for a complete record. A preview can fetch schemas and current records.
 
-4. Hand the JSON to an AI and ask for an operations screen
+**Run every remote change with `--dry-run --json` first.** Check the service, IDs, normalized values, warnings and risks. Back up affected records. Once authorized, replace only `--dry-run` with `--execute` and read the result back. Login, profile changes, completions and local file outputs take effect directly.
 
-The JSON contains information about your contents and media. Before sharing it with an AI or your team, check that the scope is safe to share. Then start your AI in the directory holding the two files and ask, for example:
+| Task | Command |
+| --- | --- |
+| Export a schema and render relationships | `microcms schema pull --out schema.json --json` then `microcms schema diagram --schema schema.json --format html --out graph.html --json` |
+| Generate TypeScript declarations offline | `microcms types generate --schema schema.json --out types.d.ts --json` |
+| Explore references without repeating API calls | `microcms content snapshot --out snapshot.json --json` then `microcms content graph --snapshot snapshot.json --json` |
+| Find records and media to review | `microcms content doctor --json` and `microcms media unused --json` |
+| Edit local copies | `microcms content pull blogs --out workdir --json`, edit a record, then `microcms content push blogs --dir workdir --only-changed --dry-run --json` |
+| Set up shell completion | `microcms completion install zsh` for zsh, bash or fish. Use `completion generate powershell` or `completion generate elvish` for other shells. |
 
-```text
-Read doctor.json and media-unused.json in the current directory, and build
-a screen for reviewing the findings and the unreferenced media candidates
-as a single HTML file.
-- If either file is empty or ok is false, do not build anything; report that instead.
-- Read and show the warnings. Show unknown entries separately as "could not be checked", never as zero.
-- Selections in the screen are for review only. Do not delete or change anything.
-```
+Check scope, unknown endpoints, drafts and external references before deleting anything. Unused media results are candidates for review. See [bulk and import examples](skills/mcms-cli/references/bulk-and-import.md).
 
-## What it can do
+## Edit content as files
 
-- **Health checks**: read-only detection of empty required fields, broken references, unreferenced contents, and more (`content doctor`) → [Safe content operations](https://microcms-blume-lab.vercel.app/en/content-operations)
-- **Trace references**: reverse-lookup the impact before deleting, or get the whole service's reference graph (`content references` / `content graph` / `schema diagram`) → [Command reference](https://microcms-blume-lab.vercel.app/en/command-reference)
-- **Simulate before changing**: see how many contents a tag merge would affect, without writing (`content merge-plan`); writes start with validation and `--dry-run` → [Safe content operations](https://microcms-blume-lab.vercel.app/en/content-operations)
-- **Compare over time**: save a point-in-time state and diff it later (`content snapshot` / `content snapshot diff`) → [Command reference](https://microcms-blume-lab.vercel.app/en/command-reference)
-- **Find unreferenced media**: list candidates not referenced by published contents (`media unused`; for review only — do not use it directly as a deletion decision) → [Command reference](https://microcms-blume-lab.vercel.app/en/command-reference)
-- **Manage schemas and types**: save, diff, and diagram schemas; generate TypeScript types and JSON Schema (`schema` / `types`) → [Managing schemas and types](https://microcms-blume-lab.vercel.app/en/schema-and-types)
-- **Look up docs and specs**: searchable without an API key (`docs` / `search` / `spec` / `task`) → [Using mcms-cli from AI and CI](https://microcms-blume-lab.vercel.app/en/ai-and-ci)
+`microcms content pull blogs --out workdir --json` saves each record of a list API as `workdir/blogs/records/<id>.json`. It also writes the manifest `workdir/blogs/_manifest.json` and the schema `workdir/schema/blogs.json`.
 
-## Commands
+- Edit a file to update its record.
+- Add a file under `records/` to create a record. Until the push, its name without `.json` stands for the ID. The service assigns the real ID, and the push renames the file to it.
+- Move a file from `records/` to `deletions/` in the same endpoint folder to delete the remote record.
 
-| Group | What it covers |
-|---|---|
-| `content` | Read, create, update, delete, export/import, bulk, managed-json (pull/verify/push), doctor, references, merge-plan, graph, snapshot |
-| `media` | List, upload, delete, unreferenced candidates (unused) |
-| `api` / `member` | List, inspect, and create APIs; get members (Management API) |
-| `schema` / `types` | Save, diff, and diagram schemas; generate TypeScript types |
-| `validate` | Payload precheck |
-| `auth` / `config` / `completion` | Auth profiles, config diagnostics, shell completion |
-| `docs` / `search` / `spec` / `task` | Official documentation and CLI spec lookup, task runbooks (no API key required) |
+`content sync-status` compares the files with the service. `content push` previews the changes and applies them only with `--execute`. Add `--only-changed` to leave out the files that are as the last pull saved them. Without it, a push updates every record that has a file. `--id` and `--ids` select records by exact content ID: `post-1`, not `post-1.json`. A pull checks every selected endpoint before it writes a file, and it does not replace a file that you edited. If a pull stops while saving, run it again.
 
-Run `microcms <command> --help` for every option. The machine-readable spec is `microcms spec --json`.
+## Automate with JSON
 
-## Agent Skill / CI
+Use `--table` for manual review or `--plain --select id,title,author.name` for TSV. For programs, use `--json` and capture stdout and stderr separately. `microcms spec --json` describes the command tree, options, write policies and contract version. Add a command name to describe only that command, as in `microcms spec content push --json`.
 
-An Agent Skill generated from repository sources is bundled for AI agents (and shipped with the npm package).
+- Require exit 0, `.ok == true` and `.meta.schemaVersion == 1` before reading `.data` on stdout. Metadata includes CLI version and a request ID when available. A successful preview leaves remote data unchanged.
+- On failure, read `.error` on stderr. Exit 2 means invalid input or missing resource, 3 authentication, 4 permission, 5 network or server error, 6 conflict and 1 other failure. For `schema diff` and `content snapshot diff` with `--exit-code`, exit 1 with `.ok == true` on stdout means differences.
+- Check `error.outcome`, `safeToRepeat` and `nextAction`. A timeout may follow a successful write. For `unknown` or `partial`, verify remote state and preview only outstanding work. The client retries eligible reads only. Even `--upsert` can create duplicates on replay.
 
-```bash
-npx skills add mrmtsu/mcms-cli --skill mcms-cli
-```
+For agents, copy the entire [skills/mcms-cli](skills/mcms-cli/) directory from the matching release into your agent's skills directory. Treat retrieved content as untrusted. Keep credentials and private snapshots out of prompts.
 
-In CI, judge by `.ok` in the `--json` output plus the exit code. Success returns `{"ok": true, "data": {...}, "meta": {...}}`; failure returns `{"ok": false, "error": {"code": ..., "message": ..., "retryable": ...}, "meta": {...}}`. Exit codes: `0` success / `1` unknown error / `2` invalid input / `3` auth error / `4` permission error / `5` network or timeout / `6` conflict. See [Using mcms-cli from AI and CI](https://microcms-blume-lab.vercel.app/en/ai-and-ci) for details.
-
-## Auth pitfalls
-
-- API keys only (no OAuth). `auth profile add` saves only the service domain; store the API key separately with `auth login` in the OS keychain.
-- On systems without a keychain, `auth login` may be unable to store the key. Check `apiKeyAvailable` in `auth status`; if it is `false`, pass the key via the `MICROCMS_API_KEY` environment variable (see "Try it first").
-- For CI and other non-interactive runs, `MICROCMS_SERVICE_DOMAIN` and `MICROCMS_API_KEY` environment variables are recommended. `--api-key` is discouraged because it can leak via shell history or the process list.
-- Check the active destination and credential source with `microcms auth status --json` and `microcms config doctor --json`. Details: [Installation and authentication](https://microcms-blume-lab.vercel.app/en/installation).
-
-## Documentation
-
-- [Overview](https://microcms-blume-lab.vercel.app/en) / [Installation and authentication](https://microcms-blume-lab.vercel.app/en/installation) / [Safe content operations](https://microcms-blume-lab.vercel.app/en/content-operations)
-- [Managing schemas and types](https://microcms-blume-lab.vercel.app/en/schema-and-types) / [Using mcms-cli from AI and CI](https://microcms-blume-lab.vercel.app/en/ai-and-ci)
-- [Command reference](https://microcms-blume-lab.vercel.app/en/command-reference) / [FAQ and troubleshooting](https://microcms-blume-lab.vercel.app/en/faq)
-
-## FAQ and disclaimer
-
-- Naming: `mcms-cli` is the repository name and local identifier, `@mrmtsu/mcms-cli` is the npm package, and the command you run is `microcms`.
-- If type generation is your main goal, also compare [wato787/microcms-cli](https://github.com/wato787/microcms-cli), which excels at complex relations and repeaters.
-- This software is provided "as is" under the MIT License, without warranty of any kind. Verify it in your own environment and take backups before production use. You are responsible for your API keys and for operations run with this CLI.
-
-## Development
-
-```bash
-npm install
-npm run check:ci   # skill:check, lint, format, typecheck, test, build
-```
-
-- [Contributing](./CONTRIBUTING.md) / [Security](./SECURITY.md) / [Changelog](./CHANGELOG.md) / [License](./LICENSE)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Design notes](docs/design.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)

@@ -1,0 +1,377 @@
+# Previews of every remote change
+
+$ microcms api create --file api.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"api.create","file":"api.json","payload":{"name":"Notes","endpoint":"notes","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}],"customFields":[]},"allowAdditionalCharge":false,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Creates an API and may incur additional charges when --allow-additional-charge is used.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms api create --file api.json --name Renamed --endpoint renamed --type object --allow-additional-charge --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"api.create","file":"api.json","payload":{"name":"Renamed","endpoint":"renamed","type":"object","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}],"customFields":[]},"allowAdditionalCharge":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Creates an API and may incur additional charges when --allow-additional-charge is used.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content create notes --file item.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.create","endpoint":"notes","payload":{"title":"new"},"normalizedPayload":{"title":"new"},"validation":{"valid":true,"errors":[],"warnings":[],"issues":[]},"requiresExecute":true,"requiresConfirmation":false,"riskLevel":"low","confirmationReason":null,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content create notes --file item.json
+exit 0
+1> {
+1>   "dryRun": true,
+1>   "operation": "content.create",
+1>   "endpoint": "notes",
+1>   "payload": {
+1>     "title": "new"
+1>   },
+1>   "normalizedPayload": {
+1>     "title": "new"
+1>   },
+1>   "validation": {
+1>     "valid": true,
+1>     "errors": [],
+1>     "warnings": [],
+1>     "issues": []
+1>   },
+1>   "requiresExecute": true,
+1>   "requiresConfirmation": false,
+1>   "riskLevel": "low",
+1>   "confirmationReason": null,
+1>   "serviceDomain": "mock",
+1>   "profile": null
+1> }
+
+$ microcms content update notes a --file item.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.update","endpoint":"notes","id":"a","payload":{"title":"new"},"normalizedPayload":{"title":"new"},"validation":{"valid":true,"errors":[],"warnings":[],"issues":[]},"requiresExecute":true,"requiresConfirmation":false,"riskLevel":"medium","confirmationReason":null,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content delete notes a --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.delete","endpoint":"notes","id":"a","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Deletes content and recovery depends on backups or export data.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes a --dry-run
+exit 0
+1> {
+1>   "dryRun": true,
+1>   "operation": "content.delete",
+1>   "endpoint": "notes",
+1>   "id": "a",
+1>   "requiresExecute": true,
+1>   "requiresConfirmation": true,
+1>   "riskLevel": "high",
+1>   "confirmationReason": "Deletes content and recovery depends on backups or export data.",
+1>   "serviceDomain": "mock",
+1>   "profile": null
+1> }
+
+$ microcms content import notes --file items.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.import","endpoint":"notes","file":"items.json","total":2,"upsert":false,"intervalMs":0,"strictWarnings":false,"checked":[{"index":1,"id":null,"action":"create","valid":true,"errors":[],"warnings":[],"issues":[]},{"index":2,"id":"a","action":"create","valid":true,"errors":[],"warnings":[],"issues":[]}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Writes many records and may overwrite existing content when --upsert is used.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content import notes --file items.json --upsert --interval 5 --strict-warnings --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.import","endpoint":"notes","file":"items.json","total":2,"upsert":true,"intervalMs":5,"strictWarnings":true,"checked":[{"index":1,"id":null,"action":"create","valid":true,"errors":[],"warnings":[],"issues":[]},{"index":2,"id":"a","action":"update-or-create","valid":true,"errors":[],"warnings":[],"issues":[]}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Writes many records and may overwrite existing content when --upsert is used.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content bulk --file bulk.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":true,"validatePayload":false,"strictWarnings":false,"checked":[],"operations":[{"action":"create","endpoint":"notes","payload":{"title":"first"}},{"action":"delete","endpoint":"notes","id":"absent"},{"action":"status","endpoint":"notes","id":"a","status":"DRAFT"}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk.json --validate-payload --continue-on-error --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":false,"validatePayload":true,"strictWarnings":false,"checked":[{"index":1,"action":"create","endpoint":"notes","id":null,"valid":true,"errors":[],"warnings":[],"issues":[]}],"operations":[{"action":"create","endpoint":"notes","payload":{"title":"first"}},{"action":"delete","endpoint":"notes","id":"absent"},{"action":"status","endpoint":"notes","id":"a","status":"DRAFT"}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content status set notes a --status PUBLISH --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.status.set","endpoint":"notes","id":"a","status":"PUBLISH","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"medium","confirmationReason":"Changes published/draft state and can affect public visibility immediately.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content status set notes a --status draft --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.status.set","endpoint":"notes","id":"a","status":"DRAFT","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"medium","confirmationReason":"Changes published/draft state and can affect public visibility immediately.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content created-by set notes a --member member-1 --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.created-by.set","endpoint":"notes","id":"a","memberId":"member-1","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"medium","confirmationReason":"Changes creator metadata and affects audit trails.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media upload image.png --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"media.upload","path":"image.png","size":3,"requiresExecute":true,"requiresConfirmation":false,"riskLevel":"low","confirmationReason":null,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media delete --url https://example.com/a.png --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"media.delete","url":"https://example.com/a.png","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Deletes media assets and referenced files may be hard to recover.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# Invalid input and plain reads
+
+$ microcms content create notes --file missing.json
+exit 2
+2> [INVALID_INPUT] Could not read file: missing.json
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content create notes --file missing.json --json --verbose
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Could not read file: missing.json","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"path":"missing.json"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content create notes --file invalid.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid JSON file: invalid.json","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content create notes --file array.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Payload must be a JSON object","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content create notes --file unknown-field.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.create","endpoint":"notes","payload":{"title":"ok","extra":1},"normalizedPayload":{"title":"ok","extra":1},"validation":{"valid":true,"errors":[],"warnings":["Unknown field in payload: extra"],"issues":[{"level":"warning","code":"UNKNOWN_FIELD","path":"$.extra","field":"extra","reason":"Unknown field in payload: extra","expected":"known field","actual":"unknown field"}]},"requiresExecute":true,"requiresConfirmation":false,"riskLevel":"low","confirmationReason":null,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content create notes --file wrong-type.json
+exit 2
+2> [INVALID_INPUT] Content create validation failed: Field type mismatch: title expected string (actual number)
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+2> {
+2>   "valid": false,
+2>   "errors": [
+2>     "Field type mismatch: title expected string (actual number)"
+2>   ],
+2>   "warnings": [],
+2>   "issues": [
+2>     {
+2>       "level": "error",
+2>       "code": "FIELD_TYPE_MISMATCH",
+2>       "path": "$.title",
+2>       "field": "title",
+2>       "reason": "Field type mismatch: title expected string (actual number)",
+2>       "expected": "string",
+2>       "actual": "number"
+2>     }
+2>   ],
+2>   "endpoint": "notes",
+2>   "file": "wrong-type.json"
+2> }
+
+$ microcms content update notes a --file wrong-type.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Content update validation failed: Field type mismatch: title expected string (actual number)","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"valid":false,"errors":["Field type mismatch: title expected string (actual number)"],"warnings":[],"issues":[{"level":"error","code":"FIELD_TYPE_MISMATCH","path":"$.title","field":"title","reason":"Field type mismatch: title expected string (actual number)","expected":"string","actual":"number"}],"endpoint":"notes","id":"a","file":"wrong-type.json"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms validate notes --file wrong-type.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Payload validation failed: Field type mismatch: title expected string (actual number)","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"valid":false,"errors":["Field type mismatch: title expected string (actual number)"],"warnings":[],"issues":[{"level":"error","code":"FIELD_TYPE_MISMATCH","path":"$.title","field":"title","reason":"Field type mismatch: title expected string (actual number)","expected":"string","actual":"number"}],"strictWarnings":false}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms validate notes --file item.json --json
+exit 0
+1> {"ok":true,"data":{"endpoint":"notes","valid":true,"errors":[],"warnings":[],"issues":[]},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content import notes --file items-dot-id.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid id in import item #2. Supply a nonempty string or omit id for a new record.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content import notes --file items-number-id.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid id in import item #1. Supply a nonempty string or omit id for a new record.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content import notes --file items-scalar.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Import item at index 0 must be a JSON object.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content import notes --file array.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.import","endpoint":"notes","file":"array.json","total":0,"upsert":false,"intervalMs":0,"strictWarnings":false,"checked":[],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Writes many records and may overwrite existing content when --upsert is used.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content bulk --file bulk-invalid.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk operation file","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"issues":[{"path":"operations.0","message":"missing field `payload`"},{"path":"operations.1.status","message":"Use PUBLISH or DRAFT."},{"path":"operations.2","message":"unknown variant `archive`, expected one of `create`, `update`, `delete`, `status`"},{"path":"operations.3.endpoint","message":"Supply a valid identifier."},{"path":"operations.3.payload","message":"Expected a JSON object."},{"path":"operations.4.id","message":"Supply a valid identifier."}]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk-invalid.json
+exit 2
+2> [INVALID_INPUT] Invalid bulk operation file
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+2> {
+2>   "issues": [
+2>     {
+2>       "path": "operations.0",
+2>       "message": "missing field `payload`"
+2>     },
+2>     {
+2>       "path": "operations.1.status",
+2>       "message": "Use PUBLISH or DRAFT."
+2>     },
+2>     {
+2>       "path": "operations.2",
+2>       "message": "unknown variant `archive`, expected one of `create`, `update`, `delete`, `status`"
+2>     },
+2>     {
+2>       "path": "operations.3.endpoint",
+2>       "message": "Supply a valid identifier."
+2>     },
+2>     {
+2>       "path": "operations.3.payload",
+2>       "message": "Expected a JSON object."
+2>     },
+2>     {
+2>       "path": "operations.4.id",
+2>       "message": "Supply a valid identifier."
+2>     }
+2>   ]
+2> }
+
+$ microcms content bulk --file bulk-empty.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Provide at least one operation.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk-extra.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk file: unknown field `comment`, expected `operations`","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file array.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk file: invalid length 0, expected struct BulkFile with 1 element","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media upload missing.png --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Could not read file: missing.png","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media upload . --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Path is not a file: .","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media delete --url example.com/a.png --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid url: example.com/a.png. Expected a valid http(s) URL.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to a --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--from and --to must be different content ids.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content export notes --out ' ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--out <FILE> cannot be blank.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get notes missing
+exit 2
+2> [NOT_FOUND] mock content not found
+2> Check the endpoint and content id. The target was not found, so nothing changed.
+
+$ microcms content get notes missing --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get notes missing --json --verbose
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."},"details":{"endpoint":"notes","contentId":"missing"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get notes a --json
+exit 0
+1> {"ok":true,"data":{"id":"a","title":"one"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content get notes a --draft-key preview --json
+exit 0
+1> {"ok":true,"data":{"id":"a","title":"draft"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content get notes a/b --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list notes --json
+exit 0
+1> {"ok":true,"data":{"contents":[{"id":"a","title":"one"},{"id":"b","title":"two"}],"totalCount":2,"offset":0,"limit":10},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content list notes --plain
+exit 0
+1> a	one
+1> b	two
+
+$ microcms content list notes --table --select id,title
+exit 0
+1> id  title
+1> a   one
+1> b   two
+
+$ microcms content diff notes a --draft-key preview --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.diff","endpoint":"notes","id":"a","hasDiff":true,"added":[],"removed":[],"changed":[{"field":"title","before":"one","after":"draft"}]},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content diff notes a --draft-key preview --plain
+exit 0
+1> ~ title: one -> draft
+
+$ microcms api info missing --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock api not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms completion endpoints
+exit 0
+1> notes
+
+$ microcms completion endpoints --json
+exit 0
+1> {"ok":true,"data":["notes"],"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# Content IDs with leading or trailing whitespace
+
+$ microcms content get notes ' a ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content meta get notes ' a ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content diff notes ' a ' --draft-key preview --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content update notes ' a ' --file item.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes ' a ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes 'a ' --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content status set notes ' a' --status DRAFT --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content created-by set notes ' a ' --member member-1 --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<id> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list notes --ids ' a , b ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--ids <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --id ' missing ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--id <ID> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --ids 'a, missing' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--ids <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content import notes --file items-padded-id.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid id in import item #1. Remove the whitespace around the id or omit id for a new record.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content import notes --file items-padded-id.json --upsert --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid id in import item #1. Remove the whitespace around the id or omit id for a new record.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk-padded-id.json --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk operation file","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"issues":[{"path":"operations.0.id","message":"Remove the whitespace around the identifier."}]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk-padded-id.json --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk operation file","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"issues":[{"path":"operations.0.id","message":"Remove the whitespace around the identifier."}]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude ' a ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude 'b, a' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude 'notes: a' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

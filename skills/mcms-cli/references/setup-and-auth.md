@@ -1,34 +1,23 @@
-# Setup and Auth
+# Setup and authentication
 
-Use one of the following auth setups before content operations.
+Use the binary and skill from the same [GitHub release](https://github.com/mrmtsu/mcms-cli/releases).
+Check `microcms --version` and `microcms spec --json` before using a new installation.
+Look up an existing profile before considering local changes.
 
-## Method 1: environment variables (recommended for CI/agents)
-
-```bash
-export MICROCMS_SERVICE_DOMAIN=<service-domain>
-export MICROCMS_API_KEY=<api-key>
-microcms auth status --json
-microcms config doctor --json
+```sh
+microcms auth profile list --json
+microcms auth status --profile work --json
+microcms config doctor --profile work --json
 ```
 
-## Method 2: profile-based auth (multiple services)
+Verify exit status, `.ok == true`, the service and key source. A service that
+conflicts with an explicitly selected profile is rejected. An explicit service
+bypasses the configured default profile. Unknown profiles cannot borrow service keys.
 
-```bash
-microcms auth profile add prod --service-domain <service-domain> --set-default
-printf '%s' '<api-key>' | microcms auth login --profile prod --api-key-stdin
-microcms auth status --json
-microcms config doctor --json
-```
-
-## Auth resolution checks
-
-1. Run `microcms auth status --json`.
-2. Confirm `data.apiKeyAvailable` is `true`.
-3. Confirm `data.serviceDomain` is the expected target.
-4. If auth fails, run `microcms config doctor --json` and inspect `resolved` and `warnings`.
-
-## Auth-related recovery
-
-- Exit code `3`: fix credentials/profile/domain resolution first.
-- Exit code `4`: API key exists but lacks endpoint permission.
-- Never pass secrets with `--api-key` unless unavoidable. Prefer env vars or keychain/profile flow.
+Only for an authorized local login, the user can run
+`microcms auth login --profile work --service-domain example --prompt --json`.
+The OS store uses service `mcms-cli` with account `profile:work` or `service:example`.
+Linux needs Secret Service and `secret-tool` for storage. In CI supply
+`MICROCMS_SERVICE_DOMAIN` and `MICROCMS_API_KEY` via protected environment
+variables or pipe the key to `--api-key-stdin`. Do not put keys into argv,
+logs, source files or chat. Profile removal leaves the OS credential intact.

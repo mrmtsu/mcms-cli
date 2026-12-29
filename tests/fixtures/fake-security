@@ -1,0 +1,33 @@
+#!/bin/sh
+# A narrow fake for the macOS generic-password protocol. Store only presence
+# markers. Keep test keys out of argv, stderr and files.
+set -eu
+: "${FAKE_STORE:?}" "${FAKE_KEY:?}" "${FAKE_QUOTED:?}"
+if [ -n "${MICROCMS_API_KEY:-}" ]; then exit 52; fi
+if [ "${FAKE_FAILURE:-}" = yes ]; then
+    echo "$FAKE_KEY" >&2
+    exit 51
+fi
+if [ "$#" -eq 1 ] && [ "$1" = "-i" ]; then
+    IFS= read -r line
+    for name in profile:work profile:other service:mock service:second; do
+        expected="add-generic-password -U -s \"mcms-cli\" -a \"$name\" -w \"$FAKE_QUOTED\""
+        if [ "$line" = "$expected" ]; then
+            : > "$FAKE_STORE/$name"
+            exit 0
+        fi
+    done
+    exit 2
+fi
+if [ "$#" -eq 6 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-s" ] &&
+   [ "$3" = "mcms-cli" ] && [ "$4" = "-a" ] && [ "$6" = "-w" ]; then
+    case "$5" in
+        profile:work|profile:other|service:mock|service:second)
+            if [ -f "$FAKE_STORE/$5" ]; then
+                printf '%s\n' "$FAKE_KEY"
+                exit 0
+            fi ;;
+    esac
+    exit 44
+fi
+exit 2

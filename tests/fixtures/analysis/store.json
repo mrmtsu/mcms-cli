@@ -1,0 +1,44 @@
+{
+  "nextId": 10,
+  "schemas": {
+    "categories": {"apiFields": [{"fieldId":"name","kind":"text"}]},
+    "posts": {
+      "apiFields": [
+        {"fieldId":"name","kind":"text"},
+        {"fieldId":"title","kind":"text","required":true},
+        {"fieldId":"body","kind":"text"},
+        {"fieldId":"code","kind":"text","isUnique":true},
+        {"fieldId":"feature","kind":"relation","referencedApiEndpoint":"categories"},
+        {"fieldId":"status","kind":"select","selectItems":[{"id":"draft"},{"id":"done"}]},
+        {"fieldId":"categories","kind":"relationList","referencedApiEndpoint":"categories"},
+        {"fieldId":"blocks","kind":"repeater","customFieldIds":["product","event"]},
+        {"fieldId":"seo","kind":"custom","customFieldId":"details"}
+      ],
+      "customFields": [
+        {"fieldId":"product","fields":[{"fieldId":"link","kind":"relation","referencedApiEndpoint":"categories"}]},
+        {"fieldId":"event","fields":[{"fieldId":"link","kind":"relation","referencedApiEndpoint":"tags"}]},
+        {"fieldId":"details","fields":[{"fieldId":"related","kind":"relationList","referencedApiEndpoint":"categories"}]}
+      ]
+    },
+    "pages": {"apiFields":[{"fieldId":"body","kind":"text"},{"fieldId":"link","kind":"relation","referencedApiEndpoint":"categories"}]},
+    "news": {"__mockErrorStatus":403},
+    "empty": {"apiFields":[]}
+  },
+  "endpoints": {
+    "categories":{"A":{"name":"Alpha"},"B":{"name":"Beta"},"C":{"name":" "},"D":{}},
+    "posts":{
+      "p1":{
+        "title":"本文あり","name":"Fallback","body":"secret body","code":"dup","feature":{"id":"A"},"status":["draft"],
+        "categories":[{"id":"B"},{"id":"A","body":"expanded body","name":"Alpha"},"C"],
+        "blocks":[{"fieldId":"event","link":{"id":"A"}},{"fieldId":"product","link":{"id":"A"},"note":"private"},{"fieldId":"product"}],
+        "seo":{"fieldId":"details","related":["A","B","A"]},
+        "createdAt":"2020-01-01T00:00:00.000Z"
+      },
+      "p2":{"categories":["A"],"feature":"gone","status":["other"],"code":"dup"},
+      "p3":{"categories":["B"],"status":"done"}
+    },
+    "pages":{"p1":{"body":"body only","link":"A"}},
+    "news":{"n1":{"title":"unknown"}},
+    "empty":{}
+  }
+}

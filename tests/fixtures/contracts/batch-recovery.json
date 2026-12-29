@@ -1,0 +1,44 @@
+[
+  {
+    "succeeded": 1,
+    "failures": [{"outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"}],
+    "verdict": {"outcome": "partial", "safeToRepeat": false, "nextAction": "verify-state"}
+  },
+  {
+    "succeeded": 0,
+    "failures": [
+      {"outcome": "partial", "safeToRepeat": false, "nextAction": "verify-state"},
+      {"outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"}
+    ],
+    "verdict": {"outcome": "partial", "safeToRepeat": false, "nextAction": "verify-state"}
+  },
+  {
+    "succeeded": 0,
+    "failures": [
+      {"outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"},
+      {"outcome": "failed", "safeToRepeat": false, "nextAction": "resolve-conflict"}
+    ],
+    "verdict": {"outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"}
+  },
+  {
+    "succeeded": 0,
+    "failures": [
+      {"outcome": "failed", "safeToRepeat": false, "nextAction": "resolve-conflict"},
+      {"outcome": "failed", "safeToRepeat": false, "nextAction": "resolve-conflict"}
+    ],
+    "verdict": {"outcome": "failed", "safeToRepeat": false, "nextAction": "resolve-conflict"}
+  },
+  {
+    "succeeded": 0,
+    "failures": [
+      {"outcome": "failed", "safeToRepeat": true, "nextAction": "fix-permissions"},
+      {"outcome": "not-started", "safeToRepeat": true, "nextAction": "fix-input"}
+    ],
+    "verdict": {"outcome": "failed", "safeToRepeat": true, "nextAction": "inspect-details"}
+  },
+  {
+    "succeeded": 0,
+    "failures": [{"outcome": "not-started", "safeToRepeat": true, "nextAction": "fix-input"}],
+    "verdict": {"outcome": "not-started", "safeToRepeat": true, "nextAction": "inspect-details"}
+  }
+]

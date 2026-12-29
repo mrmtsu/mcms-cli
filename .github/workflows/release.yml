@@ -1,0 +1,68 @@
+name: Native archives
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Attest and publish a GitHub Release for an existing release tag
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    uses: ./.github/workflows/ci.yml
+    with:
+      archive: true
+
+  publish:
+    needs: verify
+    if: inputs.publish && github.repository == 'mrmtsu/mcms-cli' && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: releases
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: mcms-cli-*
+          merge-multiple: true
+          path: release
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-index
+          path: index
+      - name: Check the tag and the exact files verified by the read-only job
+        working-directory: release
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+          SUMS: ${{ needs.verify.outputs.sums }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF_NAME" = "v$VERSION"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
+          test "$(find . -type f | wc -l)" -eq 15
+          test -z "$(find . -type l)"
+          cp ../index/SHA256SUMS .
+          printf '%s  SHA256SUMS\n' "$SUMS" | sha256sum --strict --check
+          sha256sum --strict --check SHA256SUMS
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          create-storage-record: false
+          subject-path: 'release/*'
+      - name: Publish verified artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for file in release/*; do
+            gh attestation verify "$file" --repo "$GITHUB_REPOSITORY" --source-digest "$GITHUB_SHA"
+          done
+          flags=()
+          if [[ $GITHUB_REF_NAME == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes "${flags[@]}" release/*

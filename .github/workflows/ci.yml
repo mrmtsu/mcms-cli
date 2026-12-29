@@ -1,28 +1,128 @@
-name: ci
-
+name: Native CI
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_call:
+    inputs:
+      archive:
+        type: boolean
+        default: false
+
+    outputs:
+      version:
+        value: ${{ jobs.assemble.outputs.version }}
+      sums:
+        value: ${{ jobs.assemble.outputs.sums }}
+
+concurrency:
+  group: native-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
 
 jobs:
-  test:
-    runs-on: ${{ matrix.os }}
+  native:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
-        node: [22.24.0, 24.24.0, 26.15.1]
-
+        include:
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: windows-2025
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@53b83947a5a98c8d113130e565377fae1a50d02f # v6.3.0
+      - name: Prepare native compiler
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal --component rustfmt,clippy,rust-docs
+          rustup default stable
+          rustc -vV
+          cargo fetch --locked
+      - name: Prepare static Linux target
+        if: runner.os == 'Linux'
+        run: |
+          rustup target add ${{ matrix.target }}
+          sudo apt-get update -q
+          sudo apt-get install -y --no-install-recommends musl-tools
+      - name: Test without Node on PATH
+        if: runner.os != 'Windows'
+        run: sh scripts/no-node.sh --skip-build
+      - name: Test on Windows
+        if: runner.os == 'Windows'
+        shell: bash
+        run: sh scripts/check.sh --skip-build
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          node-version: ${{ matrix.node }}
-          cache: npm
-      - run: npm ci --include=dev
-      - run: npm run check:ci
+          python-version: '3.13'
+      - name: Pack and run the extracted executable
+        shell: bash
+        env:
+          TARGET: ${{ matrix.target }}
+          REBUILD: ${{ inputs.archive }}
+          PYTHONUTF8: '1'
+        run: |
+          args=()
+          if [[ "$REBUILD" == true ]]; then args+=(--rebuild); fi
+          python scripts/archive.py --target "$TARGET" "${args[@]}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mcms-cli-${{ matrix.target }}
+          path: artifacts/mcms-cli-*
+          if-no-files-found: error
+          retention-days: ${{ inputs.archive && '0' || '3' }}
+
+  assemble:
+    needs: native
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.index.outputs.version }}
+      sums: ${{ steps.index.outputs.sums }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: mcms-cli-*
+          merge-multiple: true
+          path: artifacts
+      - name: Verify all archives and generate the tap formula
+        id: index
+        env:
+          REBUILD: ${{ inputs.archive }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [[ "$REBUILD" == true ]]; then args+=(--require-rebuild); fi
+          version=$(python3 -B scripts/release.py "${args[@]}")
+          ruby -c target/release-index/Formula/mcms-cli.rb
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "sums=$(sha256sum target/release-index/SHA256SUMS | cut -d ' ' -f1)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-index
+          path: target/release-index
+          if-no-files-found: error
+          retention-days: ${{ inputs.archive && '0' || '3' }}
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - run: python3 -B scripts/test_archive.py
+      - run: cargo install cargo-audit --locked --version 0.23.0
+      - run: python3 scripts/audit.py

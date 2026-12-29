@@ -1,0 +1,126 @@
+{
+  "schema": {
+    "en": "API schema",
+    "ja": "APIスキーマ"
+  },
+  "title": {
+    "en": "API references",
+    "ja": "APIの参照関係"
+  },
+  "language": {
+    "en": "Language",
+    "ja": "表示言語"
+  },
+  "search": {
+    "en": "Search APIs or paths",
+    "ja": "API名・参照パスで検索"
+  },
+  "endpoints": {
+    "en": "Endpoints",
+    "ja": "エンドポイント"
+  },
+  "all": {
+    "en": "All APIs",
+    "ja": "すべてのAPI"
+  },
+  "map": {
+    "en": "Graph",
+    "ja": "グラフ"
+  },
+  "paths": {
+    "en": "Field IDs",
+    "ja": "フィールドID"
+  },
+  "legend": {
+    "en": "[] means multiple references. Select an API to inspect its fields.",
+    "ja": "[] は複数参照を示します。APIを選ぶと参照元と参照先が分かります。"
+  },
+  "fit": {
+    "en": "Fit",
+    "ja": "全体表示"
+  },
+  "plus": {
+    "en": "Zoom in",
+    "ja": "拡大"
+  },
+  "minus": {
+    "en": "Zoom out",
+    "ja": "縮小"
+  },
+  "close": {
+    "en": "Clear selection",
+    "ja": "選択を解除"
+  },
+  "scope": {
+    "en": "Only references in this export are shown.",
+    "ja": "この出力に含まれる参照のみ表示しています。"
+  },
+  "list": {
+    "en": "List",
+    "ja": "一覧"
+  },
+  "fields": {
+    "en": "Fields",
+    "ja": "フィールド定義"
+  },
+  "unique": {
+    "en": "Unique",
+    "ja": "重複禁止"
+  },
+  "outside": {
+    "en": "Outside scope",
+    "ja": "取得対象外"
+  },
+  "single": {
+    "en": "Single",
+    "ja": "単一"
+  },
+  "multiple": {
+    "en": "Multiple",
+    "ja": "複数"
+  },
+  "required": {
+    "en": "Required",
+    "ja": "必須"
+  },
+  "optional": {
+    "en": "Optional",
+    "ja": "任意"
+  },
+  "self": {
+    "en": "Self",
+    "ja": "自己参照"
+  },
+  "sources": {
+    "en": "Source schemas",
+    "ja": "読み込み対象"
+  },
+  "filtered": {
+    "en": "Filtered export",
+    "ja": "絞り込み済み"
+  },
+  "incoming": {
+    "en": "Incoming",
+    "ja": "参照元"
+  },
+  "outgoing": {
+    "en": "Outgoing",
+    "ja": "参照先"
+  },
+  "both": {
+    "en": "Both directions",
+    "ja": "参照元・参照先"
+  },
+  "isolated": {
+    "en": "No matching references",
+    "ja": "表示範囲に参照関係がないAPI"
+  },
+  "empty": {
+    "en": "No matches. Try another API or field.",
+    "ja": "一致する参照がありません。別のAPI名や参照パスで検索してください。"
+  },
+  "note": {
+    "en": "Only references defined in the included schemas are shown. Content usage is not checked.",
+    "ja": "読み込んだスキーマに定義された参照を表示しています。個々のコンテンツの使用状況は含みません。"
+  }
+}
