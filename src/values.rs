@@ -162,8 +162,9 @@ mod tests {
     }
 
     #[test]
-    fn endpoints_are_never_blank_and_lists_are_trimmed() {
+    fn typed_endpoints_are_never_blank_and_existing_ones_are_kept() {
         assert!(Endpoint::parse(" ").is_none());
+        assert_eq!(Endpoint::existing(" ").as_str(), " ");
         assert_eq!(Endpoint::parse(" posts ").unwrap().as_str(), " posts ");
         let names: Vec<_> = Endpoint::list(" a, ,b,a ")
             .iter()

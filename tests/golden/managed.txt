@@ -113,6 +113,10 @@ $ microcms content push missing --dir managed --json
 exit 2
 2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Missing managed manifest for missing. Pull into a new directory before planning changes.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
 
+$ microcms content verify --dir managed --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock api not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
 $ microcms content push a/b --dir managed --json
 exit 2
 2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
