@@ -1291,3 +1291,185 @@ fn partial_results_are_unchanged() {
     }
     check("partial.txt", &text);
 }
+
+#[test]
+fn edge_cases_are_unchanged() {
+    const FILES: &[(&str, &str)] = &[("item.json", ITEM), ("items.json", ITEMS)];
+    let bare = |args| (json!({}), case(Env::Bare, args));
+    let stored = |args| (json!({}), with(FILES, args));
+    let failing = |operation: &str, args| {
+        (
+            json!({"failures":[{"operation":operation,"status":500}]}),
+            with(FILES, args),
+        )
+    };
+    let runs = [
+        // A leading plus sign passes the option parser and is rejected later.
+        stored(&["content", "list", "notes", "--limit", "+5", "--json"]),
+        stored(&["content", "list", "notes", "--offset", "+5", "--json"]),
+        stored(&["content", "list", "notes", "--depth", "+1", "--json"]),
+        stored(&["content", "meta", "list", "notes", "--limit", "+5"]),
+        stored(&[
+            "content",
+            "import",
+            "notes",
+            "--file",
+            "items.json",
+            "--interval",
+            "+5",
+            "--json",
+        ]),
+        stored(&["content", "doctor", "notes", "--max-examples", "+5"]),
+        stored(&["media", "list", "--limit", "+5", "--json"]),
+        bare(&["search", "schema", "--limit", "+5", "--json"]),
+        bare(&["task", "suggest", "--limit", "+5"]),
+        bare(&["docs", "list", "--limit", "+5", "--json"]),
+        bare(&[
+            "docs",
+            "get",
+            "manual/getting-started",
+            "--offline",
+            "--max-chars",
+            "+5",
+        ]),
+        bare(&["--timeout", "+5", "task", "guide", "nope"]),
+        // Which problem is reported when an invocation has two.
+        bare(&[
+            "--profile",
+            "nosuch",
+            "content",
+            "list",
+            "notes",
+            "--limit",
+            "+5",
+            "--json",
+        ]),
+        bare(&["--profile", "nosuch", "media", "upload", "missing.png"]),
+        bare(&[
+            "--profile",
+            "nosuch",
+            "content",
+            "pull",
+            "notes",
+            "--out",
+            "managed",
+            "--ids",
+            ",",
+        ]),
+        bare(&[
+            "--profile",
+            "nosuch",
+            "media",
+            "delete",
+            "--url",
+            "not-a-url",
+            "--json",
+        ]),
+        stored(&[
+            "content",
+            "verify",
+            "--dir",
+            "nodir",
+            "--api-key-stdin",
+            "--json",
+        ]),
+        stored(&["content", "delete", "notes", "a", "--api-key-stdin"]),
+        stored(&["content", "verify", "--dir", "nodir", "--ids", ","]),
+        bare(&["--json", "content", "list", " ", "--plain"]),
+        bare(&["auth", "profile", "add", " "]),
+        bare(&["bogus", "--api-key", "x"]),
+        bare(&["search", "--", "--api-key"]),
+        bare(&["search", "--", "--json"]),
+        // Values that are forwarded or trimmed rather than rejected.
+        stored(&["content", "list", "notes", "--ids", ",", "--json"]),
+        stored(&["content", "list", "notes", "--ids", "a,,b", "--json"]),
+        stored(&["content", "get", " notes ", "a", "--json"]),
+        stored(&["content", "delete", "notes", "..", "--execute", "--json"]),
+        stored(&[
+            "content",
+            "created-by",
+            "set",
+            "notes",
+            "a",
+            "--member",
+            " member-1 ",
+            "--json",
+        ]),
+        stored(&[
+            "content",
+            "merge-plan",
+            "notes",
+            "--from",
+            " a",
+            "--to",
+            " a",
+            "--json",
+        ]),
+        stored(&[
+            "content", "pull", "notes", "--out", "managed", "--ids", " , ", "--json",
+        ]),
+        stored(&[
+            "content",
+            "pull",
+            "notes",
+            "--out",
+            "managed",
+            "--endpoints",
+            "x",
+        ]),
+        // A write preview works without a service domain or an API key.
+        (
+            json!({}),
+            Case {
+                env: Env::Bare,
+                files: FILES,
+                setup: &[],
+                edits: &[],
+                args: &[
+                    "content",
+                    "create",
+                    "notes",
+                    "--file",
+                    "item.json",
+                    "--json",
+                ],
+            },
+        ),
+        (
+            json!({}),
+            Case {
+                env: Env::Bare,
+                files: FILES,
+                setup: &[],
+                edits: &[],
+                args: &[
+                    "content",
+                    "create",
+                    "notes",
+                    "--file",
+                    "item.json",
+                    "--execute",
+                    "--json",
+                ],
+            },
+        ),
+        // The file-backed store reports a failed list or schema read like a failed write.
+        failing("list", &["content", "list", "notes", "--json"]),
+        failing("info", &["api", "info", "notes", "--json"]),
+        failing("apis", &["api", "list", "--json"]),
+        failing("get", &["content", "get", "notes", "a", "--json"]),
+        failing(
+            "list",
+            &["content", "export", "notes", "--out", "out.json", "--json"],
+        ),
+    ];
+    let mut text = String::from("# Inputs with more than one problem, and other corner cases\n");
+    for (extra, case) in &runs {
+        text.push('\n');
+        if extra != &json!({}) {
+            writeln!(text, "# store: {extra}").unwrap();
+        }
+        text.push_str(&transcript(case.args, &run(case, Some(extra))));
+    }
+    check("edges.txt", &text);
+}

@@ -1,0 +1,193 @@
+# Inputs with more than one problem, and other corner cases
+
+$ microcms content list notes --limit '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid limit: +5. Expected integer in range 1-100.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list notes --offset '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid offset: +5. Expected integer in range 0-100000.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list notes --depth '+1' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid depth: +1. Expected integer in range 0-3.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content meta list notes --limit '+5'
+exit 2
+2> [INVALID_INPUT] Invalid limit: +5. Expected integer in range 1-100.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content import notes --file items.json --interval '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid interval: +5. Expected integer in range 0-60000.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content doctor notes --max-examples '+5'
+exit 2
+2> [INVALID_INPUT] Invalid max-examples: +5. Expected integer in range 0-50.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms media list --limit '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid limit: +5. Expected integer in range 1-100.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms search schema --limit '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid limit: +5. Expected integer in range 1-50.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms task suggest --limit '+5'
+exit 2
+2> [INVALID_INPUT] Invalid limit: +5. Expected integer in range 1-20.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms docs list --limit '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid limit: +5. Expected integer in range 1-1000.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms docs get manual/getting-started --offline --max-chars '+5'
+exit 2
+2> [INVALID_INPUT] Invalid max-chars: +5. Expected integer in range 1-1000000.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --timeout '+5' task guide nope
+exit 2
+2> [INVALID_INPUT] Unknown task id: nope
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --profile nosuch content list notes --limit '+5' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Profile not found: nosuch. Run microcms auth profile list or auth login --profile nosuch.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms --profile nosuch media upload missing.png
+exit 2
+2> [INVALID_INPUT] Profile not found: nosuch. Run microcms auth profile list or auth login --profile nosuch.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --profile nosuch content pull notes --out managed --ids ,
+exit 2
+2> [INVALID_INPUT] Profile not found: nosuch. Run microcms auth profile list or auth login --profile nosuch.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --profile nosuch media delete --url not-a-url --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Profile not found: nosuch. Run microcms auth profile list or auth login --profile nosuch.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content verify --dir nodir --api-key-stdin --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--api-key-stdin was specified but stdin did not contain an API key","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes a --api-key-stdin
+exit 0
+1> {
+1>   "dryRun": true,
+1>   "operation": "content.delete",
+1>   "endpoint": "notes",
+1>   "id": "a",
+1>   "requiresExecute": true,
+1>   "requiresConfirmation": true,
+1>   "riskLevel": "high",
+1>   "confirmationReason": "Deletes content and recovery depends on backups or export data.",
+1>   "serviceDomain": "mock",
+1>   "profile": null
+1> }
+
+$ microcms content verify --dir nodir --ids ,
+exit 2
+2> [INVALID_INPUT] No managed endpoints were found in: nodir
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --json content list ' ' --plain
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"<endpoint> cannot be blank.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms auth profile add ' '
+exit 2
+2> [INVALID_INPUT] auth profile add requires --service-domain.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms bogus --api-key x
+exit 2
+2> [INVALID_INPUT] Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms search -- --api-key
+exit 2
+2> [INVALID_INPUT] Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms search -- --json
+exit 0
+1> {
+1>   "query": "--json",
+1>   "scope": "all",
+1>   "hits": [],
+1>   "recommendedCommands": []
+1> }
+
+$ microcms content list notes --ids , --json
+exit 0
+1> {"ok":true,"data":{"contents":[{"id":"a","title":"one"},{"id":"b","title":"two"}],"totalCount":2,"offset":0,"limit":10},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content list notes --ids a,,b --json
+exit 0
+1> {"ok":true,"data":{"contents":[{"id":"a","title":"one"},{"id":"b","title":"two"}],"totalCount":2,"offset":0,"limit":10},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content get ' notes ' a --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes .. --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content created-by set notes a --member ' member-1 ' --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.created-by.set","endpoint":"notes","id":"a","memberId":"member-1","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"medium","confirmationReason":"Changes creator metadata and affects audit trails.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from ' a' --to ' a' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--from and --to must be different content ids.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --ids ' , ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--ids must not be empty.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --endpoints x
+exit 2
+2> [INVALID_INPUT] Unexpected argument.
+2>
+2> Usage: microcms content pull --out <DIR> <endpoint>
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content create notes --file item.json --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.create","endpoint":"notes","payload":{"title":"new"},"normalizedPayload":{"title":"new"},"validation":{"valid":true,"errors":[],"warnings":["Schema unavailable. Only the JSON object shape was checked."],"issues":[]},"requiresExecute":true,"requiresConfirmation":false,"riskLevel":"low","confirmationReason":null,"serviceDomain":null,"profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content create notes --file item.json --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Service domain is required. Pass --service-domain or set MICROCMS_SERVICE_DOMAIN.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"list","status":500}]}
+$ microcms content list notes --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock list failure","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."},"details":{"endpoint":"notes"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"info","status":500}]}
+$ microcms api info notes --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock info failure","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."},"details":{"endpoint":"notes"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"apis","status":500}]}
+$ microcms api list --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock apis failure","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."},"details":{"endpoint":""}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"get","status":500}]}
+$ microcms content get notes a --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock get failure","retryable":true,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"retry","message":"The read failed on the server side. Retry it."},"details":{"endpoint":"notes","contentId":"a"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"list","status":500}]}
+$ microcms content export notes --out out.json --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock list failure","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."},"details":{"endpoint":"notes"}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
