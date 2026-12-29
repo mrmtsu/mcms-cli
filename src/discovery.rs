@@ -1,4 +1,12 @@
-use crate::{Ctx, Error, Output, Result, args, confirm, documents, integer};
+use crate::{
+    Error, Output, Result,
+    args::{
+        self, Arguments, Choice, Matches, Number, OutputOptions, Range, Risk, WriteOperation,
+        category, choice, number, required, risk_fields,
+    },
+    documents,
+};
+use clap::Arg;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
 
@@ -20,24 +28,25 @@ fn tokens(query: &str) -> impl Iterator<Item = &str> {
 fn yes(v: &Value) -> &'static str {
     if v == true { "yes" } else { "no" }
 }
+/// The remote change that a workflow step makes. A step without an
+/// `operation` only reads.
+fn write_of(step: &Value) -> Option<WriteOperation> {
+    let name = step["operation"].as_str()?;
+    Some(WriteOperation::from_name(name).expect("a step names a command that changes remote data"))
+}
 fn catalog(t: &Value) -> Value {
     let steps = t["steps"].as_array().unwrap();
-    let mut level = 0;
+    let mut level = Risk::Low;
     let mut required = false;
-    for step in steps {
-        let policy = confirm(text(&step["operation"]), json!({}));
-        required |= policy["requiresConfirmation"] == true;
-        level = level.max(match text(&policy["riskLevel"]) {
-            "high" => 2,
-            "medium" => 1,
-            _ => 0,
-        })
+    for write in steps.iter().filter_map(write_of) {
+        required |= write.confirmation().is_some();
+        level = level.max(write.risk());
     }
-    json!({"id":t["id"],"title":t["title"],"summary":t["summary"],"aliases":t["aliases"],"riskLevel":(["low","medium","high"][level]),"requiresConfirmation":required})
+    json!({"id":t["id"],"title":t["title"],"summary":t["summary"],"aliases":t["aliases"],"riskLevel":level.as_str(),"requiresConfirmation":required})
 }
 fn steps(t: &Value) -> Vec<Value> {
     t["steps"].as_array().unwrap().iter().enumerate().map(|(i,s)|{
-        let mut step=confirm(text(&s["operation"]),json!({"index":i+1,"title":s["title"],"command":s["command"],"operation":s["operation"]}));
+        let mut step=risk_fields(write_of(s),json!({"index":i+1,"title":s["title"],"command":s["command"],"operation":s["operation"]}));
         step["note"]=s["note"].clone();step
     }).collect()
 }
@@ -131,10 +140,41 @@ fn task_score(t: &Value, q: &str) -> i32 {
     }
     score
 }
-fn suggest(ctx: &Ctx) -> Result<Value> {
-    let max = integer("limit", ctx.get("limit"), Some(1), Some(20))?.unwrap_or(5) as usize;
-    let input = ctx.args.first();
-    let q = normalize(input.map_or("", |s| s.trim()));
+pub(crate) fn task_list() -> Output {
+    Output::new(json!({"tasks":TASKS.iter().map(catalog).collect::<Vec<_>>(),"total":TASKS.len()}))
+}
+
+const SUGGESTIONS: Range = Range {
+    id: "limit",
+    min: 1,
+    max: 20,
+};
+
+pub(crate) struct Suggest {
+    query: Option<String>,
+    limit: Number,
+}
+
+impl Arguments for Suggest {
+    fn define() -> Vec<Arg> {
+        vec![
+            required("query", "Describe your task").required(false),
+            number(SUGGESTIONS, "Maximum results (1-20)").default_value("5"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            query: m.text("query"),
+            limit: m.number(SUGGESTIONS),
+        })
+    }
+}
+
+pub(crate) fn suggest(args: &Suggest) -> Result<Output> {
+    let max = args.limit.get()?.expect("default value") as usize;
+    let input = args.query.as_deref();
+    let q = normalize(input.map_or("", str::trim));
     let mut tasks: Vec<_> = TASKS
         .iter()
         .map(|t| (t, task_score(t, &q)))
@@ -144,7 +184,7 @@ fn suggest(ctx: &Ctx) -> Result<Value> {
         if tasks.is_empty() {
             return Err(Error::invalid(format!(
                 "No task suggestions found for query: {}",
-                ctx.args[0]
+                input.unwrap_or_default()
             )));
         }
         tasks.sort_by(|(a, n), (b, m)| m.cmp(n).then_with(|| text(&a["id"]).cmp(text(&b["id"]))));
@@ -168,19 +208,111 @@ fn suggest(ctx: &Ctx) -> Result<Value> {
             item
         })
         .collect();
-    Ok(json!({"query":input,"suggestions":suggestions,"total":suggestions.len()}))
+    Ok(Output::new(
+        json!({"query":input,"suggestions":suggestions,"total":suggestions.len()}),
+    ))
 }
-fn search(ctx: &Ctx) -> Result<Value> {
-    let raw = ctx.get("scope").unwrap_or("all");
-    let scope = raw.trim().to_lowercase();
-    if !matches!(scope.as_str(), "all" | "spec" | "docs") {
-        return Err(Error::invalid(format!(
-            "Invalid scope: {raw}. Expected all, spec, or docs."
-        )));
+
+pub(crate) struct Guide {
+    id: String,
+}
+
+impl Arguments for Guide {
+    fn define() -> Vec<Arg> {
+        vec![required("id", "Workflow ID from task list")]
     }
-    let limit = integer("limit", ctx.get("limit"), Some(1), Some(50))?.unwrap_or(10) as usize;
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            id: m.required("id"),
+        })
+    }
+}
+
+pub(crate) fn task_guide(output: &OutputOptions, args: &Guide) -> Result<Output> {
+    let q = normalize(args.id.trim());
+    let t = TASKS
+        .iter()
+        .find(|t| t["id"] == q || t["aliases"].as_array().unwrap().iter().any(|a| a == &q))
+        .ok_or_else(|| Error::invalid(format!("Unknown task id: {}", args.id)))?;
+    let mut g = guide(t, false);
+    Ok(Output::new(if output.json {
+        g
+    } else {
+        g["markdown"].take()
+    }))
+}
+
+/// `spec` describes every command and takes no arguments.
+pub(crate) struct Spec;
+
+impl Arguments for Spec {
+    const EXAMPLE: Option<&'static str> = Some("microcms spec --json");
+
+    fn define() -> Vec<Arg> {
+        vec![]
+    }
+
+    fn parse(_: &Matches) -> Result<Self> {
+        Ok(Self)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Scope {
+    All,
+    Spec,
+    Docs,
+}
+
+impl Choice for Scope {
+    const CHOICES: &'static [(&'static str, Self)] = &[
+        ("all", Self::All),
+        ("spec", Self::Spec),
+        ("docs", Self::Docs),
+    ];
+}
+
+const HITS: Range = Range {
+    id: "limit",
+    min: 1,
+    max: 50,
+};
+
+pub(crate) struct Search {
+    pub query: String,
+    scope: Scope,
+    category: Option<String>,
+    limit: Number,
+}
+
+impl Arguments for Search {
+    const EXAMPLE: Option<&'static str> = Some("microcms search schema --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            required("query", "Search text"),
+            choice::<Scope>("scope", "SCOPE", "Where to search").default_value("all"),
+            category(),
+            number(HITS, "Maximum results (1-50)").default_value("10"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            query: m.required("query"),
+            scope: m.choice("scope").expect("default value"),
+            category: m.text("category"),
+            limit: m.number(HITS),
+        })
+    }
+}
+
+pub(crate) fn search(args: &Search) -> Result<Output> {
+    let scope = args.scope;
+    let limit = args.limit.get()?.expect("default value") as usize;
     let mut hits = vec![];
-    if scope != "docs" {
+    if scope != Scope::Docs {
         for c in args::spec()["commands"].as_array().unwrap() {
             let title = format!("microcms {}", text(&c["path"]));
             let mut recs = vec![title.clone()];
@@ -207,8 +339,8 @@ fn search(ctx: &Ctx) -> Result<Value> {
             hits.push(json!({"kind":"command","title":title,"ref":c["path"],"snippet":snippet,"score":0,"source":"local","recommendedCommands":recs}))
         }
     }
-    if scope != "spec" {
-        for doc in documents::entries(ctx.get("category")) {
+    if scope != Scope::Spec {
+        for doc in documents::entries(args.category.as_deref()) {
             hits.push(json!({
                 "kind": "doc",
                 "title": doc.title,
@@ -221,7 +353,7 @@ fn search(ctx: &Ctx) -> Result<Value> {
             }));
         }
     }
-    let query = &ctx.args[0];
+    let query = &args.query;
     let q = normalize(query);
     hits.retain_mut(|h| {
         let s = normalize(&format!(
@@ -251,27 +383,19 @@ fn search(ctx: &Ctx) -> Result<Value> {
             recs.push(c.clone())
         }
     }
-    Ok(json!({"query":query,"scope":scope,"hits":hits,"recommendedCommands":recs}))
+    Ok(Output::new(
+        json!({"query":query,"scope":scope.name(),"hits":hits,"recommendedCommands":recs}),
+    ))
 }
-pub fn run(ctx: &Ctx) -> Result<Output> {
-    Ok(Output::new(match ctx.path.as_str() {
-        "spec" => args::spec(),
-        "task list" => {
-            json!({"tasks":TASKS.iter().map(catalog).collect::<Vec<_>>(),"total":TASKS.len()})
-        }
-        "task suggest" => suggest(ctx)?,
-        "task guide" => {
-            let q = normalize(ctx.args[0].trim());
-            let t = TASKS
-                .iter()
-                .find(|t| t["id"] == q || t["aliases"].as_array().unwrap().iter().any(|a| a == &q))
-                .ok_or_else(|| Error::invalid(format!("Unknown task id: {}", ctx.args[0])))?;
-            let mut g = guide(t, false);
-            if ctx.json { g } else { g["markdown"].take() }
-        }
-        "search" => search(ctx)?,
-        "docs list" => documents::list(ctx)?,
-        "docs get" => documents::get(ctx)?,
-        _ => return Err(Error::invalid("Unknown discovery command")),
-    }))
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn workflow_steps_name_commands_that_change_remote_data() {
+        let steps = TASKS.iter().flat_map(|t| t["steps"].as_array().unwrap());
+        let writes = steps.filter_map(write_of).count();
+        assert!(writes > 0);
+    }
 }

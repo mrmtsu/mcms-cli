@@ -1,6 +1,6 @@
 //! Validate API definitions before generating either the preview or the request.
 use super::fields::{array, value_type};
-use crate::{Error, Result};
+use crate::{Error, Result, args::Choice};
 use serde_json::{Value, json};
 use std::collections::HashSet;
 
@@ -243,29 +243,32 @@ fn valid_id_chars(id: &str) -> bool {
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
+/// Whether an API holds many records or exactly one.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ApiType {
+    List,
+    Object,
+}
+
+impl Choice for ApiType {
+    const CHOICES: &'static [(&'static str, Self)] =
+        &[("list", Self::List), ("object", Self::Object)];
+}
+
+/// The request body for creating an API: the file's content with the given
+/// settings replaced, or the list of everything wrong with it.
 pub(super) fn payload(
     mut data: Value,
     name: Option<&str>,
     endpoint: Option<&str>,
-    api_type: Option<&str>,
+    api_type: Option<ApiType>,
 ) -> Result<Value> {
     let mut issues = Issues::default();
-    let raw_type = api_type;
-    let api_type = api_type.map(|s| s.trim().to_ascii_lowercase());
-    if let Some(ty) = &api_type
-        && ty != "list"
-        && ty != "object"
-    {
-        return Err(Error::invalid(format!(
-            "Invalid API type: {}. Expected list or object.",
-            raw_type.unwrap_or_default()
-        )));
-    }
     if issues.check_type(Some(&data), "", "record") {
         for (key, value) in [
             ("name", name),
             ("endpoint", endpoint),
-            ("type", api_type.as_deref()),
+            ("type", api_type.map(ApiType::name)),
         ] {
             if let Some(s) = value {
                 data[key] = json!(s);
@@ -289,7 +292,7 @@ mod tests {
     fn options_fill_in_settings_without_dropping_field_attributes() {
         let data =
             json!({"apiFields":[{"kind":"text","required":true,"name":"Title","fieldId":"title"}]});
-        let output = payload(data, Some("Blog"), Some("blogs"), Some(" List ")).unwrap();
+        let output = payload(data, Some("Blog"), Some("blogs"), Some(ApiType::List)).unwrap();
         assert_eq!(
             output,
             json!({"name":"Blog","endpoint":"blogs","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}]})

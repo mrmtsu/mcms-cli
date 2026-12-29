@@ -173,21 +173,47 @@ fn classify(
     (media, count)
 }
 
-pub(super) fn run(ctx: &Ctx) -> Result<Output> {
+const MAX_EXAMPLES: Range = Range {
+    id: "max-examples",
+    min: 0,
+    max: 1000,
+};
+
+pub(crate) struct MediaUnused {
+    /// The names in `--endpoints`. A name given twice is scanned twice.
+    endpoints: Vec<String>,
+    max_examples: Number,
+}
+
+impl Arguments for MediaUnused {
+    fn define() -> Vec<Arg> {
+        vec![
+            endpoints(),
+            number(MAX_EXAMPLES, "Maximum examples (0-1000)").default_value("100"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        let names = m.text("endpoints").unwrap_or_default();
+        let names = names.split(',').map(str::trim);
+        Ok(Self {
+            endpoints: names
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect(),
+            max_examples: m.number(MAX_EXAMPLES),
+        })
+    }
+}
+
+pub(crate) fn media_unused(session: &Session, args: &MediaUnused) -> Result<Output> {
     let mut report = Report::default();
     report.warnings.push("Only published contents returned by the Content API were scanned. Media referenced only by drafts or from outside microCMS still appear as unreferenced candidates.".into());
     let (media, total) =
-        media_pages(|query| client::list_media(ctx, query).map(|o| report.take(o)))?;
-    let mut endpoints: Vec<_> = ctx
-        .get("endpoints")
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|ep| !ep.is_empty())
-        .map(str::to_owned)
-        .collect();
+        media_pages(|query| client::list_media(session, query).map(|o| report.take(o)))?;
+    let mut endpoints = args.endpoints.clone();
     if endpoints.is_empty() {
-        endpoints = schema::api_endpoints(&report.take(client::list_apis(ctx)?))
+        endpoints = schema::api_endpoints(&report.take(client::list_apis(session)?))
             .iter()
             .map(Endpoint::to_string)
             .collect();
@@ -203,7 +229,8 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
     for ep in &endpoints {
         match scan_endpoint(ep, &known, &mut found, |offset| {
             let name = endpoint(ep)?;
-            client::list_content(ctx, &name, &json!({"limit":100,"offset":offset})).map(|o| o.data)
+            client::list_content(session, &name, &json!({"limit":100,"offset":offset}))
+                .map(|o| o.data)
         }) {
             Ok(n) => {
                 records += n;
@@ -221,13 +248,12 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
             failed.join(", ")
         )));
     }
-    let max = integer("max-examples", ctx.get("max-examples"), Some(0), Some(1000))?.unwrap_or(100)
-        as usize;
+    let max = args.max_examples.get()?.expect("default value") as usize;
     let checked = media.len();
     let complete = failed.is_empty();
     let (candidates, count) = classify(media, &found, complete, max);
     Ok(Output::with_id(
-        json!({"operation":"media.unused","serviceDomain":ctx.service_domain,"checkedAt":now(),
+        json!({"operation":"media.unused","serviceDomain":session.service_domain,"checkedAt":now(),
         "scope":{"endpoints":scanned,"failedEndpoints":failed,"recordsScanned":records,"publishedOnly":true,"complete":complete},
         "summary":{"mediaTotal":total,"mediaChecked":checked,"referenced":checked-count,"unreferenced":if complete {count}else{0},"unknown":if complete {0}else{count}},
         "unreferencedCandidates":candidates,"candidatesTruncated":count>max,"warnings":report.warnings}),

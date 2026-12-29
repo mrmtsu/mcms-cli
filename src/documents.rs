@@ -1,7 +1,15 @@
 //! Embedded title index from https://document.microcms.io/llms.txt.
 //! Fetch a single article only on request, independently of tenant credentials.
 
-use crate::{Ctx, Error, Result, error::Access, integer};
+use crate::{
+    Error, Output, Result,
+    args::{
+        Arguments, Matches, Number, OutputOptions, Range, TransportOptions, category, flag, number,
+        required,
+    },
+    error::Access,
+};
+use clap::Arg;
 use reqwest::{StatusCode, blocking::Client, header, redirect};
 use serde_json::{Value, json};
 use std::{
@@ -87,21 +95,40 @@ pub(super) fn entries(category: Option<&str>) -> impl Iterator<Item = Document> 
         .filter(move |doc| category.is_none_or(|name| doc.category() == name))
 }
 
-fn structured(ctx: &Ctx) -> bool {
-    ctx.json || ctx.has("plain") || ctx.has("table") || !ctx.select.is_empty()
+const TITLES: Range = Range {
+    id: "limit",
+    min: 1,
+    max: 1000,
+};
+
+pub(crate) struct List {
+    category: Option<String>,
+    limit: Number,
 }
 
-pub(super) fn list(ctx: &Ctx) -> Result<Value> {
-    let limit =
-        integer("limit", ctx.get("limit"), Some(1), Some(1000))?.map_or(usize::MAX, |n| n as usize);
-    let docs: Vec<_> = entries(ctx.get("category")).collect();
-    if !structured(ctx) {
+impl Arguments for List {
+    fn define() -> Vec<Arg> {
+        vec![category(), number(TITLES, "Maximum results (1-1000)")]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            category: m.text("category"),
+            limit: m.number(TITLES),
+        })
+    }
+}
+
+pub(crate) fn list(output: &OutputOptions, args: &List) -> Result<Output> {
+    let limit = args.limit.get()?.map_or(usize::MAX, |n| n as usize);
+    let docs: Vec<_> = entries(args.category.as_deref()).collect();
+    if !output.structured() {
         let lines = docs
             .iter()
             .take(limit)
             .map(|doc| format!("{}\t{}", doc.id, doc.title))
             .collect::<Vec<_>>();
-        return Ok(Value::String(lines.join("\n")));
+        return Ok(Output::new(Value::String(lines.join("\n"))));
     }
     let mut counts = BTreeMap::new();
     for doc in &docs {
@@ -116,7 +143,9 @@ pub(super) fn list(ctx: &Ctx) -> Result<Value> {
         .take(limit)
         .map(|doc| json!({"id":doc.id,"title":doc.title,"category":doc.category(),"url":doc.url()}))
         .collect();
-    Ok(json!({"docs":rows,"categories":categories,"total":docs.len()}))
+    Ok(Output::new(
+        json!({"docs":rows,"categories":categories,"total":docs.len()}),
+    ))
 }
 
 fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
@@ -176,7 +205,7 @@ fn cache_root() -> Result<PathBuf> {
         .ok_or_else(|| Error::invalid("Set XDG_CACHE_HOME to a writable cache directory"))
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, Copy, PartialEq)]
 enum Mode {
     PreferCache,
     Offline,
@@ -229,7 +258,7 @@ fn load(
     Ok((body, "official"))
 }
 
-fn output(doc: Document, mut body: String, source: &str, max: Option<usize>, json: bool) -> Value {
+fn render(doc: Document, mut body: String, source: &str, max: Option<usize>, json: bool) -> Value {
     let length = body.chars().count();
     if let Some(limit) = max
         && let Some((offset, _)) = body.char_indices().nth(limit)
@@ -246,20 +275,62 @@ fn output(doc: Document, mut body: String, source: &str, max: Option<usize>, jso
     })
 }
 
-pub(super) fn get(ctx: &Ctx) -> Result<Value> {
-    let doc = Document::find(&ctx.args[0])?;
-    let max =
-        integer("max-chars", ctx.get("max-chars"), Some(1), Some(1_000_000))?.map(|n| n as usize);
-    let mode = match (ctx.has("offline"), ctx.has("refresh")) {
-        (true, true) => return Err(Error::invalid("--offline conflicts with --refresh")),
-        (true, _) => Mode::Offline,
-        (_, true) => Mode::Refresh,
-        _ => Mode::PreferCache,
-    };
-    let (body, source) = load(&cache_root()?, doc, mode, || {
-        doc.fetch(Duration::from_millis(ctx.timeout))
+const MAX_CHARS: Range = Range {
+    id: "max-chars",
+    min: 1,
+    max: 1_000_000,
+};
+
+pub(crate) struct Get {
+    id: String,
+    mode: Mode,
+    max_chars: Number,
+}
+
+impl Arguments for Get {
+    const EXAMPLE: Option<&'static str> = Some("microcms docs get manual/getting-started --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            required("id", "Documentation ID from docs list or search"),
+            flag("offline", "Read the local cache only").conflicts_with("refresh"),
+            flag("refresh", "Fetch a fresh copy"),
+            number(MAX_CHARS, "Maximum characters to return (1-1000000)"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        let mode = match (m.flag("offline"), m.flag("refresh")) {
+            (false, false) => Mode::PreferCache,
+            (true, false) => Mode::Offline,
+            (false, true) => Mode::Refresh,
+            (true, true) => unreachable!("the option parser rejects the pair"),
+        };
+        Ok(Self {
+            id: m.required("id"),
+            mode,
+            max_chars: m.number(MAX_CHARS),
+        })
+    }
+}
+
+pub(crate) fn get(
+    output: &OutputOptions,
+    transport: TransportOptions,
+    args: &Get,
+) -> Result<Output> {
+    let doc = Document::find(&args.id)?;
+    let max = args.max_chars.get()?.map(|n| n as usize);
+    let (body, source) = load(&cache_root()?, doc, args.mode, || {
+        doc.fetch(Duration::from_millis(transport.timeout))
     })?;
-    Ok(output(doc, body, source, max, structured(ctx)))
+    Ok(Output::new(render(
+        doc,
+        body,
+        source,
+        max,
+        output.structured(),
+    )))
 }
 
 #[cfg(test)]
@@ -302,13 +373,12 @@ mod tests {
 
     #[test]
     fn list_counts_all_matching_pages_before_limit() {
-        let mut ctx = Ctx {
-            json: true,
-            ..Default::default()
+        let (output, command) =
+            crate::args::parse_line("docs list --category tutorial --limit 1 --json").unwrap();
+        let crate::args::Command::DocsList(args) = command else {
+            panic!("expected docs list")
         };
-        ctx.options.insert("category".into(), "tutorial".into());
-        ctx.options.insert("limit".into(), "1".into());
-        let data = list(&ctx).unwrap();
+        let data = list(&output, &args).unwrap().data;
         assert_eq!(data["docs"].as_array().unwrap().len(), 1);
         assert_eq!(data["docs"][0]["category"], "tutorial");
         assert_eq!(data["categories"].as_array().unwrap().len(), 1);
@@ -359,7 +429,7 @@ mod tests {
 
         let (body, source) = load(root, page, Mode::PreferCache, || Ok("文📖書".into())).unwrap();
         assert_eq!(source, "official");
-        let data = output(page, body, source, Some(2), true);
+        let data = render(page, body, source, Some(2), true);
         assert_eq!(data["markdown"], "文📖");
         assert_eq!(data["originalLength"], 3);
         assert_eq!(data["truncated"], true);

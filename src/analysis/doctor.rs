@@ -139,17 +139,23 @@ struct Data {
     total: usize,
 }
 
-fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data> {
+fn fetch(
+    session: &Session,
+    verbose: bool,
+    ep: &str,
+    rules: &Value,
+    report: &mut Report,
+) -> Result<Data> {
     let mut data = Data::default();
     let name = &endpoint(ep)?;
-    match client::get_api_info(ctx, name) {
+    match client::get_api_info(session, name) {
         Ok(output)=>data.fields=schema::fields(&report.take(output)).to_vec(),
         Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message())),
     }
     let fields = projection(&data.fields, rules);
     let mut last_error = None;
     for query in [json!({"fields":fields,"limit":100}), json!({"limit":100})] {
-        match list_all(ctx, name, &query) {
+        match list_all(session, name, &query, verbose) {
             Ok(output) => {
                 let mut result = report.take(output);
                 data.total = result["totalCount"].as_u64().unwrap_or_default() as usize;
@@ -161,7 +167,7 @@ fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data
             Err(err) => last_error = Some(err),
         }
     }
-    let single = report.take(client::list_content(ctx, name, &json!({}))?);
+    let single = report.take(client::list_content(session, name, &json!({}))?);
     if !single.is_object() {
         return Err(last_error.unwrap_or_else(|| {
             Error::api(format!("Failed to fetch contents for endpoint \"{ep}\"."))
@@ -182,10 +188,10 @@ fn content_ids(items: &[Value]) -> HashSet<String> {
         .collect()
 }
 
-fn fetch_ids(ctx: &Ctx, target: &str) -> Option<HashSet<String>> {
+fn fetch_ids(session: &Session, verbose: bool, target: &str) -> Option<HashSet<String>> {
     let target = &Endpoint::parse(target)?;
     for query in [json!({"fields":"id","limit":100}), json!({"limit":100})] {
-        if let Ok(output) = list_all(ctx, target, &query) {
+        if let Ok(output) = list_all(session, target, &query, verbose) {
             return Some(content_ids(array(&output.data["contents"])));
         }
     }
@@ -380,33 +386,63 @@ fn checks(
     findings.into_values().collect()
 }
 
-pub(super) fn run(ctx: &Ctx) -> Result<Output> {
+const MAX_EXAMPLES: Range = Range {
+    id: "max-examples",
+    min: 0,
+    max: 50,
+};
+
+pub(crate) struct Doctor {
+    /// The one endpoint to check. The option parser rejects it next to
+    /// `--endpoints`.
+    endpoint: Option<Endpoint>,
+    endpoints: Vec<String>,
+    rules: Option<String>,
+    max_examples: Number,
+}
+
+impl Arguments for Doctor {
+    fn define() -> Vec<Arg> {
+        vec![
+            endpoint_arg().required(false).conflicts_with("endpoints"),
+            endpoints(),
+            file("rules", "JSON rules file"),
+            number(MAX_EXAMPLES, "Maximum examples per issue (0-50)").default_value("5"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.optional_endpoint(),
+            endpoints: selected(m),
+            rules: m.text("rules"),
+            max_examples: m.number(MAX_EXAMPLES),
+        })
+    }
+}
+
+pub(crate) fn doctor(session: &Session, output: &OutputOptions, args: &Doctor) -> Result<Output> {
+    let verbose = output.verbose;
     let mut report = Report::default();
-    let rules = if let Some(path) = ctx.get("rules").filter(|s| !s.is_empty()) {
+    let rules = if let Some(path) = &args.rules {
         let raw = read_json(path)?;
         validate_rules(&raw)?;
         raw
     } else {
         Value::Null
     };
-    let mut endpoints = csv(ctx.get("endpoints"));
-    if let Some(ep) = ctx.args.first().filter(|s| !s.is_empty()) {
-        if ctx.get("endpoints").is_some_and(|s| !s.is_empty()) {
-            return Err(Error::invalid(
-                "Do not pass [endpoint] together with --endpoints.",
-            ));
-        }
-        endpoints.push(ep.clone());
+    let mut endpoints = args.endpoints.clone();
+    if let Some(ep) = &args.endpoint {
+        endpoints.push(ep.to_string());
     } else if endpoints.is_empty() {
-        endpoints = report.discover(ctx, true)?;
+        endpoints = report.discover(session, true)?;
     }
-    let max =
-        integer("max-examples", ctx.get("max-examples"), Some(0), Some(50))?.unwrap_or(5) as usize;
+    let max = args.max_examples.get()?.expect("default value") as usize;
     let mut datasets = IndexMap::new();
     for ep in &endpoints {
         datasets.insert(
             ep.as_str(),
-            fetch(ctx, ep, &rules["endpoints"][ep], &mut report)?,
+            fetch(session, verbose, ep, &rules["endpoints"][ep], &mut report)?,
         );
     }
     let mut incoming: IndexMap<&str, HashSet<&str>> = IndexMap::new();
@@ -423,7 +459,7 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
         if let Some(ids) = datasets
             .get(to)
             .map(|d| content_ids(&d.records))
-            .or_else(|| fetch_ids(ctx, to))
+            .or_else(|| fetch_ids(session, verbose, to))
         {
             targets.insert(to, ids);
         } else {
@@ -452,7 +488,7 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
         }
         results.push(json!({"endpoint":ep,"totalCount":data.total,"checked":data.records.len(),"findings":findings}));
     }
-    let mut payload = json!({"operation":"content.doctor","serviceDomain":ctx.service_domain,"checkedAt":checked_at,
+    let mut payload = json!({"operation":"content.doctor","serviceDomain":session.service_domain,"checkedAt":checked_at,
         "rulesApplied":!rules.is_null(),"endpoints":results,"summary":{"endpoints":results.len(),"records":records,
         "errors":totals["error"],"warnings":totals["warning"],"infos":totals["info"]}});
     if !report.warnings.is_empty() {

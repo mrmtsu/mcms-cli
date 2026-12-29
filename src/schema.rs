@@ -9,33 +9,29 @@ mod html;
 mod types;
 mod validation;
 
-use crate::{Ctx, Error, Output, Result, client, confirm, now, read_json, values::Endpoint};
+use crate::{
+    Error, Output, Result, Written,
+    args::{
+        Arguments, Choice, Matches, WriteMode, WriteOperation, choice, endpoint, endpoints,
+        exit_code, file, flag, input, option, output, schema_file, strict,
+    },
+    auth::Session,
+    client, now, read_json,
+    values::Endpoint,
+};
+use clap::Arg;
 use fields::{array, string};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::path::Path;
 
+pub(crate) use create::ApiType;
 pub use diagram::diagram_model;
+pub(crate) use diagram::{Diagram, Relations, view};
 pub use fields::{allowed, fields, kind, multiple, normalize_payload};
+pub(crate) use types::{TypesGenerate, TypesSync, types_generate, types_sync};
 pub use validation::validate_payload;
 pub(crate) use validation::{failure_summary, validate_fields};
-
-pub fn run(ctx: &Ctx) -> Result<Output> {
-    let endpoint =
-        || Endpoint::parse(&ctx.args[0]).expect("the parser requires a non-blank endpoint");
-    match ctx.path.as_str() {
-        "api create" => create_api(ctx),
-        "api list" => client::list_apis(ctx),
-        "api info" | "api schema inspect" => client::get_api_info(ctx, &endpoint()),
-        "api schema export" => export_api(ctx, &endpoint()),
-        "schema pull" => pull(ctx),
-        "schema diff" => compare(ctx),
-        "schema relations" | "schema diagram" => diagram::run(ctx),
-        "types generate" | "types sync" => types::run(ctx),
-        "validate" => validate(ctx, &endpoint()),
-        _ => Err(Error::invalid("Unknown schema command")),
-    }
-}
 
 fn save(path: &str, data: impl AsRef<[u8]>) -> Result<()> {
     crate::files::write(Path::new(path), data)
@@ -45,30 +41,104 @@ fn save_json(path: &str, data: &Value) -> Result<()> {
     crate::files::write_json(Path::new(path), data)
 }
 
-fn create_api(ctx: &Ctx) -> Result<Output> {
-    let file = ctx.get("file").unwrap_or_default();
-    let payload = create::payload(
-        read_json(file)?,
-        ctx.get("name"),
-        ctx.get("endpoint"),
-        ctx.get("type"),
-    )?;
-    let allow = ctx.has("allow-additional-charge");
-    if !ctx.has("execute") {
-        return Ok(Output::new(confirm(
-            "api.create",
-            json!({
-                "dryRun":true,"operation":"api.create","file":file,"payload":payload,"allowAdditionalCharge":allow
-            }),
-        )));
-    }
-    client::create_api(ctx, &payload, allow)
+/// The argument of the commands that inspect one API.
+pub(crate) struct Api {
+    pub endpoint: Endpoint,
 }
 
-fn export_api(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
-    let response = client::get_api_info(ctx, endpoint)?;
+impl Arguments for Api {
+    fn define() -> Vec<Arg> {
+        vec![endpoint()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.endpoint(),
+        })
+    }
+}
+
+pub(crate) struct Create {
+    pub mode: WriteMode,
+    file: String,
+    name: Option<String>,
+    /// Replaces the endpoint in the file. The payload check judges it.
+    endpoint: Option<String>,
+    api_type: Option<ApiType>,
+    allow_additional_charge: bool,
+}
+
+impl Arguments for Create {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms api create --file schema.json --dry-run --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            input(),
+            option("name", "NAME", "Override the API name"),
+            option("endpoint", "ENDPOINT", "Override the API endpoint"),
+            choice::<ApiType>("type", "TYPE", "Override the API type"),
+            flag(
+                "allow-additional-charge",
+                "Allow creation even if it incurs additional charges",
+            ),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            mode: m.write_mode(),
+            file: m.required("file"),
+            name: m.text("name"),
+            endpoint: m.text("endpoint"),
+            api_type: m.choice("type"),
+            allow_additional_charge: m.flag("allow-additional-charge"),
+        })
+    }
+}
+
+pub(crate) fn create(session: &Session, args: &Create) -> Result<Written> {
+    let operation = WriteOperation::ApiCreate;
+    let file = &args.file;
+    let payload = create::payload(
+        read_json(file)?,
+        args.name.as_deref(),
+        args.endpoint.as_deref(),
+        args.api_type,
+    )?;
+    let allow = args.allow_additional_charge;
+    if args.mode == WriteMode::Execute {
+        return client::create_api(session, args.mode, &payload, allow).map(Written::Done);
+    }
+    let data = json!({
+        "dryRun":true,"operation":operation.name(),"file":file,"payload":payload,"allowAdditionalCharge":allow
+    });
+    Ok(Written::Preview(Output::new(operation.describe(data))))
+}
+
+pub(crate) struct Export {
+    endpoint: Endpoint,
+    out: Option<String>,
+}
+
+impl Arguments for Export {
+    fn define() -> Vec<Arg> {
+        vec![endpoint(), output()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.endpoint(),
+            out: m.text("out"),
+        })
+    }
+}
+
+pub(crate) fn export_api(session: &Session, args: &Export) -> Result<Output> {
+    let endpoint = &args.endpoint;
+    let response = client::get_api_info(session, endpoint)?;
     let default = format!("{endpoint}-api-schema.json");
-    let out = ctx.get("out").unwrap_or(&default);
+    let out = args.out.as_ref().unwrap_or(&default);
     save_json(out, &response.data)?;
     Ok(Output::with_id(
         json!({
@@ -79,14 +149,35 @@ fn export_api(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
     ))
 }
 
-fn validate(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
-    let payload = read_json(ctx.get("file").unwrap_or_default())?;
+pub(crate) struct Validate {
+    endpoint: Endpoint,
+    file: String,
+    strict: bool,
+}
+
+impl Arguments for Validate {
+    fn define() -> Vec<Arg> {
+        vec![endpoint(), input(), strict()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.endpoint(),
+            file: m.required("file"),
+            strict: m.flag("strict-warnings"),
+        })
+    }
+}
+
+pub(crate) fn validate(session: &Session, args: &Validate) -> Result<Output> {
+    let endpoint = &args.endpoint;
+    let payload = read_json(&args.file)?;
     if !payload.is_object() {
         return Err(Error::invalid("Payload must be a JSON object"));
     }
-    let api = client::get_api_info(ctx, endpoint)?;
+    let api = client::get_api_info(session, endpoint)?;
     let mut result = validate_payload(&payload, &api.data);
-    let strict = ctx.has("strict-warnings");
+    let strict = args.strict;
     if result["valid"] != true || strict && !array(&result["warnings"]).is_empty() {
         let summary = validation::failure_summary(&result, strict);
         result["strictWarnings"] = json!(strict);
@@ -165,8 +256,32 @@ fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
     schemas
 }
 
-fn selected(ctx: &Ctx) -> Vec<Endpoint> {
-    Endpoint::list(ctx.get("endpoints").unwrap_or_default())
+/// Where a command reads schemas from.
+pub(crate) enum Source {
+    /// A bundle saved by `schema pull`.
+    File(String),
+    Service(Session),
+}
+
+impl Source {
+    /// A saved file needs no connection, so `connect` runs only without one.
+    pub fn open(file: Option<&str>, connect: impl FnOnce() -> Result<Session>) -> Result<Self> {
+        match file {
+            Some(file) => Ok(Self::File(file.to_owned())),
+            None => connect().map(Self::Service),
+        }
+    }
+}
+
+/// What fetched schemas are used for. A failure is explained differently
+/// to someone who asked for schemas than to someone who asked for types.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Purpose {
+    Schemas,
+    /// `types generate`, which can read a saved bundle instead.
+    TypesFromFileOrService,
+    /// `types sync`.
+    TypesFromService,
 }
 
 struct Bundle {
@@ -232,18 +347,22 @@ impl Bundle {
         })
     }
 
-    fn load(ctx: &Ctx, selection: &[Endpoint]) -> Result<Self> {
-        if let Some(file) = ctx.get("schema").filter(|s| !s.is_empty()) {
-            return Self::parse(&read_json(file)?, selection);
+    fn load(source: &Source, selection: &[Endpoint]) -> Result<Self> {
+        match source {
+            Source::File(file) => Self::parse(&read_json(file)?, selection),
+            Source::Service(session) => Self::fetch(session, Purpose::Schemas, selection),
         }
-        Self::fetch(ctx, selection)
     }
 
-    fn fetch(ctx: &Ctx, selection: &[Endpoint]) -> Result<Self> {
-        let types = ctx.path.starts_with("types ");
+    fn fetch(session: &Session, purpose: Purpose, selection: &[Endpoint]) -> Result<Self> {
+        let (types, tip) = match purpose {
+            Purpose::Schemas => (false, "check API permissions"),
+            Purpose::TypesFromFileOrService => (true, "provide --schema"),
+            Purpose::TypesFromService => (true, "check API permissions"),
+        };
         let mut request_id = None;
         let mut apis: Vec<(Endpoint, Value)> = if selection.is_empty() {
-            let list = client::list_apis(ctx).map_err(|err| {
+            let list = client::list_apis(session).map_err(|err| {
                 if types {
                     return err;
                 }
@@ -261,17 +380,12 @@ impl Bundle {
                 .collect()
         };
         if apis.is_empty() {
-            let tip = if ctx.path == "types generate" {
-                "provide --schema"
-            } else {
-                "check API permissions"
-            };
             return Err(Error::invalid(format!(
                 "No endpoints were found. Specify --endpoints or {tip}."
             )));
         }
         for (endpoint, entry) in &mut apis {
-            let info = client::get_api_info(ctx, endpoint).map_err(|err| {
+            let info = client::get_api_info(session, endpoint).map_err(|err| {
                 if types {
                     return err;
                 }
@@ -285,50 +399,118 @@ impl Bundle {
         }
         Ok(Self {
             apis: apis.into_iter().map(|(_, entry)| entry).collect(),
-            service_domain: ctx.service_domain.clone(),
+            service_domain: session.service_domain.clone(),
             request_id,
         })
     }
 }
 
-fn pull(ctx: &Ctx) -> Result<Output> {
-    let format = ctx.get("format").unwrap_or("microcms");
-    if !matches!(format, "microcms" | "json-schema" | "api-export") {
-        return Err(Error::invalid(format!(
-            "Unknown format: \"{format}\". Use \"microcms\", \"json-schema\", or \"api-export\"."
-        )));
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PullFormat {
+    Microcms,
+    JsonSchema,
+    ApiExport,
+}
+
+impl Choice for PullFormat {
+    const CHOICES: &'static [(&'static str, Self)] = &[
+        ("microcms", Self::Microcms),
+        ("json-schema", Self::JsonSchema),
+        ("api-export", Self::ApiExport),
+    ];
+}
+
+pub(crate) struct Pull {
+    out: String,
+    endpoints: Vec<Endpoint>,
+    format: PullFormat,
+    include_extensions: bool,
+}
+
+impl Arguments for Pull {
+    fn define() -> Vec<Arg> {
+        vec![
+            output().default_value("microcms-schema.json"),
+            endpoints(),
+            choice::<PullFormat>("format", "FORMAT", "Output format").default_value("microcms"),
+            flag(
+                "include-extensions",
+                "Include microCMS extensions in JSON Schema",
+            ),
+        ]
     }
-    let bundle = Bundle::fetch(ctx, &selected(ctx))?;
-    let out = ctx.get("out").unwrap_or("microcms-schema.json");
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            out: m.required("out"),
+            endpoints: m.endpoints().unwrap_or_default(),
+            format: m.choice("format").expect("default value"),
+            include_extensions: m.flag("include-extensions"),
+        })
+    }
+}
+
+pub(crate) fn pull(session: &Session, args: &Pull) -> Result<Output> {
+    let bundle = Bundle::fetch(session, Purpose::Schemas, &args.endpoints)?;
+    let out = &args.out;
     let apis = &bundle.apis;
-    match format {
-        "json-schema" => save_json(out, &convert::convert(apis, ctx.has("include-extensions"))?)?,
-        "api-export" if apis.len() == 1 => save_json(out, &apis[0]["api"])?,
-        "api-export" => {
+    match args.format {
+        PullFormat::JsonSchema => {
+            save_json(out, &convert::convert(apis, args.include_extensions)?)?
+        }
+        PullFormat::ApiExport if apis.len() == 1 => save_json(out, &apis[0]["api"])?,
+        PullFormat::ApiExport => {
             return Err(Error::invalid(
                 "Format \"api-export\" requires exactly one endpoint. Specify a single endpoint via --endpoints or use `microcms api schema export <endpoint>`.",
             ));
         }
-        _ => save_json(out, &bundle.encode())?,
+        PullFormat::Microcms => save_json(out, &bundle.encode())?,
     }
     let endpoints: Vec<_> = apis.iter().map(|v| &v["endpoint"]).collect();
     Ok(Output::with_id(
-        json!({"out":out,"format":format,"endpointCount":apis.len(),"endpoints":endpoints}),
+        json!({"out":out,"format":args.format.name(),"endpointCount":apis.len(),"endpoints":endpoints}),
         bundle.request_id,
     ))
 }
 
-fn compare(ctx: &Ctx) -> Result<Output> {
-    let path = ctx.get("baseline").unwrap_or_default();
+pub(crate) struct Diff {
+    baseline: String,
+    pub schema: Option<String>,
+    relations_only: bool,
+    exit_code: bool,
+}
+
+impl Arguments for Diff {
+    fn define() -> Vec<Arg> {
+        vec![
+            file("baseline", "Baseline schema file").required(true),
+            schema_file(),
+            flag("relations-only", "Compare only references"),
+            exit_code(),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            baseline: m.required("baseline"),
+            schema: m.text("schema"),
+            relations_only: m.flag("relations-only"),
+            exit_code: m.flag("exit-code"),
+        })
+    }
+}
+
+pub(crate) fn diff(source: &Source, args: &Diff) -> Result<Output> {
+    let path = &args.baseline;
     let baseline = read_json(path)?;
-    let current = Bundle::load(ctx, &[])?;
+    let current = Bundle::load(source, &[])?;
     let mut data = json!({"baseline":path});
-    let diff = if ctx.has("relations-only") {
+    let diff = if args.relations_only {
         diagram::diff(&Bundle::parse(&baseline, &[])?.apis, &current.apis)
     } else {
         diff::compare(&baseline, &current.encode())
     };
-    let differs = ctx.has("exit-code") && diff["hasDiff"] == true;
+    let differs = args.exit_code && diff["hasDiff"] == true;
     data.as_object_mut()
         .unwrap()
         .extend(diff.as_object().unwrap().clone());

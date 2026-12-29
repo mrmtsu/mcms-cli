@@ -14,7 +14,7 @@ fn expanded<'a>(contents: &[Content<'a>], id: &str) -> Option<Name<'a>> {
 }
 
 fn fetch_names(
-    ctx: &Ctx,
+    session: &Session,
     ep: &str,
     ids: &[&str],
     field: Option<&str>,
@@ -25,7 +25,7 @@ fn fetch_names(
     let fields = field.map_or_else(|| "id".into(), |f| format!("id,{f}"));
     for chunk in ids.chunks(100) {
         let query = json!({"ids":chunk.join(","),"limit":100,"fields":fields});
-        let data = report.take(client::list_content(ctx, &name, &query)?);
+        let data = report.take(client::list_content(session, &name, &query)?);
         if !data.is_object() {
             continue;
         }
@@ -41,14 +41,20 @@ fn fetch_names(
     Ok(names)
 }
 
-fn names(
-    ctx: &Ctx,
-    data: &Dataset,
-    contents: &[Content<'_>],
-    ids: &[&str],
-    report: &mut Report,
-) -> Value {
-    let ep = ctx.args[0].as_str();
+/// What a scan found, as the reports below need it.
+pub(super) struct Found<'a, 'b> {
+    pub source: &'a Source,
+    pub data: &'a Dataset,
+    pub contents: &'a [Content<'b>],
+    /// The number of endpoints that could not be read.
+    pub unknown: usize,
+}
+
+/// The display name of each of `ids` in the endpoint `ep`, with how far it
+/// can be trusted. Names missing from the scan are fetched if the source is
+/// the live service.
+fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
+    let Found { data, contents, .. } = *found;
     let mut names = json!({});
     let mut pending = Vec::new();
     let records = data.records.get(ep);
@@ -72,7 +78,7 @@ fn names(
                 unknown.reason
             ));
             Name::Unknown.json()
-        } else if ctx.get("snapshot").is_some_and(|p| !p.is_empty()) {
+        } else if let Source::Snapshot(_) = found.source {
             report.warnings.push(format!("The display name of \"{ep}/{id}\" is unknown: \"{ep}\" is not in the snapshot scope ({}).",data.endpoints.join(", ")));
             Name::Unknown.json()
         } else {
@@ -80,6 +86,9 @@ fn names(
             Name::Unknown.json()
         };
     }
+    let Source::Live(session) = found.source else {
+        return names;
+    };
     if pending.is_empty() {
         return names;
     }
@@ -87,7 +96,7 @@ fn names(
         field
     } else {
         let schema = endpoint(ep)
-            .and_then(|name| client::get_api_info(ctx, &name))
+            .and_then(|name| client::get_api_info(session, &name))
             .and_then(|output| Model::new(&[json!({"endpoint":ep,"api":report.take(output)})]));
         match schema {
             Ok(model) => model.label(ep),
@@ -99,7 +108,7 @@ fn names(
             }
         }
     };
-    match fetch_names(ctx, ep, &pending, field, report) {
+    match fetch_names(session, ep, &pending, field, report) {
         Ok(mut fetched) => {
             for id in pending {
                 names[id] = fetched
@@ -217,39 +226,44 @@ fn plan<'a>(
     }
 }
 
-pub(super) fn append(
-    ctx: &Ctx,
-    data: &Dataset,
-    contents: &[Content<'_>],
+pub(super) fn append_references(
+    args: &References,
+    found: &Found,
+    scope: Value,
     report: &mut Report,
     payload: &mut Value,
-    scope: Value,
-    unknown: usize,
 ) {
-    let ep = &ctx.args[0];
-    if ctx.path == "content references" {
-        let id = &ctx.args[1];
-        let (items, count) = references(contents, id);
-        let resolved = names(ctx, data, contents, &[id], report);
-        payload["target"] = json!({"endpoint":ep,"contentId":id,"displayName":resolved[id]["displayName"],"displayNameStatus":resolved[id]["displayNameStatus"]});
-        payload["scope"] = scope;
-        payload["summary"] = json!({"referencingContents":count,"referencePlaces":items.len(),"unknownEndpoints":unknown});
-        payload["references"] = Value::Array(items);
-        return;
-    }
-    let from = ctx.get("from").unwrap_or_default();
-    let to = ctx.get("to").unwrap_or_default();
-    let excluded = csv(ctx.get("exclude"));
-    let only = ctx.has("only-changed");
-    let mut plan = plan(contents, from, to, &excluded, only);
-    let resolved = names(ctx, data, contents, &plan.ids, report);
+    let ep = args.endpoint.as_str();
+    let id = args.id.as_str();
+    let (items, count) = references(found.contents, id);
+    let resolved = names(found, ep, &[id], report);
+    payload["target"] = json!({"endpoint":ep,"contentId":id,"displayName":resolved[id]["displayName"],"displayNameStatus":resolved[id]["displayNameStatus"]});
+    payload["scope"] = scope;
+    payload["summary"] = json!({"referencingContents":count,"referencePlaces":items.len(),"unknownEndpoints":found.unknown});
+    payload["references"] = Value::Array(items);
+}
+
+pub(super) fn append_plan(
+    args: &MergePlan,
+    found: &Found,
+    scope: Value,
+    report: &mut Report,
+    payload: &mut Value,
+) {
+    let ep = args.endpoint.as_str();
+    let from = args.from.as_str();
+    let to = args.to.as_str();
+    let excluded = &args.exclude;
+    let only = args.only_changed;
+    let mut plan = plan(found.contents, from, to, excluded, only);
+    let resolved = names(found, ep, &plan.ids, report);
     report.warnings.extend(plan.warnings);
     payload["target"] = json!({"endpoint":ep,"from":from,"to":to,
         "fromDisplayName":resolved[from]["displayName"],"fromDisplayNameStatus":resolved[from]["displayNameStatus"],
         "toDisplayName":resolved[to]["displayName"],"toDisplayNameStatus":resolved[to]["displayNameStatus"]});
     payload["excluded"] = json!(excluded);
     payload["scope"] = scope;
-    plan.summary["unknownEndpoints"] = json!(unknown);
+    plan.summary["unknownEndpoints"] = json!(found.unknown);
     payload["summary"] = plan.summary;
     payload["filter"] = json!({"onlyChanged":only,"returnedContents":plan.contents.len()});
     payload["entities"] = json!({(ep):resolved});

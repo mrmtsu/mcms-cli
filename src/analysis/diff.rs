@@ -313,11 +313,38 @@ fn compare(a: &Dataset, b: &Dataset, left: &str, right: &str) -> Result<Value> {
     Ok(result)
 }
 
-pub(super) fn run(ctx: &Ctx) -> Result<Output> {
-    let (left, right) = (&ctx.args[0], &ctx.args[1]);
+pub(crate) struct SnapshotDiff {
+    pub before: String,
+    pub after: String,
+    pub exit_code: bool,
+}
+
+impl Arguments for SnapshotDiff {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms content snapshot diff before.json after.json --exit-code --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            required("before", "Earlier snapshot file").value_hint(ValueHint::FilePath),
+            required("after", "Later snapshot file").value_hint(ValueHint::FilePath),
+            exit_code(),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            before: m.required("before"),
+            after: m.required("after"),
+            exit_code: m.flag("exit-code"),
+        })
+    }
+}
+
+pub(crate) fn snapshot_diff(args: &SnapshotDiff) -> Result<Output> {
+    let (left, right) = (&args.before, &args.after);
     let a = snapshot::parse(read_json(left)?, left)?;
     let b = snapshot::parse(read_json(right)?, right)?;
     let diff = compare(&a, &b, left, right)?;
     let changed = diff["hasDiff"] == true;
-    Ok(Output::new(diff).fail_if(changed && ctx.has("exit-code")))
+    Ok(Output::new(diff).fail_if(changed && args.exit_code))
 }

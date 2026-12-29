@@ -1,44 +1,108 @@
 use super::{
-    Bundle, Ctx, Error, Output, Result,
+    Bundle, Error, Output, Purpose, Result, Source,
     fields::{allowed, fields, flag, hint, kind, multiple, string},
-    normalize_schemas, read_json, save, save_json, selected,
+    normalize_schemas, read_json, save, save_json,
 };
+use crate::{
+    args::{Arguments, Matches, endpoints, file, output, schema_file},
+    auth::Session,
+    values::Endpoint,
+};
+use clap::Arg;
 use serde_json::{Value, json};
 use std::{collections::HashSet, fmt::Write};
 
-pub(super) fn run(ctx: &Ctx) -> Result<Output> {
-    let sync = ctx.path == "types sync";
-    let out = ctx.get("out").unwrap_or("microcms-types.d.ts");
-    let schema = ctx.get("schema").filter(|s| !s.is_empty());
-    let (source, request_id) = if let Some(path) = schema {
-        (read_json(path)?, None)
-    } else {
-        let remote = Bundle::fetch(ctx, &selected(ctx))?;
-        (remote.encode(), remote.request_id)
-    };
-    let (code, count, warnings) = generate(&source);
+fn declarations() -> Arg {
+    output().default_value("microcms-types.d.ts")
+}
+
+pub(crate) struct TypesGenerate {
+    pub schema: Option<String>,
+    out: String,
+    /// Limits what is fetched. A saved bundle is used as it is.
+    endpoints: Vec<Endpoint>,
+}
+
+impl Arguments for TypesGenerate {
+    fn define() -> Vec<Arg> {
+        vec![schema_file(), declarations(), endpoints()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            schema: m.text("schema"),
+            out: m.required("out"),
+            endpoints: m.endpoints().unwrap_or_default(),
+        })
+    }
+}
+
+pub(crate) struct TypesSync {
+    out: String,
+    schema_out: Option<String>,
+    endpoints: Vec<Endpoint>,
+}
+
+impl Arguments for TypesSync {
+    fn define() -> Vec<Arg> {
+        vec![
+            declarations(),
+            file("schema-out", "Also save the schema bundle"),
+            endpoints(),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            out: m.required("out"),
+            schema_out: m.text("schema-out"),
+            endpoints: m.endpoints().unwrap_or_default(),
+        })
+    }
+}
+
+/// Writes the declarations for `schemas` to `out`. Returns the number of
+/// endpoints covered and the warnings.
+fn write(out: &str, schemas: &Value) -> Result<(usize, Vec<String>)> {
+    let (code, count, warnings) = generate(schemas);
     if count == 0 {
         return Err(Error::invalid(
             "No schema entries were found to generate types.",
         ));
     }
     save(out, code)?;
-    let mut data = json!({"out":out});
-    if sync {
-        let path = ctx.get("schema-out");
-        if let Some(path) = path.filter(|s| !s.is_empty()) {
-            save_json(path, &source)?;
+    Ok((count, warnings))
+}
+
+pub(crate) fn types_generate(source: &Source, args: &TypesGenerate) -> Result<Output> {
+    let out = &args.out;
+    let (schemas, request_id, origin) = match source {
+        Source::File(path) => (read_json(path)?, None, "schema_file"),
+        Source::Service(session) => {
+            let purpose = Purpose::TypesFromFileOrService;
+            let remote = Bundle::fetch(session, purpose, &args.endpoints)?;
+            (remote.encode(), remote.request_id, "management_api")
         }
-        data["schemaOut"] = json!(path);
+    };
+    let (count, warnings) = write(out, &schemas)?;
+    Ok(Output::with_id(
+        json!({"out":out,"endpointCount":count,"warnings":warnings,"source":origin}),
+        request_id,
+    ))
+}
+
+pub(crate) fn types_sync(session: &Session, args: &TypesSync) -> Result<Output> {
+    let out = &args.out;
+    let remote = Bundle::fetch(session, Purpose::TypesFromService, &args.endpoints)?;
+    let schemas = remote.encode();
+    let (count, warnings) = write(out, &schemas)?;
+    if let Some(path) = &args.schema_out {
+        save_json(path, &schemas)?;
     }
-    data["endpointCount"] = json!(count);
-    data["warnings"] = json!(warnings);
-    data["source"] = json!(if schema.is_some() {
-        "schema_file"
-    } else {
-        "management_api"
-    });
-    Ok(Output::with_id(data, request_id))
+    Ok(Output::with_id(
+        json!({"out":out,"schemaOut":args.schema_out,"endpointCount":count,"warnings":warnings,"source":"management_api"}),
+        remote.request_id,
+    ))
 }
 
 fn property_type(field: &Value) -> String {

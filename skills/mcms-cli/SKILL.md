@@ -5,9 +5,8 @@ metadata:
   generatedBy: src/bin/generate-skill.rs
   sources:
     - README.md
-    - src/args/commands.rs
+    - src/args/operation.rs
     - assets/tasks.json
-    - assets/policies.json
     - skills/mcms-cli/references/setup-and-auth.md
     - skills/mcms-cli/references/safe-workflows.md
     - skills/mcms-cli/references/bulk-and-import.md
@@ -350,7 +349,7 @@ Choose the rendering technology from the runtime environment and the user's pref
 
 ## Maintaining this skill
 
-Update the command tree in `src/args/commands.rs`, workflow examples in
+Update the table of commands in `src/args/operation.rs`, workflow examples in
 `assets/tasks.json` and guidance in `assets/skill.md`. Regenerate with
 `cargo run --locked --bin generate-skill`.
 

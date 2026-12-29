@@ -1,62 +1,182 @@
-use super::{Requests, SYSTEM_FIELDS, content_ids};
+use super::{Requests, SYSTEM_FIELDS};
 use crate::{
-    Ctx, Error, Output, Result, client, integer, now, schema,
+    Error, Output, Result,
+    args::{
+        Arguments, Choice, Format, Matches, Number, OFFSET, OutputOptions, PAGE_SIZE, Range,
+        choice, draft_key, endpoint, flag, id, ids, number, offset, option, output, page_size,
+    },
+    auth::Session,
+    client, now, schema,
     values::{ContentId, Endpoint},
 };
+use clap::{Arg, ValueHint};
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 use std::{env, path::Path};
 
-pub(super) fn draft_query(ctx: &Ctx) -> Value {
-    match ctx.get("draft-key") {
+pub(super) fn draft_query(key: Option<&str>) -> Value {
+    match key {
         Some(key) => json!({"draftKey":key}),
         None => json!({}),
     }
 }
 
-pub(super) fn list(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
-    if let Some(ids) = ctx.get("ids") {
-        // The API receives the text as given, so only its IDs are checked here.
-        content_ids("--ids <LIST>", ids)?;
+const DEPTH: Range = Range {
+    id: "depth",
+    min: 0,
+    max: 3,
+};
+
+pub(crate) struct List {
+    pub endpoint: Endpoint,
+    pub limit: Number,
+    pub offset: Number,
+    pub orders: Option<String>,
+    pub q: Option<String>,
+    pub filters: Option<String>,
+    pub fields: Option<String>,
+    /// The text of `--ids`, which the API receives as given. Its IDs are
+    /// checked when the arguments are parsed.
+    pub ids: Option<String>,
+    pub depth: Number,
+    pub draft_key: Option<String>,
+    pub all: bool,
+}
+
+impl Arguments for List {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms content list posts --orders=-createdAt --limit 10 --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            endpoint(),
+            page_size(),
+            offset(),
+            // A leading minus indicates descending order. Avoid consuming a missing
+            // value's next option (especially --json) as a sort expression.
+            option(
+                "orders",
+                "FIELDS",
+                "Comma-separated sort fields, e.g. --orders=-createdAt",
+            )
+            .allow_hyphen_values(true)
+            .value_parser(|s: &str| {
+                if s.is_empty() || s.starts_with("--") {
+                    Err("Expected one or more sort fields")
+                } else {
+                    Ok(s.to_owned())
+                }
+            }),
+            option("q", "TEXT", "Full-text query"),
+            option("filters", "EXPRESSION", "Filter expression"),
+            option("fields", "FIELDS", "Comma-separated fields to request"),
+            ids(),
+            number(DEPTH, "Reference depth (0-3)"),
+            draft_key(),
+            flag("all", "Fetch all pages"),
+        ]
     }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        m.content_ids()?;
+        Ok(Self {
+            endpoint: m.endpoint(),
+            limit: m.number(PAGE_SIZE),
+            offset: m.number(OFFSET),
+            orders: m.text("orders"),
+            q: m.text("q"),
+            filters: m.text("filters"),
+            fields: m.text("fields"),
+            ids: m.text("ids"),
+            depth: m.number(DEPTH),
+            draft_key: m.text("draft-key"),
+            all: m.flag("all"),
+        })
+    }
+}
+
+fn page_query(limit: &Number, offset: &Number) -> Result<Value> {
     let mut query = json!({});
-    for (key, min, max) in [("limit", 1, 100), ("offset", 0, 100_000)] {
-        if let Some(n) = integer(key, ctx.get(key), Some(min), Some(max))? {
+    for (key, number) in [("limit", limit), ("offset", offset)] {
+        if let Some(n) = number.get()? {
             query[key] = json!(n)
         }
     }
-    if ctx.path == "content meta list" {
-        return client::list_content_meta(ctx, endpoint, &query);
-    }
-    for key in ["orders", "q", "filters", "fields", "ids"] {
-        if let Some(s) = ctx.get(key) {
+    Ok(query)
+}
+
+pub(crate) fn list(session: &Session, output: &OutputOptions, args: &List) -> Result<Output> {
+    let mut query = page_query(&args.limit, &args.offset)?;
+    for (key, value) in [
+        ("orders", &args.orders),
+        ("q", &args.q),
+        ("filters", &args.filters),
+        ("fields", &args.fields),
+        ("ids", &args.ids),
+    ] {
+        if let Some(s) = value {
             query[key] = json!(s)
         }
     }
-    if let Some(depth) = integer("depth", ctx.get("depth"), Some(0), Some(3))? {
+    if let Some(depth) = args.depth.get()? {
         query["depth"] = json!(depth)
     }
-    if let Some(key) = ctx.get("draft-key") {
+    if let Some(key) = &args.draft_key {
         query["draftKey"] = json!(key)
     }
-    if ctx.has("all") {
-        list_all(ctx, endpoint, &query)
+    if args.all {
+        list_all(session, &args.endpoint, &query, output.verbose)
     } else {
-        client::list_content(ctx, endpoint, &query)
+        client::list_content(session, &args.endpoint, &query)
     }
+}
+
+pub(crate) struct MetaList {
+    pub endpoint: Endpoint,
+    pub limit: Number,
+    pub offset: Number,
+}
+
+impl Arguments for MetaList {
+    fn define() -> Vec<Arg> {
+        vec![endpoint(), page_size(), offset()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.endpoint(),
+            limit: m.number(PAGE_SIZE),
+            offset: m.number(OFFSET),
+        })
+    }
+}
+
+pub(crate) fn meta_list(session: &Session, args: &MetaList) -> Result<Output> {
+    let query = page_query(&args.limit, &args.offset)?;
+    client::list_content_meta(session, &args.endpoint, &query)
 }
 
 const MAX_PAGES: usize = 10_000;
 
 /// Every page of a list endpoint as one response.
-pub(crate) fn list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Output> {
-    try_list_all(ctx, endpoint, query)?.ok_or_else(|| {
+pub(crate) fn list_all(
+    session: &Session,
+    endpoint: &Endpoint,
+    query: &Value,
+    verbose: bool,
+) -> Result<Output> {
+    try_list_all(session, endpoint, query, verbose)?.ok_or_else(|| {
         Error::api("--all requires a list response containing `contents` and `totalCount`.")
     })
 }
 
 /// `None` if the endpoint does not answer with a list, as an object API does.
-fn try_list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Option<Output>> {
+fn try_list_all(
+    session: &Session,
+    endpoint: &Endpoint,
+    query: &Value,
+    verbose: bool,
+) -> Result<Option<Output>> {
     let max_items = env::var("MICROCMS_CONTENT_ALL_MAX_ITEMS")
         .ok()
         .map(|s| s.trim().to_owned())
@@ -64,8 +184,8 @@ fn try_list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Option<
         .and_then(|s| s.parse::<usize>().ok())
         .filter(|n| *n > 0)
         .unwrap_or(100_000);
-    paginate(endpoint, query.clone(), max_items, ctx.verbose, |next| {
-        client::list_content(ctx, endpoint, next)
+    paginate(endpoint, query.clone(), max_items, verbose, |next| {
+        client::list_content(session, endpoint, next)
     })
 }
 
@@ -134,13 +254,6 @@ fn paginate(
     })
 }
 
-pub(super) fn out_path(ctx: &Ctx) -> Result<&str> {
-    ctx.get("out")
-        .map(str::trim)
-        .filter(|v| !v.is_empty())
-        .ok_or_else(|| Error::invalid("Output path is required."))
-}
-
 pub(super) fn object_api(info: &Value) -> bool {
     for key in ["apiType", "type", "apiTypeName"] {
         if let Some(name) = info[key].as_str() {
@@ -154,16 +267,21 @@ pub(super) fn object_api(info: &Value) -> bool {
     false
 }
 
-pub(super) fn targets(ctx: &Ctx, requests: &mut Requests) -> Result<(Vec<Endpoint>, Vec<Value>)> {
-    let endpoints = schema::api_endpoints(&requests.track(client::list_apis(ctx)?));
-    if endpoints.is_empty() && ctx.path == "content export" {
-        return Err(Error::invalid(
-            "No endpoints were found. Check API permissions.",
-        ));
-    }
+pub(super) fn all_endpoints(session: &Session, requests: &mut Requests) -> Result<Vec<Endpoint>> {
+    Ok(schema::api_endpoints(
+        &requests.track(client::list_apis(session)?),
+    ))
+}
+
+/// Splits `endpoints` into list APIs and a note for each object API.
+pub(super) fn list_apis_of(
+    session: &Session,
+    requests: &mut Requests,
+    endpoints: Vec<Endpoint>,
+) -> Result<(Vec<Endpoint>, Vec<Value>)> {
     let (mut targets, mut skipped) = (vec![], vec![]);
     for endpoint in endpoints {
-        let info = requests.track(client::get_api_info(ctx, &endpoint)?);
+        let info = requests.track(client::get_api_info(session, &endpoint)?);
         if object_api(&info) {
             skipped.push(json!({"endpoint":endpoint,"reason":"object_api"}))
         } else {
@@ -173,56 +291,119 @@ pub(super) fn targets(ctx: &Ctx, requests: &mut Requests) -> Result<(Vec<Endpoin
     Ok((targets, skipped))
 }
 
-fn export_page(path: &Path, format: &str, endpoint: &str, mut page: Value) -> Result<usize> {
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ExportFormat {
+    Json,
+    Csv,
+}
+
+impl Choice for ExportFormat {
+    const CHOICES: &'static [(&'static str, Self)] = &[("json", Self::Json), ("csv", Self::Csv)];
+}
+
+/// One endpoint, or every list API of the service.
+pub(crate) enum Scope {
+    One(Endpoint),
+    All,
+}
+
+pub(crate) struct Export {
+    pub scope: Scope,
+    pub out: String,
+    pub format: ExportFormat,
+}
+
+impl Arguments for Export {
+    fn define() -> Vec<Arg> {
+        vec![
+            endpoint()
+                .required(false)
+                .required_unless_present("all")
+                .conflicts_with("all"),
+            flag("all", "Export all list APIs"),
+            output().required(true).value_hint(ValueHint::AnyPath),
+            choice::<ExportFormat>("format", "FORMAT", "Export format").default_value("json"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        let endpoint = m.optional_endpoint();
+        let scope = match (m.flag("all"), endpoint) {
+            (false, Some(endpoint)) => Scope::One(endpoint),
+            (true, None) => Scope::All,
+            (true, Some(_)) | (false, None) => {
+                unreachable!("the option parser requires either an endpoint or --all")
+            }
+        };
+        Ok(Self {
+            scope,
+            out: m.required("out").trim().to_owned(),
+            format: m.choice("format").expect("default value"),
+        })
+    }
+}
+
+fn export_page(
+    path: &Path,
+    format: ExportFormat,
+    endpoint: &str,
+    mut page: Value,
+) -> Result<usize> {
     let rows = page["contents"].as_array().unwrap();
     let count = rows.len();
-    if format == "csv" {
-        crate::files::write(path, csv(rows))?;
-    } else {
-        let mut payload =
-            json!({"endpoint":endpoint,"totalCount":page["totalCount"],"exportedAt":now()});
-        payload["contents"] = page["contents"].take();
-        crate::files::write_json(path, &payload)?;
+    match format {
+        ExportFormat::Csv => crate::files::write(path, csv(rows))?,
+        ExportFormat::Json => {
+            let mut payload =
+                json!({"endpoint":endpoint,"totalCount":page["totalCount"],"exportedAt":now()});
+            payload["contents"] = page["contents"].take();
+            crate::files::write_json(path, &payload)?;
+        }
     }
     Ok(count)
 }
 
-pub(super) fn export(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
-    let raw = ctx.get("format").unwrap_or("json");
-    let format = raw.trim().to_lowercase();
-    if !matches!(format.as_str(), "json" | "csv") {
-        return Err(Error::invalid(format!(
-            "Invalid format: {raw}. Expected json or csv."
-        )));
-    }
-    let out = out_path(ctx)?;
+pub(crate) fn export(session: &Session, output: &OutputOptions, args: &Export) -> Result<Output> {
+    let format = args.format.name();
+    let out = &args.out;
     let path = Path::new(out);
     let mut requests = Requests::default();
-    if !ctx.has("all") {
-        let Some(endpoint) = endpoint else {
-            return Err(Error::invalid("Endpoint is required unless --all is set."));
-        };
-        let page = requests.track(list_all(ctx, endpoint, &json!({}))?);
-        let count = export_page(path, &format, endpoint, page)?;
-        return Ok(requests.done(json!({"operation":"content.export","endpoint":endpoint,"format":format,"out":out,"count":count})));
-    }
-    if endpoint.is_some() {
-        return Err(Error::invalid(
-            "Do not pass <endpoint> together with --all.",
-        ));
-    }
+    let endpoint = match &args.scope {
+        Scope::One(endpoint) => endpoint,
+        Scope::All => return export_all(session, output, args, requests),
+    };
+    let page = requests.track(list_all(session, endpoint, &json!({}), output.verbose)?);
+    let count = export_page(path, args.format, endpoint, page)?;
+    Ok(requests.done(json!({"operation":"content.export","endpoint":endpoint,"format":format,"out":out,"count":count})))
+}
+
+fn export_all(
+    session: &Session,
+    output: &OutputOptions,
+    args: &Export,
+    mut requests: Requests,
+) -> Result<Output> {
+    let format = args.format.name();
+    let out = &args.out;
+    let path = Path::new(out);
     let dir = if path
         .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case(&format))
+        .is_some_and(|ext| ext.eq_ignore_ascii_case(format))
     {
         path.parent().unwrap_or(path)
     } else {
         path
     };
-    let (targets, mut skipped) = targets(ctx, &mut requests)?;
+    let endpoints = all_endpoints(session, &mut requests)?;
+    if endpoints.is_empty() {
+        return Err(Error::invalid(
+            "No endpoints were found. Check API permissions.",
+        ));
+    }
+    let (targets, mut skipped) = list_apis_of(session, &mut requests, endpoints)?;
     let mut exported = vec![];
     for name in targets {
-        let Some(output) = try_list_all(ctx, &name, &json!({}))? else {
+        let Some(output) = try_list_all(session, &name, &json!({}), output.verbose)? else {
             skipped.push(json!({"endpoint":name,"reason":"non_list_endpoint"}));
             continue;
         };
@@ -238,7 +419,7 @@ pub(super) fn export(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
             })
             .collect();
         let file = dir.join(format!("{safe}.{format}"));
-        let count = export_page(&file, &format, &name, page)?;
+        let count = export_page(&file, args.format, &name, page)?;
         exported.push(json!({"endpoint":name,"out":file,"count":count}));
     }
     Ok(requests.done(json!({"operation":"content.export","mode":"all","format":format,"out":out,"endpointCount":exported.len(),"exported":exported,"skipped":skipped})))
@@ -300,10 +481,40 @@ fn csv(rows: &[Value]) -> String {
     text
 }
 
-pub(super) fn diff(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Output> {
+pub(crate) struct Diff {
+    pub endpoint: Endpoint,
+    pub id: ContentId,
+    pub draft_key: String,
+}
+
+impl Arguments for Diff {
+    fn define() -> Vec<Arg> {
+        vec![endpoint(), id(), draft_key().required(true)]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            endpoint: m.endpoint(),
+            id: m.id()?,
+            draft_key: m.required("draft-key"),
+        })
+    }
+}
+
+pub(crate) fn diff(session: &Session, output: &OutputOptions, args: &Diff) -> Result<Output> {
+    let Diff {
+        endpoint,
+        id,
+        draft_key,
+    } = args;
     let mut requests = Requests::default();
-    let published = requests.track(client::get_content(ctx, endpoint, id, &json!({}))?);
-    let draft = requests.track(client::get_content(ctx, endpoint, id, &draft_query(ctx))?);
+    let published = requests.track(client::get_content(session, endpoint, id, &json!({}))?);
+    let draft = requests.track(client::get_content(
+        session,
+        endpoint,
+        id,
+        &draft_query(Some(draft_key)),
+    )?);
     let before = published.as_object().ok_or_else(|| {
         Error::api("content diff requires published response to be a JSON object.")
     })?;
@@ -326,41 +537,45 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Out
         }
     }
     let has_diff = !added.is_empty() || !removed.is_empty() || !changed.is_empty();
-    let data = if ctx.has("plain") {
-        let mut lines = vec![];
-        if !has_diff {
-            lines.push("No differences.".to_owned())
-        }
-        for (symbol, entries) in [("+", added), ("-", removed), ("~", changed)] {
-            for entry in entries {
-                let field = entry["field"].as_str().unwrap();
-                let value = if symbol == "~" {
-                    format!(
-                        "{} -> {}",
-                        stringify(&entry["before"]),
-                        stringify(&entry["after"])
-                    )
-                } else {
-                    stringify(&entry["value"])
-                };
-                lines.push(format!("{symbol} {field}: {value}"));
+    let data = match output.format {
+        Format::Plain => {
+            let mut lines = vec![];
+            if !has_diff {
+                lines.push("No differences.".to_owned())
             }
-        }
-        Value::String(lines.join("\n"))
-    } else if ctx.has("table") {
-        let mut rows = vec![];
-        for (kind, entries) in [("added", added), ("removed", removed), ("changed", changed)] {
-            for entry in entries {
-                let mut row = json!({"type":kind});
-                row.as_object_mut()
-                    .unwrap()
-                    .extend(entry.as_object().unwrap().clone());
-                rows.push(row);
+            for (symbol, entries) in [("+", added), ("-", removed), ("~", changed)] {
+                for entry in entries {
+                    let field = entry["field"].as_str().unwrap();
+                    let value = if symbol == "~" {
+                        format!(
+                            "{} -> {}",
+                            stringify(&entry["before"]),
+                            stringify(&entry["after"])
+                        )
+                    } else {
+                        stringify(&entry["value"])
+                    };
+                    lines.push(format!("{symbol} {field}: {value}"));
+                }
             }
+            Value::String(lines.join("\n"))
         }
-        Value::Array(rows)
-    } else {
-        json!({"operation":"content.diff","endpoint":endpoint,"id":id,"hasDiff":has_diff,"added":added,"removed":removed,"changed":changed})
+        Format::Table => {
+            let mut rows = vec![];
+            for (kind, entries) in [("added", added), ("removed", removed), ("changed", changed)] {
+                for entry in entries {
+                    let mut row = json!({"type":kind});
+                    row.as_object_mut()
+                        .unwrap()
+                        .extend(entry.as_object().unwrap().clone());
+                    rows.push(row);
+                }
+            }
+            Value::Array(rows)
+        }
+        Format::Auto => {
+            json!({"operation":"content.diff","endpoint":endpoint,"id":id,"hasDiff":has_diff,"added":added,"removed":removed,"changed":changed})
+        }
     };
     Ok(requests.done(data))
 }

@@ -7,14 +7,17 @@ fn fixture() -> Value {
 
 fn compare(before: &Value, after: &Value) -> Result<Value> {
     let dir = tempfile::tempdir().unwrap();
-    let mut ctx = Ctx::default();
-    for (name, snapshot) in [("before.json", before), ("after.json", after)] {
-        let path = dir.path().join(name);
-        std::fs::write(&path, snapshot.to_string()).unwrap();
-        ctx.args.push(path.to_string_lossy().into_owned());
-    }
-    ctx.options.insert("exit-code".into(), "true".into());
-    let out = diff::run(&ctx)?;
+    let [before, after] =
+        [("before.json", before), ("after.json", after)].map(|(name, snapshot)| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, snapshot.to_string()).unwrap();
+            path.to_string_lossy().into_owned()
+        });
+    let out = snapshot_diff(&SnapshotDiff {
+        before,
+        after,
+        exit_code: true,
+    })?;
     assert_eq!(out.exit == Exit::Failure, out.data["hasDiff"] == true);
     Ok(out.data)
 }

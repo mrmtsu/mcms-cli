@@ -96,10 +96,38 @@ fn document(mut data: Dataset, apis: Vec<Value>) -> Value {
     doc
 }
 
-pub(super) fn capture(ctx: &Ctx) -> Result<Output> {
-    let path=ctx.get("out").filter(|s|!s.is_empty()).ok_or_else(||Error::invalid("Missing --out <path>: the snapshot file to write. Use `microcms content snapshot diff <before> <after>` to compare snapshots."))?;
+pub(crate) struct Snapshot {
+    out: String,
+    endpoints: Vec<String>,
+    full: bool,
+}
+
+impl Arguments for Snapshot {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms content snapshot --out before.json --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            output().required(true),
+            endpoints(),
+            flag("full", "Include all field values, including body text"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            out: m.required("out"),
+            endpoints: selected(m),
+            full: m.flag("full"),
+        })
+    }
+}
+
+pub(crate) fn snapshot(session: &Session, args: &Snapshot) -> Result<Output> {
+    let path = &args.out;
     let mut report = Report::default();
-    let (data, apis) = Dataset::live(ctx, csv(ctx.get("endpoints")), None, &mut report)?;
+    let reading = Reading::Capture { full: args.full };
+    let (data, apis) = Dataset::live(session, args.endpoints.clone(), reading, &mut report)?;
     report.warnings.push(if data.full {
         "The snapshot stores full published contents, including bodies. Treat the file as sensitive: do not commit or share it as-is."
     } else {

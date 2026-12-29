@@ -1,16 +1,83 @@
+//! From the command line to a typed [`Invocation`].
 mod commands;
+mod define;
+mod operation;
 mod spec;
 
-use crate::{Ctx, Error, Exit, Output, Result, output};
+use crate::{Error, Exit, Output, Result, output};
 use clap::{
-    ArgMatches, Command,
+    ArgMatches,
     error::{ContextKind, ErrorKind},
     parser::ValueSource,
 };
 use clap_complete::Shell;
 use commands::cli;
+pub(crate) use define::*;
+pub(crate) use operation::{Command, Operation, Risk, Shape, WriteOperation, risk_fields};
 use serde_json::json;
 pub(crate) use spec::spec;
+
+/// How results and errors are printed.
+#[derive(Default)]
+pub(crate) struct OutputOptions {
+    pub json: bool,
+    pub verbose: bool,
+    pub format: Format,
+    /// Field paths of `--select`, in the order given.
+    pub select: Vec<String>,
+}
+
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Format {
+    /// JSON, or a table for list commands on a terminal.
+    #[default]
+    Auto,
+    Plain,
+    Table,
+}
+
+impl OutputOptions {
+    /// Whether progress and retry notes may be written to standard error.
+    /// A caller that asked for JSON gets JSON only.
+    pub fn diagnostics(&self) -> bool {
+        self.verbose && !self.json
+    }
+
+    /// Whether the caller chose a machine-readable or tabular format.
+    pub fn structured(&self) -> bool {
+        self.json || self.format != Format::Auto || !self.select.is_empty()
+    }
+}
+
+/// The service and credentials named on the command line, before they are
+/// combined with the environment and the saved configuration.
+pub(crate) struct ConnectionOptions {
+    pub profile: Option<String>,
+    pub service_domain: Option<String>,
+    pub api_key_stdin: bool,
+}
+
+/// Limits for each request, in milliseconds where they are durations.
+#[derive(Clone, Copy)]
+pub(crate) struct TransportOptions {
+    pub timeout: u64,
+    pub retry: u64,
+    pub max_delay: u64,
+}
+
+/// One command line, checked and converted.
+pub(crate) struct Invocation {
+    pub operation: Operation,
+    pub command: Command,
+    pub connection: ConnectionOptions,
+    pub transport: TransportOptions,
+}
+
+pub(crate) enum Parse {
+    /// Help or the version was printed; exit with this status.
+    Printed(Exit),
+    Run(Box<Invocation>),
+}
 
 pub(crate) fn completion(shell: Shell) -> String {
     let mut script = Vec::new();
@@ -57,11 +124,14 @@ fn invalid(error: clap::Error) -> Error {
     Error::invalid(message)
 }
 
-pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<Exit>> {
+/// Checks run in a fixed order, so that a command line with two problems
+/// always reports the same one. `output` is filled in as early as possible
+/// because it also decides how an error from this function is printed.
+pub(crate) fn parse(output: &mut OutputOptions, argv: &[String]) -> Result<Parse> {
     // Errors and help can short-circuit clap before it returns ArgMatches.
     let options = argv.iter().take_while(|s| *s != "--");
-    ctx.json = options.clone().any(|s| s == "--json");
-    ctx.verbose = options.clone().any(|s| s == "--verbose");
+    output.json = options.clone().any(|s| s == "--json");
+    output.verbose = options.clone().any(|s| s == "--verbose");
     if argv
         .iter()
         .any(|s| s == "--api-key" || s.starts_with("--api-key="))
@@ -70,9 +140,9 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<Exit>> {
             "Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.",
         ));
     }
-    let mut command = cli();
+    let mut root = cli();
     let args = std::iter::once("microcms").chain(argv.iter().map(String::as_str));
-    let matches = match command.try_get_matches_from_mut(args) {
+    let matches = match root.try_get_matches_from_mut(args) {
         Ok(matches) => matches,
         Err(mut error) => {
             // clap interprets every token after its built-in "help" command as a
@@ -89,22 +159,22 @@ pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<Exit>> {
                 error = help;
             }
             let data = match error.kind() {
-                ErrorKind::DisplayHelp if ctx.json => json!({"help":error.to_string()}),
+                ErrorKind::DisplayHelp if output.json => json!({"help":error.to_string()}),
                 ErrorKind::DisplayHelp => json!(error.to_string().trim_end()),
-                ErrorKind::DisplayVersion if ctx.json => {
-                    json!({"name":command.get_name(),"version":command.get_version()})
+                ErrorKind::DisplayVersion if output.json => {
+                    json!({"name":root.get_name(),"version":root.get_version()})
                 }
-                ErrorKind::DisplayVersion => json!(command.get_version()),
+                ErrorKind::DisplayVersion => json!(root.get_version()),
                 _ => return Err(invalid(error)),
             };
-            return Ok(Some(output::success(ctx, &Output::new(data))));
+            let exit = output::success(output, Shape::Value, &Output::new(data));
+            return Ok(Parse::Printed(exit));
         }
     };
-    collect(ctx, &command, &matches)?;
-    Ok(None)
-}
 
-fn collect(ctx: &mut Ctx, mut command: &Command, mut matches: &ArgMatches) -> Result<()> {
+    let mut command = &root;
+    let mut matches = &matches;
+    let mut path = String::new();
     while let Some((name, sub)) = matches.subcommand() {
         if let Some(arg) = command.get_arguments().find(|arg| {
             !arg.is_global_set()
@@ -112,37 +182,38 @@ fn collect(ctx: &mut Ctx, mut command: &Command, mut matches: &ArgMatches) -> Re
         }) {
             return Err(Error::invalid(format!("{arg} cannot be used with {name}.")));
         }
-        if !ctx.path.is_empty() {
-            ctx.path.push(' ');
+        if !path.is_empty() {
+            path.push(' ');
         }
-        ctx.path.push_str(name);
+        path.push_str(name);
         command = command.find_subcommand(name).expect("parsed subcommand");
         matches = sub;
     }
-    ctx.json = matches.get_flag("json");
-    ctx.verbose = matches.get_flag("verbose");
-    if let Some(id) = commands::required_global(&ctx.path)
+    let operation = *Operation::ALL
+        .iter()
+        .find(|operation| operation.path() == path)
+        .expect("the command tree is built from the operations");
+    output.json = matches.get_flag("json");
+    output.verbose = matches.get_flag("verbose");
+    // Global options are propagated after clap checks local requirements.
+    if let Some(id) = operation.definition().required_global
         && !matches.contains_id(id)
     {
-        return Err(Error::invalid(format!("{} requires --{id}.", ctx.path)));
+        return Err(Error::invalid(format!("{path} requires --{id}.")));
     }
-    ctx.timeout = *matches.get_one("timeout").expect("default timeout");
-    ctx.retry = *matches.get_one("retry").expect("default retry");
-    ctx.max_delay = *matches
-        .get_one("retry-max-delay")
-        .expect("default retry delay");
+    let number = |id: &str| *matches.get_one::<u64>(id).expect("default value");
+    let transport = TransportOptions {
+        timeout: number(commands::TIMEOUT.id),
+        retry: number(commands::RETRY.id),
+        max_delay: number(commands::RETRY_MAX_DELAY.id),
+    };
     if let Some(fields) = matches.get_one::<String>("select") {
-        ctx.select = selected_fields(fields)?;
+        output.select = selected_fields(fields)?;
     }
 
-    // Domain handlers consume positional arguments in declaration order and named
-    // options by ID. Keep the original spelling of typed values, never absent flags.
     for arg in command.get_arguments() {
         let id = arg.get_id().as_str();
         let supplied = matches.value_source(id) == Some(ValueSource::CommandLine);
-        if !arg.get_action().takes_values() && !supplied {
-            continue;
-        }
         // clap checks conflicts at each level before propagating global options.
         // Check the merged set too, e.g. --json content list posts --plain.
         if supplied
@@ -155,19 +226,52 @@ fn collect(ctx: &mut Ctx, mut command: &Command, mut matches: &ArgMatches) -> Re
         {
             return Err(Error::invalid(format!("{arg} conflicts with {other}.")));
         }
-        if let Some(value) = matches.get_raw(id).and_then(|mut values| values.next()) {
-            let value = value.to_str().expect("argv is UTF-8").to_owned();
-            if value.trim().is_empty() {
-                return Err(Error::invalid(format!("{arg} cannot be blank.")));
-            }
-            if arg.is_positional() {
-                ctx.args.push(value);
-            } else {
-                ctx.options.insert(id.to_owned(), value);
-            }
+        if arg.get_action().takes_values()
+            && let Some(value) = matches.get_raw(id).and_then(|mut values| values.next())
+            && value.to_str().expect("argv is UTF-8").trim().is_empty()
+        {
+            return Err(Error::invalid(format!("{arg} cannot be blank.")));
         }
     }
-    Ok(())
+    output.format = if matches.get_flag("plain") {
+        Format::Plain
+    } else if matches.get_flag("table") {
+        Format::Table
+    } else {
+        Format::Auto
+    };
+    let connection = ConnectionOptions {
+        profile: text(matches, "profile"),
+        service_domain: text(matches, "service-domain"),
+        api_key_stdin: matches.get_flag("api-key-stdin"),
+    };
+    let command = operation.parse(&Matches::new(command, matches))?;
+    Ok(Parse::Run(Box::new(Invocation {
+        operation,
+        command,
+        connection,
+        transport,
+    })))
+}
+
+/// Parses a command line whose words are separated by whitespace.
+#[cfg(test)]
+pub(crate) fn parse_line(line: &str) -> Result<(OutputOptions, Command)> {
+    let words: Vec<_> = line.split_whitespace().map(str::to_owned).collect();
+    parse_words(&words)
+}
+
+#[cfg(test)]
+pub(crate) fn parse_words(argv: &[String]) -> Result<(OutputOptions, Command)> {
+    let mut output = OutputOptions::default();
+    match parse(&mut output, argv)? {
+        Parse::Run(invocation) => Ok((output, invocation.command)),
+        Parse::Printed(_) => panic!("{argv:?} printed help"),
+    }
+}
+
+fn text(matches: &ArgMatches, id: &str) -> Option<String> {
+    matches.get_one::<String>(id).cloned()
 }
 
 fn selected_fields(fields: &str) -> Result<Vec<String>> {
@@ -196,16 +300,100 @@ fn selected_fields(fields: &str) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::error::Kind;
+    use crate::{content, error::Kind};
 
-    fn input(command: &str) -> Result<Ctx> {
-        let mut ctx = Ctx::default();
-        let argv = command
+    fn input(line: &str) -> Result<(OutputOptions, Invocation)> {
+        let mut output = OutputOptions::default();
+        let argv = line
             .split_whitespace()
             .map(str::to_owned)
             .collect::<Vec<_>>();
-        assert_eq!(parse(&mut ctx, &argv)?, None);
-        Ok(ctx)
+        match parse(&mut output, &argv)? {
+            Parse::Run(invocation) => Ok((output, *invocation)),
+            Parse::Printed(_) => panic!("{line} printed help"),
+        }
+    }
+
+    fn mode(line: &str) -> WriteMode {
+        use Command::*;
+        let (_, invocation) = input(line).unwrap();
+        assert!(invocation.operation.write().is_some(), "{line}");
+        let execute = matches!(
+            invocation.command,
+            ApiCreate(crate::schema::Create {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentCreate(content::Create {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentUpdate(content::Update {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentDelete(content::Delete {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentImport(content::Import {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentBulk(content::Bulk {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentPush(content::Push {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentStatusSet(content::StatusSet {
+                mode: WriteMode::Execute,
+                ..
+            }) | ContentCreatedBySet(content::CreatedBySet {
+                mode: WriteMode::Execute,
+                ..
+            }) | MediaUpload(crate::client::MediaUpload {
+                mode: WriteMode::Execute,
+                ..
+            }) | MediaDelete(crate::client::MediaDelete {
+                mode: WriteMode::Execute,
+                ..
+            })
+        );
+        if execute {
+            WriteMode::Execute
+        } else {
+            WriteMode::Preview
+        }
+    }
+
+    /// A command line with a value for every positional and required option.
+    fn sample(operation: Operation) -> String {
+        let root = cli();
+        let command = operation.path().split(' ').fold(&root, |parent, word| {
+            parent.find_subcommand(word).expect("built from the table")
+        });
+        let mut line = String::new();
+        if let Some(id) = operation.definition().required_global {
+            line.push_str(&format!("--{id} sample "));
+        }
+        line.push_str(operation.path());
+        for arg in command.get_arguments() {
+            let value = match arg.get_possible_values().first() {
+                Some(choice) => choice.get_name().to_owned(),
+                None => "sample".to_owned(),
+            };
+            if arg.is_positional() {
+                line.push_str(&format!(" {value}"));
+            } else if arg.is_required_set() {
+                line.push_str(&format!(" --{} {value}", arg.get_id()));
+            }
+        }
+        line
+    }
+
+    #[test]
+    fn every_operation_parses_and_reads_all_of_its_arguments() {
+        for operation in Operation::ALL {
+            let line = sample(*operation);
+            let (_, invocation) = input(&line).unwrap_or_else(|e| panic!("{line}: {e}"));
+            assert_eq!(invocation.operation, *operation, "{line}");
+        }
     }
 
     #[test]
@@ -214,33 +402,54 @@ mod tests {
         for cmd in spec()["commands"].as_array().unwrap() {
             for example in cmd["examples"].as_array().into_iter().flatten() {
                 let line = example.as_str().unwrap().strip_prefix("microcms ").unwrap();
-                let ctx = input(line).unwrap_or_else(|e| panic!("{line}: {e}"));
-                assert_eq!(ctx.path, cmd["path"]);
-                assert!(!ctx.has("execute"));
+                let (_, invocation) = input(line).unwrap_or_else(|e| panic!("{line}: {e}"));
+                assert_eq!(invocation.operation.path(), cmd["path"]);
+                if invocation.operation.write().is_some() {
+                    assert_eq!(mode(line), WriteMode::Preview);
+                }
             }
         }
     }
 
     #[test]
     fn global_values_survive_subcommand_boundaries() {
-        let ctx = input("--profile staging content --timeout 123 list posts --orders=-publishedAt --retry 0 --verbose").unwrap();
-        assert_eq!(ctx.path, "content list");
-        assert_eq!(ctx.args, ["posts"]);
-        assert_eq!(ctx.get("profile"), Some("staging"));
-        assert_eq!(ctx.get("orders"), Some("-publishedAt"));
-        let ordered = input("content list posts --orders -publishedAt,id").unwrap();
-        assert_eq!(ordered.get("orders"), Some("-publishedAt,id"));
-        assert_eq!((ctx.timeout, ctx.retry, ctx.max_delay), (123, 0, 3000));
-        assert!(ctx.verbose && !ctx.json && !ctx.has("all"));
-        let ctx = input("content snapshot --json diff before after --exit-code").unwrap();
-        assert_eq!(ctx.args, ["before", "after"]);
-        assert!(ctx.json && ctx.has("exit-code"));
+        let (output, invocation) = input("--profile staging content --timeout 123 list posts --orders=-publishedAt --retry 0 --verbose").unwrap();
+        let Command::ContentList(list) = &invocation.command else {
+            panic!("expected content list")
+        };
+        assert_eq!(list.endpoint.as_str(), "posts");
+        assert_eq!(invocation.connection.profile.as_deref(), Some("staging"));
+        assert_eq!(list.orders.as_deref(), Some("-publishedAt"));
+        let (_, ordered) = input("content list posts --orders -publishedAt,id").unwrap();
+        let Command::ContentList(ordered) = &ordered.command else {
+            panic!("expected content list")
+        };
+        assert_eq!(ordered.orders.as_deref(), Some("-publishedAt,id"));
+        let transport = invocation.transport;
+        assert_eq!(
+            (transport.timeout, transport.retry, transport.max_delay),
+            (123, 0, 3000)
+        );
+        assert!(output.verbose && !output.json && !list.all);
+        let (output, invocation) =
+            input("content snapshot --json diff before after --exit-code").unwrap();
+        let Command::ContentSnapshotDiff(diff) = &invocation.command else {
+            panic!("expected content snapshot diff")
+        };
+        assert_eq!(
+            (diff.before.as_str(), diff.after.as_str()),
+            ("before", "after")
+        );
+        assert!(output.json && diff.exit_code);
         assert!(input("--service-domain sample auth profile add stage").is_ok());
-        let ctx = input("search -- --json").unwrap();
-        assert!(!ctx.json);
-        assert_eq!(ctx.args, ["--json"]);
-        let ctx = input("spec --plain --select id,title,id,author.name").unwrap();
-        assert_eq!(ctx.select, ["id", "title", "author.name"]);
+        let (output, invocation) = input("search -- --json").unwrap();
+        assert!(!output.json);
+        let Command::Search(search) = &invocation.command else {
+            panic!("expected search")
+        };
+        assert_eq!(search.query, "--json");
+        let (output, _) = input("spec --plain --select id,title,id,author.name").unwrap();
+        assert_eq!(output.select, ["id", "title", "author.name"]);
     }
 
     #[test]
@@ -289,10 +498,9 @@ mod tests {
             "media upload example.png",
             "media delete --url https://example.com/image.png",
         ] {
-            assert!(!input(line).unwrap().has("execute"));
-            let preview = input(&format!("{line} --dry-run")).unwrap();
-            assert!(preview.has("dry-run") && !preview.has("execute"));
-            assert!(input(&format!("{line} --execute")).unwrap().has("execute"));
+            assert_eq!(mode(line), WriteMode::Preview);
+            assert_eq!(mode(&format!("{line} --dry-run")), WriteMode::Preview);
+            assert_eq!(mode(&format!("{line} --execute")), WriteMode::Execute);
             assert!(input(&format!("{line} --dry-run --execute")).is_err());
         }
     }

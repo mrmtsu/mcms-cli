@@ -1,15 +1,95 @@
+//! Which service a command talks to and with which API key.
 mod config;
 
-use crate::{Ctx, Error, Output, Result, client, credentials, env, schema};
+use crate::{
+    Error, Output, Result,
+    args::{
+        Arguments, ConnectionOptions, Matches, OutputOptions, TransportOptions, flag, required,
+    },
+    credentials, env,
+};
+use clap::Arg;
 pub(crate) use config::Config;
 use config::{Profile, path};
-use serde_json::{Value, json};
+use serde_json::json;
 use std::{
-    fs,
-    io::{IsTerminal, Read, Write},
+    io::{IsTerminal, Read},
     path::PathBuf,
 };
-fn home() -> PathBuf {
+
+/// Where the API key was read from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum KeySource {
+    None,
+    Stdin,
+    Prompt,
+    Env,
+    KeychainProfile,
+    KeychainService,
+}
+
+impl KeySource {
+    /// The source as reported in `apiKeySource`.
+    pub fn category(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Stdin | Self::Prompt => "option",
+            Self::Env => "env",
+            Self::KeychainProfile | Self::KeychainService => "keychain",
+        }
+    }
+
+    /// The source as reported in `apiKeySourceDetail`.
+    pub fn detail(self) -> &'static str {
+        match self {
+            Self::None => "none",
+            Self::Stdin => "stdin",
+            Self::Prompt => "prompt",
+            Self::Env => "env",
+            Self::KeychainProfile => "keychain_profile",
+            Self::KeychainService => "keychain_service",
+        }
+    }
+
+    /// Whether the key was saved by `auth login`. A saved key belongs to a
+    /// real service and is never sent to a local test server.
+    pub fn is_saved(self) -> bool {
+        match self {
+            Self::KeychainProfile | Self::KeychainService => true,
+            Self::None | Self::Stdin | Self::Prompt | Self::Env => false,
+        }
+    }
+}
+
+/// The resolved service and credentials, with the limits for each request.
+pub(crate) struct Session {
+    pub profile: Option<String>,
+    pub profile_source: &'static str,
+    pub service_domain: Option<String>,
+    pub service_source: &'static str,
+    pub api_key: Option<String>,
+    pub key_source: KeySource,
+    pub transport: TransportOptions,
+    /// Whether retry and credential-store notes may go to standard error.
+    pub diagnostics: bool,
+}
+
+pub(crate) struct Resolved {
+    pub session: Session,
+    pub config: Config,
+}
+
+/// What a command needs the API key for.
+pub(crate) enum KeyUse {
+    /// Nothing: the command sends no request, so no key is read.
+    None,
+    /// Requests to microCMS.
+    Request,
+    /// Saving a new key. A key that is already saved does not count.
+    Login { prompt: bool },
+}
+
+pub(crate) fn home() -> PathBuf {
     std::env::home_dir().unwrap_or_else(|| PathBuf::from("."))
 }
 fn clean(value: Option<&str>) -> Option<String> {
@@ -53,152 +133,158 @@ fn service_domain(value: &str) -> Result<String> {
     }
     Ok(name)
 }
-pub fn resolve(ctx: &mut Ctx) -> Result<()> {
-    if matches!(
-        ctx.path.as_str(),
-        "spec"
-            | "search"
-            | "docs list"
-            | "docs get"
-            | "task list"
-            | "task suggest"
-            | "task guide"
-            | "completion install"
-            | "completion uninstall"
-            | "completion generate"
-            | "content snapshot diff"
-    ) || ctx.has("snapshot")
-        || (ctx.has("schema") && ctx.path != "types sync")
-    {
-        return Ok(());
-    }
-    ctx.config = Config::read()?;
-    if ctx.path.starts_with("auth profile ") {
-        return Ok(());
-    }
+/// The saved configuration, for commands that only edit profiles.
+pub(crate) fn profiles() -> Result<Config> {
+    Config::read()
+}
 
-    let explicit_domain = clean(ctx.get("service-domain"));
+/// Combines options, environment and saved configuration. Options win over
+/// the environment, which wins over the configuration.
+pub(crate) fn resolve(
+    options: &ConnectionOptions,
+    transport: TransportOptions,
+    output: &OutputOptions,
+    key: KeyUse,
+) -> Result<Resolved> {
+    let config = Config::read()?;
+    let explicit_domain = clean(options.service_domain.as_deref());
     let domain_env = env("MICROCMS_SERVICE_DOMAIN");
     let implicit_profile = if explicit_domain.is_none() && domain_env.is_none() {
-        ctx.config.default_profile.clone()
+        config.default_profile.clone()
     } else {
         None
     };
-    (ctx.profile, ctx.profile_source) = choose([
-        ("option", clean(ctx.get("profile"))),
+    let (profile, profile_source) = choose([
+        ("option", clean(options.profile.as_deref())),
         ("env", env("MICROCMS_PROFILE")),
         ("config", implicit_profile),
     ]);
 
-    let login = ctx.path == "auth login";
     let mut binding = None;
-    if let Some(name) = &ctx.profile {
+    if let Some(name) = &profile {
         check_profile(name)?;
-        if let Some(profile) = ctx.config.profiles.get(name) {
+        if let Some(profile) = config.profiles.get(name) {
             binding = Some(service_domain(&profile.service_domain)?);
-        } else if !login {
-            return Err(Error::invalid(format!(
-                "Profile not found: {name}. Run microcms auth profile list or auth login --profile {name}."
-            )));
+        } else {
+            match key {
+                // Login creates the profile.
+                KeyUse::Login { .. } => {}
+                KeyUse::None | KeyUse::Request => {
+                    return Err(Error::invalid(format!(
+                        "Profile not found: {name}. Run microcms auth profile list or auth login --profile {name}."
+                    )));
+                }
+            }
         }
     }
-    (ctx.service_domain, ctx.service_source) = choose([
+    let (mut domain, service_source) = choose([
         ("option", explicit_domain),
         ("env", domain_env),
         ("profile", binding.clone()),
         (
             "config",
-            ctx.config
-                .service_domain
-                .clone()
-                .filter(|_| ctx.profile.is_none()),
+            config.service_domain.clone().filter(|_| profile.is_none()),
         ),
     ]);
-    if let Some(domain) = &ctx.service_domain {
-        let domain = service_domain(domain)?;
-        if binding.as_ref().is_some_and(|bound| *bound != domain) {
+    if let Some(name) = &domain {
+        let name = service_domain(name)?;
+        if binding.as_ref().is_some_and(|bound| *bound != name) {
             return Err(Error::invalid(
                 "The selected profile belongs to a different service. Check --profile, --service-domain and MICROCMS_SERVICE_DOMAIN.",
             ));
         }
-        ctx.service_domain = Some(domain);
+        domain = Some(name);
     }
-    if !ctx.has("execute")
-        && matches!(
-            ctx.path.as_str(),
-            "api create"
-                | "media upload"
-                | "media delete"
-                | "content delete"
-                | "content status set"
-                | "content created-by set"
-        )
-    {
-        return Ok(());
-    }
-    let (key, source) = if ctx.has("api-key-stdin") {
-        if std::io::stdin().is_terminal() {
-            return Err(Error::invalid(
-                "--api-key-stdin requires piped stdin input (TTY is not supported)",
-            ));
-        }
-        let mut buf = String::new();
-        std::io::stdin().read_to_string(&mut buf)?;
-        let k = clean(Some(&buf)).ok_or_else(|| {
-            Error::invalid("--api-key-stdin was specified but stdin did not contain an API key")
-        })?;
-        (Some(k), "stdin")
-    } else if ctx.has("prompt") {
-        if !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
-            return Err(Error::invalid("--prompt requires an interactive TTY"));
-        }
-        let k = rpassword::prompt_password("API key: ")
-            .map_err(|_| Error::invalid("Failed to read API key from prompt"))?;
-        (
-            Some(clean(Some(&k)).ok_or_else(|| Error::invalid("No API key was entered"))?),
-            "prompt",
-        )
-    } else if let Some(k) = env("MICROCMS_API_KEY") {
-        (Some(k), "env")
-    } else if login {
-        (None, "none")
-    } else {
-        let account = match (&ctx.profile, &ctx.service_domain) {
-            (Some(p), _) if ctx.config.profiles[p].use_profile_key => {
-                Some((format!("profile:{p}"), "keychain_profile"))
+    let diagnostics = output.diagnostics();
+    let (api_key, key_source) = match key {
+        KeyUse::None => (None, KeySource::None),
+        KeyUse::Request | KeyUse::Login { .. } if options.api_key_stdin => {
+            if std::io::stdin().is_terminal() {
+                return Err(Error::invalid(
+                    "--api-key-stdin requires piped stdin input (TTY is not supported)",
+                ));
             }
-            (None, Some(d)) => Some((format!("service:{d}"), "keychain_service")),
-            _ => None,
-        };
-        account
-            .and_then(|(account, source)| {
-                credentials::read(&account, ctx.verbose && !ctx.json).map(|key| (Some(key), source))
-            })
-            .unwrap_or((None, "none"))
+            let mut buf = String::new();
+            std::io::stdin().read_to_string(&mut buf)?;
+            let k = clean(Some(&buf)).ok_or_else(|| {
+                Error::invalid("--api-key-stdin was specified but stdin did not contain an API key")
+            })?;
+            (Some(k), KeySource::Stdin)
+        }
+        KeyUse::Login { prompt: true } => {
+            if !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
+                return Err(Error::invalid("--prompt requires an interactive TTY"));
+            }
+            let k = rpassword::prompt_password("API key: ")
+                .map_err(|_| Error::invalid("Failed to read API key from prompt"))?;
+            (
+                Some(clean(Some(&k)).ok_or_else(|| Error::invalid("No API key was entered"))?),
+                KeySource::Prompt,
+            )
+        }
+        KeyUse::Request | KeyUse::Login { prompt: false } => {
+            if let Some(k) = env("MICROCMS_API_KEY") {
+                (Some(k), KeySource::Env)
+            } else {
+                match key {
+                    KeyUse::Request => saved_key(&config, &profile, &domain, diagnostics),
+                    KeyUse::None | KeyUse::Login { .. } => (None, KeySource::None),
+                }
+            }
+        }
     };
-    if key
+    if api_key
         .as_deref()
         .is_some_and(|k| k.contains(['\r', '\n', '\0']))
     {
         return Err(Error::invalid("API keys must be a single line."));
     }
-    ctx.key_detail = source;
-    ctx.key_source = match source {
-        "prompt" | "stdin" => "option",
-        "keychain_profile" | "keychain_service" => "keychain",
-        _ => source,
-    };
-    ctx.api_key = key;
-    Ok(())
+    Ok(Resolved {
+        session: Session {
+            profile,
+            profile_source,
+            service_domain: domain,
+            service_source,
+            api_key,
+            key_source,
+            transport,
+            diagnostics,
+        },
+        config,
+    })
 }
-fn doctor(ctx: &Ctx) -> Value {
+
+/// A profile created by `auth login --profile` has its own key. Without a
+/// profile the key belongs to the service.
+fn saved_key(
+    config: &Config,
+    profile: &Option<String>,
+    domain: &Option<String>,
+    diagnostics: bool,
+) -> (Option<String>, KeySource) {
+    let account = match (profile, domain) {
+        (Some(p), _) if config.profiles[p].use_profile_key => {
+            Some((format!("profile:{p}"), KeySource::KeychainProfile))
+        }
+        (None, Some(d)) => Some((format!("service:{d}"), KeySource::KeychainService)),
+        _ => None,
+    };
+    account
+        .and_then(|(account, source)| {
+            credentials::read(&account, diagnostics).map(|key| (Some(key), source))
+        })
+        .unwrap_or((None, KeySource::None))
+}
+
+pub(crate) fn doctor(resolved: &Resolved) -> Output {
+    let Resolved { session, config } = resolved;
     let mut warnings = vec![];
     let mut tips = vec![];
-    if ctx.service_domain.is_none() {
+    if session.service_domain.is_none() {
         warnings.push("Service domain is not resolved.");
         tips.push("Set --service-domain, MICROCMS_SERVICE_DOMAIN, or configure a profile.");
     }
-    if ctx.api_key.is_none() {
+    if session.api_key.is_none() {
         warnings.push("API key is not resolved.");
         tips.push("Use auth login, MICROCMS_API_KEY, --api-key-stdin, or --prompt.");
     }
@@ -206,193 +292,176 @@ fn doctor(ctx: &Ctx) -> Value {
         warnings.push("OS keychain is unavailable. Stored keys cannot be read or saved.");
         tips.push("Enable the OS credential store (on Linux install secret-tool), or pass the key via --api-key-stdin.");
     }
-    json!({"resolved":{"profile":{"value":ctx.profile,"source":ctx.profile_source},"serviceDomain":{"value":ctx.service_domain,"source":ctx.service_source},"apiKey":{"available":ctx.api_key.is_some(),"source":ctx.key_source,"sourceDetail":ctx.key_detail}},
+    Output::new(
+        json!({"resolved":{"profile":{"value":session.profile,"source":session.profile_source},"serviceDomain":{"value":session.service_domain,"source":session.service_source},"apiKey":{"available":session.api_key.is_some(),"source":session.key_source.category(),"sourceDetail":session.key_source.detail()}},
     "keychain":{"available":credentials::available()},
-    "config":{"path":path(),"defaultProfile":ctx.config.default_profile,"profileCount":ctx.config.profiles.len(),
-    "hasServiceDomain":ctx.config.service_domain.is_some()},"warnings":warnings,"recommendations":tips})
+    "config":{"path":path(),"defaultProfile":config.default_profile,"profileCount":config.profiles.len(),
+    "hasServiceDomain":config.service_domain.is_some()},"warnings":warnings,"recommendations":tips}),
+    )
 }
 
-pub fn run(ctx: &mut Ctx) -> Result<Output> {
-    if ctx.path == "config doctor" {
-        return Ok(Output::new(doctor(ctx)));
+pub(crate) fn status(session: &Session) -> Output {
+    Output::new(
+        json!({"profile":session.profile,"serviceDomain":session.service_domain,
+            "apiKeyAvailable":session.api_key.is_some(),"apiKeySource":session.key_source.category(),
+            "apiKeySourceDetail":session.key_source.detail(),"keychainAvailable":credentials::available()}),
+    )
+}
+
+pub(crate) struct Login {
+    pub prompt: bool,
+}
+
+impl Arguments for Login {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms auth login --service-domain example --prompt");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            flag("prompt", "Read the API key interactively without echo")
+                .conflicts_with("api-key-stdin"),
+        ]
     }
-    let mut cfg = std::mem::take(&mut ctx.config);
-    let data = match ctx.path.as_str() {
-        "auth status" => json!({"profile":ctx.profile,"serviceDomain":ctx.service_domain,
-            "apiKeyAvailable":ctx.api_key.is_some(),"apiKeySource":ctx.key_source,
-            "apiKeySourceDetail":ctx.key_detail,"keychainAvailable":credentials::available()}),
-        "auth login" => {
-            let domain = ctx
-                .service_domain
-                .as_ref()
-                .ok_or_else(|| Error::invalid("Specify a service with --service-domain."))?;
-            let key = ctx.api_key.as_deref().ok_or_else(|| {
-                Error::invalid(
-                    "Provide a new API key via --prompt, --api-key-stdin or MICROCMS_API_KEY.",
-                )
-            })?;
-            let account = if let Some(p) = &ctx.profile {
-                cfg.profiles
-                    .entry(p.clone())
-                    .or_insert_with(|| Profile::new(domain.clone()))
-                    .use_profile_key = true;
-                format!("profile:{p}")
-            } else {
-                cfg.service_domain = Some(domain.clone());
-                format!("service:{domain}")
-            };
-            if path().is_symlink() || path().parent().is_some_and(|p| p.is_symlink()) {
-                return Err(Error::invalid(
-                    "Refusing login through a symbolic link in the config path.",
-                ));
-            }
-            if !credentials::save(&account, key) {
-                return Err(Error::credentials(
-                    "Could not save the API key. Check the OS credential store or supply MICROCMS_API_KEY for this session.",
-                ));
-            }
-            cfg.save().map_err(|_| Error::io("The key was stored but the configuration could not be saved. Check config permissions, then run auth status."))?;
-            json!({"profile":ctx.profile,"serviceDomain":domain,"apiKeyStored":true})
-        }
-        "auth profile list" => {
-            let profiles:Vec<_>=cfg.profiles.iter().map(|(n,d)|json!({"name":n,"serviceDomain":d.service_domain,"isDefault":cfg.default_profile.as_ref()==Some(n)})).collect();
-            json!({"defaultProfile":cfg.default_profile,"profiles":profiles})
-        }
-        "auth profile add" | "auth profile remove" | "auth profile use" => {
-            let n = ctx.args[0].trim();
-            check_profile(n)?;
-            let data = if ctx.path.ends_with("add") {
-                if cfg.profiles.contains_key(n) {
-                    return Err(Error::invalid(format!(
-                        "Profile {n} already exists. Choose a new name."
-                    )));
-                }
-                let domain = service_domain(ctx.get("service-domain").unwrap_or_default().trim())?;
-                cfg.profiles
-                    .insert(n.to_owned(), Profile::new(domain.clone()));
-                if ctx.has("set-default") {
-                    cfg.default_profile = Some(n.to_owned());
-                }
-                json!({"profile":n,"serviceDomain":domain,"defaultProfile":cfg.default_profile})
-            } else if !cfg.profiles.contains_key(n) {
-                return Err(Error::invalid(format!("Profile not found: {n}")));
-            } else if ctx.path.ends_with("use") {
-                cfg.default_profile = Some(n.to_owned());
-                json!({"defaultProfile":n})
-            } else {
-                cfg.profiles.remove(n);
-                if cfg.default_profile.as_deref() == Some(n) {
-                    cfg.default_profile = None;
-                }
-                json!({"removed":n,"credentialDeleted":false})
-            };
-            cfg.save()?;
-            data
-        }
-        _ => completion(ctx)?,
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            prompt: m.flag("prompt"),
+        })
+    }
+}
+
+pub(crate) fn login(resolved: Resolved) -> Result<Output> {
+    let Resolved {
+        session,
+        config: mut cfg,
+    } = resolved;
+    let domain = session
+        .service_domain
+        .as_ref()
+        .ok_or_else(|| Error::invalid("Specify a service with --service-domain."))?;
+    let key = session.api_key.as_deref().ok_or_else(|| {
+        Error::invalid("Provide a new API key via --prompt, --api-key-stdin or MICROCMS_API_KEY.")
+    })?;
+    let account = if let Some(p) = &session.profile {
+        cfg.profiles
+            .entry(p.clone())
+            .or_insert_with(|| Profile::new(domain.clone()))
+            .use_profile_key = true;
+        format!("profile:{p}")
+    } else {
+        cfg.service_domain = Some(domain.clone());
+        format!("service:{domain}")
     };
-    Ok(Output::new(data))
-}
-fn completion(ctx: &Ctx) -> Result<Value> {
-    use clap_complete::Shell;
-    use sha2::{Digest, Sha256};
-
-    if ctx.path == "completion endpoints" {
-        let endpoints = schema::api_endpoints(&client::list_apis(ctx)?.data);
-        return Ok(json!(endpoints));
-    }
-    let requested = ctx.args.first().and_then(|s| s.parse::<Shell>().ok());
-    if ctx.path == "completion generate" {
-        let shell = requested.ok_or_else(|| Error::invalid("Choose a shell with --help."))?;
-        return Ok(json!(crate::args::completion(shell)));
-    }
-    let shells = [
-        (
-            Shell::Bash,
-            ".local/share/bash-completion/completions/microcms",
-            "source ~/.bashrc",
-        ),
-        (
-            Shell::Zsh,
-            ".zfunc/_microcms",
-            "fpath=(~/.zfunc $fpath) && autoload -U compinit && compinit",
-        ),
-        (
-            Shell::Fish,
-            ".config/fish/completions/microcms.fish",
-            "source ~/.config/fish/completions/microcms.fish",
-        ),
-    ];
-    let install = ctx.path == "completion install";
-    let mut removed = vec![];
-    let selected = requested.or_else(Shell::from_env);
-    // Preserve hand edits across upgrades. Keep #compdef first for zsh.
-    const MARKER: &str = "\n# Installed by mcms-cli sha256=";
-    let checksum = |body: &str| format!("{:x}\n", Sha256::digest(body.as_bytes()));
-    for (shell, file, hint) in shells {
-        if install && Some(shell) != selected {
-            continue;
-        }
-        let file = home().join(file);
-        let action = if install { "write" } else { "uninstall" };
-        let existing = match fs::symlink_metadata(&file) {
-            Ok(m) if !m.is_file() => {
-                let reason = if m.is_symlink() {
-                    "a symbolic link"
-                } else {
-                    "not a regular file"
-                };
-                return Err(Error::invalid(format!(
-                    "Refusing to {action} completion because target is {reason}: {}",
-                    file.display()
-                )));
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                if !install {
-                    continue;
-                }
-                false
-            }
-            Err(e) => return Err(e.into()),
-            Ok(_) => {
-                let script = fs::read_to_string(&file)?;
-                if script
-                    .rsplit_once(MARKER)
-                    .is_none_or(|(body, saved)| saved != checksum(body))
-                {
-                    return Err(Error::invalid(format!(
-                        "Refusing to {action} a custom or modified completion. Move it first: {}",
-                        file.display()
-                    )));
-                }
-                true
-            }
-        };
-        if install {
-            let dir = file.parent().unwrap();
-            fs::create_dir_all(dir)?;
-            let mut temp = tempfile::NamedTempFile::new_in(dir)?;
-            let script = crate::args::completion(shell);
-            write!(temp, "{script}{MARKER}{}", checksum(&script))?;
-            if existing {
-                temp.persist(&file)
-            } else {
-                temp.persist_noclobber(&file)
-            }
-            .map_err(|e| e.error)?;
-            return Ok(
-                json!({"installed":true,"shell":shell.to_string(),"path":file,"reloadHint":hint}),
-            );
-        }
-        removed.push(file);
-    }
-    if install {
+    if path().is_symlink() || path().parent().is_some_and(|p| p.is_symlink()) {
         return Err(Error::invalid(
-            "Choose bash, zsh or fish for completion install.",
+            "Refusing login through a symbolic link in the config path.",
         ));
     }
-    for file in &removed {
-        fs::remove_file(file)?;
+    if !credentials::save(&account, key) {
+        return Err(Error::credentials(
+            "Could not save the API key. Check the OS credential store or supply MICROCMS_API_KEY for this session.",
+        ));
     }
-    Ok(json!({"uninstalled":true,"removed":removed}))
+    cfg.save().map_err(|_| Error::io("The key was stored but the configuration could not be saved. Check config permissions, then run auth status."))?;
+    Ok(Output::new(
+        json!({"profile":session.profile,"serviceDomain":domain,"apiKeyStored":true}),
+    ))
+}
+
+pub(crate) fn profile_list(cfg: &Config) -> Output {
+    let profiles:Vec<_>=cfg.profiles.iter().map(|(n,d)|json!({"name":n,"serviceDomain":d.service_domain,"isDefault":cfg.default_profile.as_ref()==Some(n)})).collect();
+    Output::new(json!({"defaultProfile":cfg.default_profile,"profiles":profiles}))
+}
+
+fn profile_name() -> Arg {
+    required("name", "Profile name")
+}
+
+pub(crate) struct ProfileAdd {
+    pub name: String,
+    pub set_default: bool,
+    pub service_domain: String,
+}
+
+impl Arguments for ProfileAdd {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms auth profile add staging --service-domain example");
+    const REQUIRED_GLOBAL: Option<&'static str> = Some("service-domain");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            profile_name(),
+            flag("set-default", "Use this profile by default"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            name: m.required("name"),
+            set_default: m.flag("set-default"),
+            service_domain: m.required("service-domain"),
+        })
+    }
+}
+
+pub(crate) fn profile_add(mut cfg: Config, args: &ProfileAdd) -> Result<Output> {
+    let n = args.name.trim();
+    check_profile(n)?;
+    if cfg.profiles.contains_key(n) {
+        return Err(Error::invalid(format!(
+            "Profile {n} already exists. Choose a new name."
+        )));
+    }
+    let domain = service_domain(args.service_domain.trim())?;
+    cfg.profiles
+        .insert(n.to_owned(), Profile::new(domain.clone()));
+    if args.set_default {
+        cfg.default_profile = Some(n.to_owned());
+    }
+    let data = json!({"profile":n,"serviceDomain":domain,"defaultProfile":cfg.default_profile});
+    cfg.save()?;
+    Ok(Output::new(data))
+}
+
+/// The profile named by `auth profile use` or `auth profile remove`.
+pub(crate) struct ProfileName {
+    pub name: String,
+}
+
+impl Arguments for ProfileName {
+    fn define() -> Vec<Arg> {
+        vec![profile_name()]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            name: m.required("name"),
+        })
+    }
+}
+
+fn existing<'a>(cfg: &Config, args: &'a ProfileName) -> Result<&'a str> {
+    let n = args.name.trim();
+    check_profile(n)?;
+    if !cfg.profiles.contains_key(n) {
+        return Err(Error::invalid(format!("Profile not found: {n}")));
+    }
+    Ok(n)
+}
+
+pub(crate) fn profile_use(mut cfg: Config, args: &ProfileName) -> Result<Output> {
+    let n = existing(&cfg, args)?;
+    cfg.default_profile = Some(n.to_owned());
+    cfg.save()?;
+    Ok(Output::new(json!({"defaultProfile":n})))
+}
+
+pub(crate) fn profile_remove(mut cfg: Config, args: &ProfileName) -> Result<Output> {
+    let n = existing(&cfg, args)?;
+    cfg.profiles.remove(n);
+    if cfg.default_profile.as_deref() == Some(n) {
+        cfg.default_profile = None;
+    }
+    cfg.save()?;
+    Ok(Output::new(json!({"removed":n,"credentialDeleted":false})))
 }

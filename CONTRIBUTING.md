@@ -44,12 +44,16 @@ clone has no other hooks you need.
 
 ## Change a command
 
-1. Define arguments, help and examples in the [clap command tree](src/args/commands.rs).
-   It also drives shell completion and the [machine-readable spec](src/args/spec.rs).
-   Add the handler to the relevant module and check [dispatch](src/lib.rs).
-2. For a remote mutation, use the shared `write` helper and add an entry to
-   [the operation policies](assets/policies.json). Preview by default and require
-   `--execute` to send a change. Describe any local file effects in the spec.
+1. Add a row to the [table of commands](src/args/operation.rs) and write its
+   arguments as a struct that implements `Arguments`, next to the handler. The
+   struct lists the clap arguments and reads them back into typed fields. Help,
+   shell completion and the [machine-readable spec](src/args/spec.rs) are built
+   from the table. The build then fails at each `match` that needs an answer
+   for the new command, including [dispatch](src/lib.rs).
+2. For a remote mutation, also add a variant to `WriteOperation` in the same
+   file and answer its risk level and confirmation reason. The command then
+   gets `--dry-run` and `--execute`. Preview by default and require `--execute`
+   to send a change. Say in `writes_local_files` whether it changes local files.
 3. Test the exit status and both output streams. With `--json`, successes write
    `ok`, `data` and `meta` to stdout. Failures write `ok`, `error` and `meta` to
    stderr. A diff with `--exit-code` can report changes with status 1 and

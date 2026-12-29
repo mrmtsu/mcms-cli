@@ -1,10 +1,18 @@
 //! The same relation paths drive the diagram, references, and snapshot commands.
 use super::{
-    Bundle, array,
+    Bundle, Source, array,
     fields::{allowed, string},
-    html, save, selected,
+    html, save,
 };
-use crate::{Ctx, Error, Output, Result};
+use crate::{
+    Error, Output, Result,
+    args::{
+        Arguments, Choice, Matches, OutputOptions, choice, endpoint, endpoints, flag, output,
+        schema_file,
+    },
+    values::Endpoint,
+};
+use clap::Arg;
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 use std::{
@@ -268,59 +276,135 @@ fn focus(model: &mut Value, id: &str, incoming: bool, outgoing: bool) -> Result<
     Ok(())
 }
 
-pub(super) fn run(ctx: &Ctx) -> Result<Output> {
-    let format = ctx
-        .get("format")
-        .unwrap_or(if ctx.path == "schema diagram" {
-            "mermaid"
-        } else {
-            "text"
-        });
-    if !matches!(format, "text" | "mermaid" | "html") {
-        return Err(Error::invalid(format!(
-            "Unknown format: \"{format}\". Use \"text\", \"mermaid\" or \"html\"."
-        )));
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Format {
+    Text,
+    Mermaid,
+    Html,
+}
+
+impl Choice for Format {
+    const CHOICES: &'static [(&'static str, Self)] = &[
+        ("text", Self::Text),
+        ("mermaid", Self::Mermaid),
+        ("html", Self::Html),
+    ];
+}
+
+/// Which references of the chosen endpoint to keep.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Direction {
+    Both,
+    Incoming,
+    Outgoing,
+}
+
+impl Direction {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Both => "both",
+            Self::Incoming => "incoming",
+            Self::Outgoing => "outgoing",
+        }
     }
-    let incoming = ctx.has("incoming");
-    let outgoing = ctx.has("outgoing");
-    let endpoint = ctx.args.first().map(String::as_str);
-    if incoming && outgoing {
-        return Err(Error::invalid("Choose either --incoming or --outgoing."));
+}
+
+/// The arguments of `schema relations` and `schema diagram`. The two
+/// commands differ only in their default format.
+pub(crate) struct View {
+    pub schema: Option<String>,
+    endpoint: Option<Endpoint>,
+    direction: Direction,
+    format: Format,
+    out: Option<String>,
+    endpoints: Vec<Endpoint>,
+}
+
+impl View {
+    fn define(format: &'static str) -> Vec<Arg> {
+        vec![
+            endpoint().required(false),
+            flag("incoming", "Show incoming references")
+                .requires("endpoint")
+                .conflicts_with("outgoing"),
+            flag("outgoing", "Show outgoing references").requires("endpoint"),
+            schema_file(),
+            choice::<Format>("format", "FORMAT", "Output format").default_value(format),
+            output(),
+            endpoints(),
+        ]
     }
-    if endpoint.is_none_or(str::is_empty) && (incoming || outgoing) {
-        return Err(Error::invalid(
-            "Specify an endpoint for --incoming or --outgoing.",
-        ));
+
+    fn parse(m: &Matches) -> Result<Self> {
+        let direction = match (m.flag("incoming"), m.flag("outgoing")) {
+            (false, false) => Direction::Both,
+            (true, false) => Direction::Incoming,
+            (false, true) => Direction::Outgoing,
+            (true, true) => unreachable!("the option parser rejects the pair"),
+        };
+        Ok(Self {
+            schema: m.text("schema"),
+            endpoint: m.optional_endpoint(),
+            direction,
+            format: m.choice("format").expect("default value"),
+            out: m.text("out"),
+            endpoints: m.endpoints().unwrap_or_default(),
+        })
     }
-    let selection = selected(ctx);
-    let bundle = Bundle::load(ctx, &selection)?;
+}
+
+pub(crate) struct Relations(pub View);
+
+impl Arguments for Relations {
+    fn define() -> Vec<Arg> {
+        View::define(Format::Text.name())
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        View::parse(m).map(Self)
+    }
+}
+
+pub(crate) struct Diagram(pub View);
+
+impl Arguments for Diagram {
+    fn define() -> Vec<Arg> {
+        View::define(Format::Mermaid.name())
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        View::parse(m).map(Self)
+    }
+}
+
+pub(crate) fn view(source: &Source, output: &OutputOptions, args: &View) -> Result<Output> {
+    let format = args.format;
+    let incoming = args.direction == Direction::Incoming;
+    let outgoing = args.direction == Direction::Outgoing;
+    let endpoint = args.endpoint.as_deref();
+    let selection = &args.endpoints;
+    let bundle = Bundle::load(source, selection)?;
     let mut model = diagram_model(&bundle.apis);
-    if let Some(id) = endpoint.filter(|s| !s.is_empty()) {
+    if let Some(id) = endpoint {
         focus(&mut model, id, incoming, outgoing)?;
     }
-    let direction = if incoming {
-        "incoming"
-    } else if outgoing {
-        "outgoing"
-    } else {
-        "both"
-    };
+    let direction = args.direction.name();
     let content = match format {
-        "html" => html::render(
+        Format::Html => html::render(
             &model,
             bundle.service_domain.as_deref(),
             &selection.iter().map(|e| e.as_str()).collect::<Vec<_>>(),
             endpoint,
             direction,
         ),
-        "mermaid" => mermaid(&model),
-        _ => render_text(&model),
+        Format::Mermaid => mermaid(&model),
+        Format::Text => render_text(&model),
     };
     let mut data = json!({});
-    if let Some(out) = ctx.get("out").filter(|s| !s.is_empty()) {
+    if let Some(out) = &args.out {
         save(out, &content)?;
         data["out"] = json!(out);
-    } else if !ctx.json {
+    } else if !output.json {
         return Ok(Output::with_id(
             json!(content.trim_end()),
             bundle.request_id,
@@ -331,14 +415,14 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
         .iter()
         .map(|a| &a["endpoint"])
         .collect();
-    data["format"] = json!(format);
+    data["format"] = json!(format.name());
     data["scope"] = json!({"sources":sources,"endpoint":endpoint,"direction":direction});
     data["endpointCount"] = json!(endpoints.len());
     data["endpoints"] = json!(endpoints);
     data["externalEndpoints"] = json!(outside(&model));
     data["relationCount"] = json!(array(&model["relations"]).len());
     data["relations"] = model["relations"].take();
-    if data.get("out").is_none() && format != "text" {
+    if data.get("out").is_none() && format != Format::Text {
         data["diagram"] = Value::String(content);
     }
     Ok(Output::with_id(data, bundle.request_id))

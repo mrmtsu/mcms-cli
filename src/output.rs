@@ -1,4 +1,8 @@
-use crate::{Ctx, Error, Exit, Output};
+//! The only code that writes results to standard output.
+use crate::{
+    Error, Exit, Output,
+    args::{Format, OutputOptions, Shape},
+};
 use indexmap::IndexSet;
 use serde::Serialize;
 use serde_json::Value;
@@ -37,19 +41,26 @@ struct Failure<'a> {
     meta: Meta<'a>,
 }
 
-pub fn success(ctx: &Ctx, out: &Output) -> Exit {
+pub fn success(options: &OutputOptions, shape: Shape, out: &Output) -> Exit {
     let stdout = io::stdout();
     let mut writer = BufWriter::new(stdout.lock());
-    match write_success(&mut writer, ctx, out, stdout.is_terminal()).and_then(|_| writer.flush()) {
+    let terminal = stdout.is_terminal();
+    match write_success(&mut writer, options, shape, out, terminal).and_then(|_| writer.flush()) {
         Ok(()) => out.exit,
         Err(e) if e.kind() == io::ErrorKind::BrokenPipe => out.exit,
-        Err(e) => failure(ctx, e.into()),
+        Err(e) => failure(options, e.into()),
     }
 }
 
-fn write_success(mut w: impl Write, ctx: &Ctx, out: &Output, terminal: bool) -> io::Result<()> {
+fn write_success(
+    mut w: impl Write,
+    options: &OutputOptions,
+    shape: Shape,
+    out: &Output,
+    terminal: bool,
+) -> io::Result<()> {
     let data = &out.data;
-    if ctx.json {
+    if options.json {
         serde_json::to_writer(
             &mut w,
             &Success {
@@ -60,7 +71,7 @@ fn write_success(mut w: impl Write, ctx: &Ctx, out: &Output, terminal: bool) -> 
         )?;
     } else if let Some(s) = data.as_str() {
         return writeln!(w, "{}", s.trim_end_matches('\n'));
-    } else if ctx.path == "completion endpoints" {
+    } else if shape == Shape::Lines {
         for endpoint in data
             .as_array()
             .into_iter()
@@ -70,26 +81,26 @@ fn write_success(mut w: impl Write, ctx: &Ctx, out: &Output, terminal: bool) -> 
             writeln!(w, "{}", cell(endpoint))?;
         }
         return Ok(());
-    } else if ctx.has("plain")
-        || ctx.has("table")
-        || !ctx.select.is_empty()
-        || (terminal
-            && matches!(
-                ctx.path.as_str(),
-                "content list" | "auth profile list" | "media list"
-            ))
+    } else if options.format != Format::Auto
+        || !options.select.is_empty()
+        || (terminal && shape == Shape::Table)
     {
-        return render(&mut w, data, &ctx.select, !ctx.has("plain"));
+        return render(
+            &mut w,
+            data,
+            &options.select,
+            options.format != Format::Plain,
+        );
     } else {
         serde_json::to_writer_pretty(&mut w, data)?;
     }
     writeln!(w)
 }
 
-pub fn failure(ctx: &Ctx, error: Error) -> Exit {
+pub fn failure(options: &OutputOptions, error: Error) -> Exit {
     let mut w = io::stderr().lock();
-    let value = error.to_json(ctx.verbose);
-    if ctx.json {
+    let value = error.to_json(options.verbose);
+    if options.json {
         let _ = serde_json::to_writer(
             &mut w,
             &Failure {

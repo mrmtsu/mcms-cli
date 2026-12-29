@@ -1,12 +1,18 @@
 //! A single transport for both APIs. Retries are explicit and reads only.
 //! In particular a dropped POST response is never evidence that it is safe to replay.
 use crate::{
-    Ctx, Error, Output, Result, confirm, env,
-    error::Access,
-    error::merge,
-    integer, mock,
+    Error, Output, Result, Written,
+    args::{
+        Arguments, Matches, Number, PAGE_SIZE, WriteMode, WriteOperation, flag, option, page_size,
+        required,
+    },
+    auth::Session,
+    env,
+    error::{Access, merge},
+    mock,
     values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
 };
+use clap::{Arg, ValueHint};
 use reqwest::{
     Method, Url,
     blocking::{
@@ -44,14 +50,14 @@ fn check_mock_origin(url: &Url) -> Result<()> {
         "Operation unavailable in MICROCMS_CONTENT_MOCK_FILE. Only a loopback API can handle additional requests.",
     ))
 }
-fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
+fn url(session: &Session, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
     let (name, suffix) = match api {
         Content => ("MICROCMS_CONTENT_API_BASE_URL", "microcms.io"),
         _ => ("MICROCMS_MANAGEMENT_API_BASE_URL", "microcms-management.io"),
     };
     let default = format!(
         "https://{}.{suffix}",
-        ctx.service_domain.as_deref().unwrap_or_default()
+        session.service_domain.as_deref().unwrap_or_default()
     );
     let mut url = Url::parse(&env(name).unwrap_or(default))
         .map_err(|_| Error::invalid(format!("{name} must be a valid URL")))?;
@@ -71,7 +77,7 @@ fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
             && (host
                 != format!(
                     "{}.{suffix}",
-                    ctx.service_domain.as_deref().unwrap_or_default()
+                    session.service_domain.as_deref().unwrap_or_default()
                 )
                 || url.port().is_some())
         {
@@ -81,7 +87,7 @@ fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
             );
         }
     }
-    if ctx.key_source == "keychain" && matches!(host, "localhost" | "127.0.0.1") {
+    if session.key_source.is_saved() && matches!(host, "localhost" | "127.0.0.1") {
         return Err(Error::invalid(
             "Cannot forward a saved credential to a local server. Use a synthetic key for local testing.",
         ));
@@ -109,13 +115,13 @@ fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
     }
     Ok(url)
 }
-fn auth(ctx: &Ctx) -> Result<&str> {
-    if ctx.service_domain.is_none() {
+fn auth(session: &Session) -> Result<&str> {
+    if session.service_domain.is_none() {
         return Err(Error::invalid(
             "Service domain is required. Pass --service-domain or set MICROCMS_SERVICE_DOMAIN.",
         ));
     }
-    ctx.api_key.as_deref().ok_or_else(|| {
+    session.api_key.as_deref().ok_or_else(|| {
         Error::credentials(
             "API key is required. Pass --api-key-stdin, set MICROCMS_API_KEY, or run auth login.",
         )
@@ -175,9 +181,12 @@ fn upload(path: &str) -> Result<Form> {
         .expect("known mime type");
     Ok(Form::new().part("file", file))
 }
-fn network(e: reqwest::Error, ctx: &Ctx, access: Access) -> Error {
+fn network(e: reqwest::Error, session: &Session, access: Access) -> Error {
     if e.is_timeout() {
-        Error::network(format!("Request timed out after {}ms", ctx.timeout), access)
+        Error::network(
+            format!("Request timed out after {}ms", session.transport.timeout),
+            access,
+        )
     } else {
         Error::network(
             "Could not complete the API request. Check connectivity and the service domain.",
@@ -185,18 +194,32 @@ fn network(e: reqwest::Error, ctx: &Ctx, access: Access) -> Error {
         )
     }
 }
-fn request(
-    ctx: &Ctx,
+/// Sends a request that changes remote data. It is refused unless the
+/// command line asked for `--execute`.
+fn mutate(
+    session: &Session,
+    mode: WriteMode,
     api: Api,
     method: Method,
     parts: &[&str],
     query: &Value,
     body: &Value,
 ) -> Result<Output> {
-    if method != Method::GET && !ctx.has("execute") {
-        return Err(Error::invalid("A remote change requires --execute."));
+    match mode {
+        WriteMode::Execute => request(session, api, method, parts, query, body),
+        WriteMode::Preview => Err(Error::invalid("A remote change requires --execute.")),
     }
-    let key = auth(ctx)?;
+}
+
+fn request(
+    session: &Session,
+    api: Api,
+    method: Method,
+    parts: &[&str],
+    query: &Value,
+    body: &Value,
+) -> Result<Output> {
+    let key = auth(session)?;
     let store = env("MICROCMS_CONTENT_MOCK_FILE");
     if let Some(path) = store.as_deref() {
         let op = match (api, method.as_str(), parts) {
@@ -216,10 +239,10 @@ fn request(
             } else {
                 parts
             };
-            return mock::run(path, op, path_parts, query, body, ctx.verbose && !ctx.json);
+            return mock::run(path, op, path_parts, query, body, session.diagnostics);
         }
     }
-    let url = url(ctx, api, parts, query)?;
+    let url = url(session, api, parts, query)?;
     if store.is_some() {
         check_mock_origin(&url)?;
     }
@@ -228,12 +251,13 @@ fn request(
     header.set_sensitive(true);
     let read = method == Method::GET;
     let access = if read { Access::Read } else { Access::Write };
-    let attempts = if read { ctx.retry + 1 } else { 1 };
+    let transport = session.transport;
+    let attempts = if read { transport.retry + 1 } else { 1 };
     for attempt in 1..=attempts {
         let mut req = http()?
             .request(method.clone(), url.clone())
             .header("X-MICROCMS-API-KEY", header.clone())
-            .timeout(Duration::from_millis(ctx.timeout));
+            .timeout(Duration::from_millis(transport.timeout));
         if let Some(path) = body.as_str() {
             req = req.multipart(upload(path)?)
         } else {
@@ -255,7 +279,7 @@ fn request(
             retry = header("retry-after").as_deref().and_then(retry_after);
             (status, id, res.bytes())
         }) {
-            Ok((_, _, Err(e))) => network(e, ctx, access),
+            Ok((_, _, Err(e))) => network(e, session, access),
             Ok((status, id, Ok(bytes))) => {
                 if (200..300).contains(&status) {
                     if status == 204 && !read {
@@ -291,14 +315,14 @@ fn request(
                     access,
                 )
             }
-            Err(e) => network(e, ctx, access),
+            Err(e) => network(e, session, access),
         };
         if err.retryable() && attempt < attempts {
             let jitter = jiff::Timestamp::now().subsec_nanosecond() as u64 % 100;
             let delay = retry
                 .unwrap_or((250 << (attempt - 1)) + jitter)
-                .min(ctx.max_delay);
-            if ctx.verbose && !ctx.json {
+                .min(transport.max_delay);
+            if session.diagnostics {
                 eprintln!(
                     "[retry] {} on attempt {attempt}/{attempts}, retrying attempt {} in {delay}ms",
                     err.kind(),
@@ -308,7 +332,7 @@ fn request(
             std::thread::sleep(Duration::from_millis(delay));
             continue;
         }
-        if ctx.verbose && !ctx.json && err.retryable() && !read && ctx.retry > 0 {
+        if session.diagnostics && err.retryable() && !read && transport.retry > 0 {
             eprintln!(
                 "[retry] skipped for {method}. Verify the remote state before repeating a write."
             )
@@ -334,34 +358,36 @@ fn redact(v: &mut Value, key: &str) {
         _ => {}
     }
 }
-fn get(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Output> {
-    request(ctx, api, Method::GET, parts, query, &Value::Null)
+fn get(session: &Session, api: Api, parts: &[&str], query: &Value) -> Result<Output> {
+    request(session, api, Method::GET, parts, query, &Value::Null)
 }
-pub fn list_content(ctx: &Ctx, ep: &Endpoint, q: &Value) -> Result<Output> {
-    get(ctx, Content, &[ep.as_str()], q)
+pub fn list_content(session: &Session, ep: &Endpoint, q: &Value) -> Result<Output> {
+    get(session, Content, &[ep.as_str()], q)
 }
-pub fn get_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId, q: &Value) -> Result<Output> {
-    get(ctx, Content, &[ep.as_str(), id.as_str()], q)
+pub fn get_content(session: &Session, ep: &Endpoint, id: &ContentId, q: &Value) -> Result<Output> {
+    get(session, Content, &[ep.as_str(), id.as_str()], q)
 }
-pub fn list_content_meta(ctx: &Ctx, ep: &Endpoint, q: &Value) -> Result<Output> {
-    get(ctx, Management, &["contents", ep.as_str()], q)
+pub fn list_content_meta(session: &Session, ep: &Endpoint, q: &Value) -> Result<Output> {
+    get(session, Management, &["contents", ep.as_str()], q)
 }
-pub fn get_content_meta(ctx: &Ctx, ep: &Endpoint, id: &ContentId) -> Result<Output> {
+pub fn get_content_meta(session: &Session, ep: &Endpoint, id: &ContentId) -> Result<Output> {
     get(
-        ctx,
+        session,
         Management,
         &["contents", ep.as_str(), id.as_str()],
         &Value::Null,
     )
 }
 pub fn patch_content_status(
-    ctx: &Ctx,
+    session: &Session,
+    mode: WriteMode,
     ep: &Endpoint,
     id: &ContentId,
     status: PublishStatus,
 ) -> Result<Output> {
-    request(
-        ctx,
+    mutate(
+        session,
+        mode,
         Management,
         Method::PATCH,
         &["contents", ep.as_str(), id.as_str(), "status"],
@@ -370,13 +396,15 @@ pub fn patch_content_status(
     )
 }
 pub fn patch_content_created_by(
-    ctx: &Ctx,
+    session: &Session,
+    mode: WriteMode,
     ep: &Endpoint,
     id: &ContentId,
     member: &str,
 ) -> Result<Output> {
-    request(
-        ctx,
+    mutate(
+        session,
+        mode,
         Management,
         Method::PATCH,
         &["contents", ep.as_str(), id.as_str(), "createdBy"],
@@ -384,9 +412,15 @@ pub fn patch_content_created_by(
         &json!({"createdBy":member}),
     )
 }
-pub fn create_content(ctx: &Ctx, ep: &Endpoint, data: &Value) -> Result<Output> {
-    request(
-        ctx,
+pub fn create_content(
+    session: &Session,
+    mode: WriteMode,
+    ep: &Endpoint,
+    data: &Value,
+) -> Result<Output> {
+    mutate(
+        session,
+        mode,
         Content,
         Method::POST,
         &[ep.as_str()],
@@ -394,9 +428,16 @@ pub fn create_content(ctx: &Ctx, ep: &Endpoint, data: &Value) -> Result<Output> 
         data,
     )
 }
-pub fn update_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId, data: &Value) -> Result<Output> {
-    request(
-        ctx,
+pub fn update_content(
+    session: &Session,
+    mode: WriteMode,
+    ep: &Endpoint,
+    id: &ContentId,
+    data: &Value,
+) -> Result<Output> {
+    mutate(
+        session,
+        mode,
         Content,
         Method::PATCH,
         &[ep.as_str(), id.as_str()],
@@ -404,9 +445,15 @@ pub fn update_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId, data: &Value) ->
         data,
     )
 }
-pub fn delete_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId) -> Result<Output> {
-    let mut out = request(
-        ctx,
+pub fn delete_content(
+    session: &Session,
+    mode: WriteMode,
+    ep: &Endpoint,
+    id: &ContentId,
+) -> Result<Output> {
+    let mut out = mutate(
+        session,
+        mode,
         Content,
         Method::DELETE,
         &[ep.as_str(), id.as_str()],
@@ -418,15 +465,21 @@ pub fn delete_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId) -> Result<Output
     out.data = data;
     Ok(out)
 }
-pub fn list_apis(ctx: &Ctx) -> Result<Output> {
-    get(ctx, Management, &["apis"], &Value::Null)
+pub fn list_apis(session: &Session) -> Result<Output> {
+    get(session, Management, &["apis"], &Value::Null)
 }
-pub fn get_api_info(ctx: &Ctx, ep: &Endpoint) -> Result<Output> {
-    get(ctx, Management, &["apis", ep.as_str()], &Value::Null)
+pub fn get_api_info(session: &Session, ep: &Endpoint) -> Result<Output> {
+    get(session, Management, &["apis", ep.as_str()], &Value::Null)
 }
-pub fn create_api(ctx: &Ctx, data: &Value, charge: bool) -> Result<Output> {
-    request(
-        ctx,
+pub fn create_api(
+    session: &Session,
+    mode: WriteMode,
+    data: &Value,
+    charge: bool,
+) -> Result<Output> {
+    mutate(
+        session,
+        mode,
         Management,
         Method::POST,
         &["apis"],
@@ -434,64 +487,165 @@ pub fn create_api(ctx: &Ctx, data: &Value, charge: bool) -> Result<Output> {
         data,
     )
 }
-pub fn list_media(ctx: &Ctx, q: &Value) -> Result<Output> {
-    get(ctx, Media, &["media"], q)
+pub fn list_media(session: &Session, q: &Value) -> Result<Output> {
+    get(session, Media, &["media"], q)
 }
-pub fn run(ctx: &Ctx) -> Result<Output> {
-    match ctx.path.as_str() {
-        "member get" => get(ctx, Management, &["members", &ctx.args[0]], &Value::Null),
-        "media list" => list_media(
-            ctx,
-            &json!({"limit":integer("limit",ctx.get("limit"),Some(1),Some(100))?,"imageOnly":ctx.has("image-only").then_some(true),"fileName":ctx.get("file-name"),"token":ctx.get("token")}),
-        ),
-        "media upload" => {
-            let p = &ctx.args[0];
-            if !ctx.has("execute") {
-                let file = std::fs::metadata(p).map_err(|_| {
-                    Error::invalid(format!("Could not read file: {p}")).details(json!({"path":p}))
-                })?;
-                if !file.is_file() {
-                    return Err(Error::invalid(format!("Path is not a file: {p}"))
-                        .details(json!({"path":p})));
-                }
-                return Ok(Output::new(confirm(
-                    "media.upload",
-                    json!({"dryRun":true,"operation":"media.upload","path":p,"size":file.len()}),
-                )));
+
+pub(crate) struct MemberGet {
+    pub member: String,
+}
+
+impl Arguments for MemberGet {
+    fn define() -> Vec<Arg> {
+        vec![required("member", "Member ID")]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            member: m.required("member"),
+        })
+    }
+}
+
+pub(crate) fn member_get(session: &Session, args: &MemberGet) -> Result<Output> {
+    get(
+        session,
+        Management,
+        &["members", &args.member],
+        &Value::Null,
+    )
+}
+
+pub(crate) struct MediaList {
+    pub limit: Number,
+    pub image_only: bool,
+    pub file_name: Option<String>,
+    pub token: Option<String>,
+}
+
+impl Arguments for MediaList {
+    fn define() -> Vec<Arg> {
+        vec![
+            page_size(),
+            flag("image-only", "Return images only"),
+            option("file-name", "NAME", "Filter by file name"),
+            option("token", "TOKEN", "Next page token"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            limit: m.number(PAGE_SIZE),
+            image_only: m.flag("image-only"),
+            file_name: m.text("file-name"),
+            token: m.text("token"),
+        })
+    }
+}
+
+pub(crate) fn media_list(session: &Session, args: &MediaList) -> Result<Output> {
+    list_media(
+        session,
+        &json!({"limit":args.limit.get()?,"imageOnly":args.image_only.then_some(true),"fileName":args.file_name,"token":args.token}),
+    )
+}
+
+pub(crate) struct MediaUpload {
+    pub mode: WriteMode,
+    pub path: String,
+}
+
+impl Arguments for MediaUpload {
+    fn define() -> Vec<Arg> {
+        vec![required("path", "Local file").value_hint(ValueHint::FilePath)]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            mode: m.write_mode(),
+            path: m.required("path"),
+        })
+    }
+}
+
+pub(crate) fn media_upload(session: &Session, args: &MediaUpload) -> Result<Written> {
+    let p = &args.path;
+    match args.mode {
+        WriteMode::Preview => {
+            let file = std::fs::metadata(p).map_err(|_| {
+                Error::invalid(format!("Could not read file: {p}")).details(json!({"path":p}))
+            })?;
+            if !file.is_file() {
+                return Err(
+                    Error::invalid(format!("Path is not a file: {p}")).details(json!({"path":p}))
+                );
             }
-            request(
-                ctx,
-                Management,
-                Method::POST,
-                &["media"],
-                &Value::Null,
-                &json!(p),
-            )
+            let operation = WriteOperation::MediaUpload;
+            Ok(Written::Preview(Output::new(operation.describe(
+                json!({"dryRun":true,"operation":operation.name(),"path":p,"size":file.len()}),
+            ))))
         }
-        _ => {
-            let raw = ctx.get("url").unwrap_or_default();
-            let url = Url::parse(raw)
-                .ok()
-                .filter(|u| matches!(u.scheme(), "http" | "https"))
-                .ok_or_else(|| {
-                    Error::invalid(format!("Invalid url: {raw}. Expected a valid http(s) URL."))
-                })?
-                .to_string();
-            if !ctx.has("execute") {
-                return Ok(Output::new(confirm(
-                    "media.delete",
-                    json!({"dryRun":true,"operation":"media.delete","url":url}),
-                )));
-            }
-            request(
-                ctx,
-                Media,
-                Method::DELETE,
-                &["media"],
-                &json!({"url":url}),
-                &Value::Null,
-            )
+        WriteMode::Execute => mutate(
+            session,
+            args.mode,
+            Management,
+            Method::POST,
+            &["media"],
+            &Value::Null,
+            &json!(p),
+        )
+        .map(Written::Done),
+    }
+}
+
+pub(crate) struct MediaDelete {
+    pub mode: WriteMode,
+    pub url: String,
+}
+
+impl Arguments for MediaDelete {
+    fn define() -> Vec<Arg> {
+        vec![
+            option("url", "URL", "Media URL")
+                .required(true)
+                .value_hint(ValueHint::Url),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            mode: m.write_mode(),
+            url: m.required("url"),
+        })
+    }
+}
+
+pub(crate) fn media_delete(session: &Session, args: &MediaDelete) -> Result<Written> {
+    let raw = &args.url;
+    let url = Url::parse(raw)
+        .ok()
+        .filter(|u| matches!(u.scheme(), "http" | "https"))
+        .ok_or_else(|| {
+            Error::invalid(format!("Invalid url: {raw}. Expected a valid http(s) URL."))
+        })?
+        .to_string();
+    match args.mode {
+        WriteMode::Preview => {
+            let operation = WriteOperation::MediaDelete;
+            Ok(Written::Preview(Output::new(operation.describe(
+                json!({"dryRun":true,"operation":operation.name(),"url":url}),
+            ))))
         }
+        WriteMode::Execute => mutate(
+            session,
+            args.mode,
+            Media,
+            Method::DELETE,
+            &["media"],
+            &json!({"url":url}),
+            &Value::Null,
+        )
+        .map(Written::Done),
     }
 }
 

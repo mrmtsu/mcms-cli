@@ -3,6 +3,7 @@
 //! Each type is created by one `parse` function at the place where text enters
 //! the program (the command line or an input file). Later code receives the
 //! type, so it cannot swap an endpoint for an ID or forget a check.
+use crate::args::Choice;
 use indexmap::IndexSet;
 use serde::Serialize;
 use std::{fmt, ops::Deref};
@@ -105,19 +106,17 @@ pub(crate) enum PublishStatus {
     Publish,
 }
 
-impl PublishStatus {
-    /// The spelling used in input files: `DRAFT` or `PUBLISH`.
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "DRAFT" => Some(Self::Draft),
-            "PUBLISH" => Some(Self::Publish),
-            _ => None,
-        }
-    }
+impl Choice for PublishStatus {
+    const CHOICES: &'static [(&'static str, Self)] =
+        &[("DRAFT", Self::Draft), ("PUBLISH", Self::Publish)];
+}
 
-    /// The command line also accepts lower and mixed case.
-    pub fn parse_any_case(text: &str) -> Option<Self> {
-        Self::parse(&text.to_uppercase())
+impl PublishStatus {
+    /// The spelling used in input files: `DRAFT` or `PUBLISH`. The command
+    /// line also accepts lower and mixed case.
+    pub fn parse(text: &str) -> Option<Self> {
+        let found = Self::CHOICES.iter().find(|(name, _)| *name == text);
+        found.map(|(_, status)| *status)
     }
 }
 
@@ -168,10 +167,12 @@ mod tests {
     fn publish_status_spelling_depends_on_the_source() {
         assert_eq!(PublishStatus::parse("DRAFT"), Some(PublishStatus::Draft));
         assert_eq!(PublishStatus::parse("draft"), None);
-        assert_eq!(
-            PublishStatus::parse_any_case("Publish"),
-            Some(PublishStatus::Publish)
-        );
+        let line = "content status set books 1 --status Publish";
+        let (_, command) = crate::args::parse_line(line).unwrap();
+        let crate::args::Command::ContentStatusSet(set) = command else {
+            panic!("expected content status set")
+        };
+        assert_eq!(set.status, PublishStatus::Publish);
         assert_eq!(serde_json::json!(PublishStatus::Publish), "PUBLISH");
         assert_eq!(serde_json::json!(PublishStatus::Draft), "DRAFT");
     }

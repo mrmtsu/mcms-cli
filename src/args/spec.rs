@@ -1,5 +1,5 @@
 //! Machine-readable view of the same clap definitions used to parse each invocation.
-use super::cli;
+use super::{cli, operation::Operation};
 use crate::Exit;
 use clap::{Arg, Command};
 use serde_json::{Map, Value, json};
@@ -8,8 +8,10 @@ use std::any::TypeId;
 pub(crate) fn spec() -> Value {
     let mut root = cli();
     root.build();
-    let mut commands = Vec::new();
-    visit(&root, "", &mut commands);
+    let commands: Vec<_> = Operation::ALL
+        .iter()
+        .map(|operation| describe_command(&root, *operation))
+        .collect();
     let globals: Vec<_> = root
         .get_arguments()
         .filter(|a| a.is_global_set())
@@ -70,103 +72,45 @@ fn describe(command: &Command, arg: &Arg) -> Value {
     value
 }
 
-fn visit(parent: &Command, prefix: &str, commands: &mut Vec<Value>) {
-    for cmd in parent.get_subcommands().filter(|c| c.get_name() != "help") {
-        let path = format!("{prefix}{}", cmd.get_name());
-        // A command can have its own handler as well as subcommands (snapshot).
-        if !cmd.is_subcommand_required_set() {
-            commands.push(describe_command(cmd, &path));
-        }
-        visit(cmd, &format!("{path} "), commands);
-    }
-}
-
-fn describe_command(cmd: &Command, path: &str) -> Value {
+fn describe_command(root: &Command, operation: Operation) -> Value {
+    let path = operation.path();
+    let cmd = path.split(' ').fold(root, |parent, word| {
+        parent.find_subcommand(word).expect("built from the table")
+    });
+    let definition = operation.definition();
     let local = || {
         cmd.get_arguments().filter(|arg| {
             !arg.is_global_set() && !matches!(arg.get_id().as_str(), "version" | "help")
         })
     };
     let options = || local().filter(|arg| !arg.is_positional());
-    let writes = options().any(|arg| arg.get_id() == "execute");
-    let local_change = options().any(|arg| arg.get_id() == "out")
-        || matches!(
-            path,
-            "auth login"
-                | "content push"
-                | "docs get"
-                | "auth profile add"
-                | "auth profile use"
-                | "auth profile remove"
-                | "completion install"
-                | "completion uninstall"
-        );
+    let write = operation.write();
+    let local_change = operation.writes_local_files();
     let mut required: Vec<_> = options()
         .filter(|arg| arg.is_required_set())
         .map(|a| format!("--{}", a.get_id()))
         .collect();
-    if let Some(id) = super::commands::required_global(path) {
+    if let Some(id) = definition.required_global {
         required.push(format!("--{id}"));
     }
+    let related: Vec<_> = operation.related().iter().map(|op| op.path()).collect();
     let mut descriptor = json!({
         "path":path,
-        "description":cmd.get_about().map(ToString::to_string),
+        "description":operation.about(),
         "args":cmd.get_positionals().map(ToString::to_string).collect::<Vec<_>>(),
         "options":options().map(ToString::to_string).collect::<Vec<_>>(),
         "parameters":local().map(|arg| describe(cmd, arg)).collect::<Vec<_>>(),
         "requiredOptions":required,
-        "readOnly":!writes && !local_change,
+        "readOnly":write.is_none() && !local_change,
         "mayWriteLocalFiles":local_change,
-        "requiresExecute":writes,
-        "relatedCommands":related(path),
+        "requiresExecute":write.is_some(),
+        "relatedCommands":related,
     });
-    if writes {
-        descriptor = crate::confirm(&path.replace(' ', "."), descriptor);
+    if let Some(write) = write {
+        descriptor = write.describe(descriptor);
     }
-    if let Some(examples) = cmd.get_after_help() {
-        descriptor["examples"] = json!(
-            examples
-                .to_string()
-                .lines()
-                .map(str::trim)
-                .filter(|s| s.starts_with("microcms "))
-                .collect::<Vec<_>>()
-        );
+    if let Some(example) = definition.example {
+        descriptor["examples"] = json!([example]);
     }
     descriptor
-}
-
-// Discovery links are recommendations, independent of the parser's grammar.
-fn related(path: &str) -> &'static [&'static str] {
-    match path {
-        "api create" | "api list" => &["api info", "api schema export", "schema pull"],
-        "api info" | "api schema inspect" => &["api schema export", "schema pull", "api create"],
-        "api schema export" => &["schema pull", "api schema inspect", "api create"],
-        "content snapshot" => &[
-            "content snapshot diff",
-            "content references",
-            "content graph",
-        ],
-        "content snapshot diff" => &["content snapshot", "content graph", "schema diff"],
-        "content references" => &["content graph", "content merge-plan", "content snapshot"],
-        "content merge-plan" | "content graph" => {
-            &["content references", "content snapshot", "schema relations"]
-        }
-        "content push" => &["content verify", "content sync-status", "content pull"],
-        "media unused" => &["media list", "content doctor"],
-        "schema pull" => &[
-            "api schema export",
-            "schema diff",
-            "schema relations",
-            "schema diagram",
-        ],
-        "schema relations" | "schema diagram" => {
-            &["schema pull", "api schema inspect", "schema diff"]
-        }
-        "docs get" => &["docs list", "search", "spec"],
-        "search" => &["docs get", "spec", "task suggest"],
-        "task list" | "task guide" | "spec" => &["task suggest", "search", "docs get"],
-        "task suggest" => &["task guide", "search", "spec"],
-        _ => &[],
-    }
 }
