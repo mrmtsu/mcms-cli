@@ -639,14 +639,34 @@ fn unexpected_success_bodies_are_not_accepted_as_content_or_replayed() {
 #[test]
 fn a_deletion_succeeds_whatever_text_comes_with_it() {
     let args = &["content", "delete", "notes", "a"];
-    for reply in [Reply::Accepted, Reply::Status(202), Reply::Status(204)] {
+    for reply in [Reply::Accepted, Reply::Status(204)] {
         let deleted = execute(args, &[reply], 0);
         assert_eq!(deleted.json["data"], json!({"id":"a","deleted":true}));
         assert_eq!(deleted.json["meta"]["requestId"], "req-1");
     }
+    // An answer in JSON is passed on, as it is for every other request.
+    let deleted = execute(args, &[Reply::Status(202)], 0);
+    assert_eq!(
+        deleted.json["data"],
+        json!({"id":"a","deleted":true,"message":"denied"})
+    );
     // Only a deletion may succeed without a body that names the record.
     let created = execute(CREATE, &[OK, Reply::Accepted], 1);
     assert_eq!(created.json["error"]["outcome"], "unknown");
+    // A deletion of media is accepted the same way.
+    let media = &["media", "delete", "--url", "https://img.invalid/a.png"];
+    assert_eq!(
+        execute(media, &[Reply::Accepted], 0).json["data"],
+        json!({})
+    );
+    assert_eq!(
+        execute(media, &[Reply::Status(202)], 0).json["data"],
+        json!({"message":"denied"})
+    );
+    assert_eq!(
+        execute(media, &[OK], 0).json["data"],
+        json!({"id":"posted"})
+    );
 }
 
 #[test]

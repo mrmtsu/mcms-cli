@@ -234,23 +234,27 @@ impl Exchange<'_> {
             Ok((_, _, Err(e))) => self.network(e, access),
             Ok((status, id, Ok(bytes))) => {
                 if (200..300).contains(&status) {
-                    // microCMS answers a content deletion with 202 and the plain
-                    // text "Accepted". A deletion returns nothing the caller needs.
-                    let deleted = status == 202 && self.method == Method::DELETE;
-                    if deleted || (status == 204 && access == Access::Write) {
+                    if status == 204 && access == Access::Write {
                         return Ok(Attempt::Done(Output::with_id(json!({}), id)));
                     }
-                    let data: Value = serde_json::from_slice(&bytes)
+                    let data = serde_json::from_slice(&bytes)
                         .ok()
-                        .filter(|value: &Value| value.is_object() || value.is_array())
-                        .ok_or_else(|| {
-                            Error::http(
+                        .filter(|value: &Value| value.is_object() || value.is_array());
+                    let data = match data {
+                        Some(data) => data,
+                        // microCMS answers a content deletion with 202 and the
+                        // plain text "Accepted". A deletion returns nothing
+                        // the caller needs.
+                        None if status == 202 && self.method == Method::DELETE => json!({}),
+                        None => {
+                            return Err(Error::http(
                                 status,
                                 "Expected a JSON object or array from microCMS.",
                                 json!({"status":status,"requestId":id}),
                                 access,
-                            )
-                        })?;
+                            ));
+                        }
+                    };
                     return Ok(Attempt::Done(Output::with_id(data, id)));
                 }
                 let mut data = serde_json::from_slice::<Value>(&bytes).unwrap_or_default();
