@@ -36,6 +36,20 @@ impl<'a> Op<'a> {
         }
     }
 
+    /// Whether the request carries a record, which the store checks against
+    /// the schema.
+    fn sends_record(self) -> bool {
+        match self {
+            Self::Create(_) | Self::Update(..) => true,
+            Self::Apis
+            | Self::Info(_)
+            | Self::List(_)
+            | Self::Get(..)
+            | Self::Delete(..)
+            | Self::Status(..) => false,
+        }
+    }
+
     fn endpoint(self) -> &'a str {
         match self {
             Self::Apis => "",
@@ -141,7 +155,7 @@ pub fn run(path: &str, op: Op, query: &Value, body: &Value, verbose: bool) -> Re
     let id = id.unwrap_or_default();
     let records = &store["endpoints"][ep];
     let schema = &store["schemas"][ep];
-    if matches!(op, Op::Create(_) | Op::Update(..)) {
+    if op.sends_record() {
         for f in schema::fields(schema) {
             let Some(k) = f["fieldId"].as_str() else {
                 continue;
@@ -169,6 +183,7 @@ pub fn run(path: &str, op: Op, query: &Value, body: &Value, verbose: bool) -> Re
             }
         }
     }
+    let missing = |details| Error::http(404, "mock content not found", details, Access::Write);
     let data = match op {
         Op::Apis => {
             let mut eps: Vec<_> = ["endpoints", "schemas", "drafts"]
@@ -261,28 +276,30 @@ pub fn run(path: &str, op: Op, query: &Value, body: &Value, verbose: bool) -> Re
             save(path, &store)?;
             object(&id, body)
         }
-        Op::Update(..) | Op::Status(..) | Op::Delete(..) => {
+        Op::Update(..) => {
             if records.get(id).is_none() {
-                return Err(Error::http(
-                    404,
-                    "mock content not found",
-                    details,
-                    Access::Write,
-                ));
+                return Err(missing(details));
             }
-            let mut data = json!({"id":id});
-            let target = &mut store["endpoints"][ep];
-            if let Op::Update(..) = op {
-                merge(&mut target[id], body)
-            } else if let Op::Status(..) = op {
-                target[id]["_status"] = body["status"][0].clone();
-                data["status"] = body["status"].clone()
-            } else {
-                target.as_object_mut().unwrap().shift_remove(id);
-                data["deleted"] = json!(true)
-            }
+            merge(&mut store["endpoints"][ep][id], body);
             save(path, &store)?;
-            data
+            json!({"id":id})
+        }
+        Op::Status(..) => {
+            if records.get(id).is_none() {
+                return Err(missing(details));
+            }
+            store["endpoints"][ep][id]["_status"] = body["status"][0].clone();
+            save(path, &store)?;
+            json!({"id":id,"status":body["status"]})
+        }
+        Op::Delete(..) => {
+            if records.get(id).is_none() {
+                return Err(missing(details));
+            }
+            let records = store["endpoints"][ep].as_object_mut().unwrap();
+            records.shift_remove(id);
+            save(path, &store)?;
+            json!({"id":id,"deleted":true})
         }
     };
     Ok(Output::with_id(data, Some("mock-file-request".into())))

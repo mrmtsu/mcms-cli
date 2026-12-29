@@ -416,12 +416,19 @@ enum Query<'a> {
 }
 
 fn scan(source: &Source, selected: &[String], query: Query) -> Result<Output> {
-    let (operation, target) = match query {
-        Query::References(args) => (Operation::ContentReferences, Some(args.endpoint.as_str())),
-        Query::MergePlan(args) => (Operation::ContentMergePlan, Some(args.endpoint.as_str())),
-        Query::Graph => (Operation::ContentGraph, None),
+    let (operation, target, graph) = match query {
+        Query::References(args) => (
+            Operation::ContentReferences,
+            Some(args.endpoint.as_str()),
+            false,
+        ),
+        Query::MergePlan(args) => (
+            Operation::ContentMergePlan,
+            Some(args.endpoint.as_str()),
+            false,
+        ),
+        Query::Graph => (Operation::ContentGraph, None, true),
     };
-    let graph = matches!(query, Query::Graph);
     let mut report = Report::default();
     let narrowed = !selected.is_empty();
     let (data, origin) = match source {

@@ -78,16 +78,17 @@ fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
                 unknown.reason
             ));
             Name::Unknown.json()
-        } else if let Source::Snapshot(_) = found.source {
-            report.warnings.push(format!("The display name of \"{ep}/{id}\" is unknown: \"{ep}\" is not in the snapshot scope ({}).",data.endpoints.join(", ")));
-            Name::Unknown.json()
         } else {
-            pending.push(id);
+            match found.source {
+                Source::Snapshot(_) => report.warnings.push(format!("The display name of \"{ep}/{id}\" is unknown: \"{ep}\" is not in the snapshot scope ({}).",data.endpoints.join(", "))),
+                Source::Live(_) => pending.push(id),
+            }
             Name::Unknown.json()
         };
     }
-    let Source::Live(reader) = found.source else {
-        return names;
+    let reader = match found.source {
+        Source::Snapshot(_) => return names,
+        Source::Live(reader) => reader,
     };
     if pending.is_empty() {
         return names;

@@ -124,7 +124,10 @@ impl<'a> Name<'a> {
         }
     }
     pub fn value(self) -> Option<&'a str> {
-        if let Self::Checked(s) = self { s } else { None }
+        match self {
+            Self::Checked(name) => name,
+            Self::NotFound | Self::Unknown => None,
+        }
     }
     pub fn json(self) -> Value {
         json!({"displayName": self.value(), "displayNameStatus": self.status()})
@@ -298,7 +301,9 @@ pub(super) fn edges<'a>(
                 let to = (field.relation.to.as_str(), *id);
                 let name = match lookup(to) {
                     name @ Name::Checked(_) => name,
-                    fallback => field.names[i].unwrap_or(fallback),
+                    fallback @ (Name::NotFound | Name::Unknown) => {
+                        field.names[i].unwrap_or(fallback)
+                    }
                 };
                 edges.push(Edge {
                     from: content.node,
