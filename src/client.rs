@@ -234,7 +234,10 @@ impl Exchange<'_> {
             Ok((_, _, Err(e))) => self.network(e, access),
             Ok((status, id, Ok(bytes))) => {
                 if (200..300).contains(&status) {
-                    if status == 204 && access == Access::Write {
+                    // microCMS answers a content deletion with 202 and the plain
+                    // text "Accepted". A deletion returns nothing the caller needs.
+                    let deleted = status == 202 && self.method == Method::DELETE;
+                    if deleted || (status == 204 && access == Access::Write) {
                         return Ok(Attempt::Done(Output::with_id(json!({}), id)));
                     }
                     let data: Value = serde_json::from_slice(&bytes)

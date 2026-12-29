@@ -88,6 +88,8 @@ impl Request {
 #[derive(Clone, Copy)]
 enum Reply {
     Status(u16),
+    /// What microCMS sends after deleting content: 202 with plain text.
+    Accepted,
     Drop,
     Truncate,
     Timeout,
@@ -115,6 +117,7 @@ impl Reply {
                 format!("Location: {redirect}/unexpected\r\n"),
                 "{}".to_owned(),
             ),
+            Self::Accepted => (202, String::new(), "Accepted".into()),
             Self::InvalidBody(body) => (200, String::new(), body.into()),
             Self::EchoKey => (
                 400,
@@ -411,11 +414,11 @@ fn write_routes_bodies_and_charge_opt_in() {
         if schema_read {
             replies.push(OK)
         }
-        replies.push(Reply::Status(match method {
-            "DELETE" => 204,
-            "POST" => 201,
-            _ => 200,
-        }));
+        replies.push(match (role, method) {
+            ("content", "DELETE") => Reply::Accepted,
+            (_, "POST") => Reply::Status(201),
+            _ => OK,
+        });
         let result = execute(args, &replies, 0);
         let req = result.requests.last().unwrap();
         assert_eq!(
@@ -631,4 +634,32 @@ fn unexpected_success_bodies_are_not_accepted_as_content_or_replayed() {
         let read = run(&["content", "get", "notes", "a"], &[response], 1);
         assert_eq!(read.json["error"]["safeToRepeat"], true);
     }
+}
+
+#[test]
+fn a_deletion_succeeds_whatever_text_comes_with_it() {
+    let args = &["content", "delete", "notes", "a"];
+    for reply in [Reply::Accepted, Reply::Status(202), Reply::Status(204)] {
+        let deleted = execute(args, &[reply], 0);
+        assert_eq!(deleted.json["data"], json!({"id":"a","deleted":true}));
+        assert_eq!(deleted.json["meta"]["requestId"], "req-1");
+    }
+    // Only a deletion may succeed without a body that names the record.
+    let created = execute(CREATE, &[OK, Reply::Accepted], 1);
+    assert_eq!(created.json["error"]["outcome"], "unknown");
+}
+
+#[test]
+fn a_bulk_run_continues_after_a_deletion() {
+    let root = tempfile::tempdir().unwrap();
+    let file = root.path().join("bulk.json");
+    let operations = json!({"operations":[
+        {"action":"delete","endpoint":"notes","id":"a"},
+        {"action":"delete","endpoint":"notes","id":"b"},
+    ]});
+    fs::write(&file, operations.to_string()).unwrap();
+    let args = &["content", "bulk", "--file", file.to_str().unwrap()];
+    let bulk = execute(args, &[Reply::Accepted, Reply::Accepted], 0);
+    let paths: Vec<_> = bulk.requests.iter().map(|r| r.path.as_str()).collect();
+    assert_eq!(paths, ["/api/v1/notes/a", "/api/v1/notes/b"]);
 }
