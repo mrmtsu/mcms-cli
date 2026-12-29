@@ -309,20 +309,16 @@ impl Pulled {
             let Some(pulled) = self.entries.records.get(id) else {
                 continue;
             };
-            // A file of a managed record may be replaced if it is as the last
-            // pull left it, or if it already holds what this pull writes. The
-            // second case lets a pull that stopped while saving be run again.
-            // A tombstone and a file that the manifest does not list are
-            // local work.
+            // A file may be replaced if it is as the last pull left it, or if
+            // it already holds what this pull writes. A pull that stopped
+            // while saving leaves the second kind. So does a push that
+            // stopped after it renamed the file of a created record: that
+            // file has no manifest entry yet, and this pull adds it. A
+            // tombstone and any other file are local work.
             let hash = local.payload.as_ref().map(layout::hash);
             let same =
                 |entry: &Value| hash.is_some() && entry["sha256"].as_str() == hash.as_deref();
-            if !self
-                .previous
-                .records
-                .get(id)
-                .is_some_and(|last| same(last) || same(pulled))
-            {
+            if !(self.previous.records.get(id).is_some_and(same) || same(pulled)) {
                 return Err(Error::invalid(format!(
                     "Pull would overwrite local changes to {name}/{id}. Review them or pull into a new directory."
                 )));
@@ -340,7 +336,8 @@ impl Pulled {
             return Err(Error::invalid(format!(
                 "The managed manifest of {} changed while the pull was running. Run the pull again.",
                 self.paths.endpoint
-            )));
+            ))
+            .changed_underneath());
         }
         self.check(&locals)
     }

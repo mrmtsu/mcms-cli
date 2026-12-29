@@ -622,7 +622,8 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     );
     assert_eq!(error["outcome"], "failed");
     assert_eq!(error["safeToRepeat"], true);
-    assert_eq!(error["nextAction"]["code"], "retry");
+    assert_eq!(error["nextAction"]["code"], "inspect-details");
+    assert!(message.ends_with("p2.json"), "{message}");
     assert_eq!(
         error["details"],
         json!({"savedEndpoints":[],"stoppedAt":"posts","unsavedEndpoints":[]})
@@ -709,25 +710,25 @@ fn a_save_that_stops_between_two_apis_names_what_was_saved() {
 }
 
 #[test]
-fn a_pull_never_replaces_a_tombstone_or_a_file_that_the_manifest_does_not_list() {
+fn a_pull_never_replaces_a_tombstone_or_a_draft_under_the_id_of_a_record() {
     let s = Sandbox::pulled();
     let rejected = |args: &[&str], message: &str| {
         let before = s.files("managed");
         s.assert_rejected(args, message);
         assert_eq!(s.files("managed"), before);
     };
-    // A file that the manifest does not list is local work, even if it
-    // holds what the service has under that ID.
+    // A file that the manifest does not list is local work.
     let mut store = s.read("store.json");
     store["endpoints"]["notes"]["c"] =
         json!({"title":"third","updatedAt":"2026-03-12T00:00:00.000Z"});
     s.save("store.json", &store);
-    for title in ["a draft of my own", "third"] {
-        s.save("managed/notes/records/c.json", &json!({"title":title}));
-        for selection in [&["--id", "c"][..], &[]] {
-            let args = [&["pull", "notes", "--out", "managed"], selection].concat();
-            rejected(&args, "overwrite local changes to notes/c");
-        }
+    s.save(
+        "managed/notes/records/c.json",
+        &json!({"title":"a draft of my own"}),
+    );
+    for selection in [&["--id", "c"][..], &[]] {
+        let args = [&["pull", "notes", "--out", "managed"], selection].concat();
+        rejected(&args, "overwrite local changes to notes/c");
     }
     fs::remove_file(s.dir().join("managed/notes/records/c.json")).unwrap();
     // A record that is marked for deletion is not brought back.
@@ -755,6 +756,31 @@ fn a_pull_never_replaces_a_tombstone_or_a_file_that_the_manifest_does_not_list()
         &["pull", "notes", "--out", "managed"],
         "missing from full pull: notes/a",
     );
+}
+
+#[test]
+fn a_pull_repairs_a_file_whose_manifest_entry_was_never_saved() {
+    // A push that creates a record renames the file to the new ID and then
+    // saves the manifest. If it stops in between, the file holds what the
+    // service has, and the manifest does not list it.
+    for selection in [&["--id", "c"][..], &[]] {
+        let s = Sandbox::pulled();
+        let mut store = s.read("store.json");
+        store["endpoints"]["notes"]["c"] =
+            json!({"title":"third","updatedAt":"2026-03-12T00:00:00.000Z"});
+        s.save("store.json", &store);
+        s.save("managed/notes/records/c.json", &json!({"title":"third"}));
+        let plan = s.run(&["push", "notes", "--dir", "managed", "--only-changed"], 0);
+        assert_eq!(plan["endpoints"][0]["counts"]["create"], 1);
+
+        let args = [&["pull", "notes", "--out", "managed"], selection].concat();
+        s.run(&args, 0);
+        let manifest = s.read("managed/notes/_manifest.json");
+        assert_eq!(manifest["totalCount"], 3);
+        assert_eq!(manifest["records"][2]["id"], "c");
+        let plan = s.run(&["push", "notes", "--dir", "managed", "--only-changed"], 0);
+        assert_eq!(plan["totalRecords"], 0);
+    }
 }
 
 #[test]
@@ -898,4 +924,39 @@ fn a_file_edited_while_another_api_is_fetched_is_not_replaced() {
     );
     assert_eq!(fs::read_to_string(&record).unwrap(), edited);
     assert_eq!(fs::read(&manifest).unwrap(), before);
+}
+
+#[test]
+fn a_manifest_that_changes_while_a_pull_runs_stops_it_before_it_writes() {
+    let home = tempfile::tempdir().unwrap();
+    let pulled = pull_from_loopback(home.path(), "first", &|| {});
+    assert_eq!(pulled.status.code(), Some(0), "{pulled:?}");
+    let record = home.path().join("managed/notes/records/a.json");
+    let manifest = home.path().join("managed/notes/_manifest.json");
+    let before = fs::read(&record).unwrap();
+    // Another command saves the manifest of `notes` while `posts` is on the
+    // way. The pull would put back the entries it read at the start.
+    let mut other: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
+    other["records"][0]["remoteUpdatedAt"] = json!("2026-12-24T00:00:00.000Z");
+    let other = serde_json::to_vec_pretty(&other).unwrap();
+    let output = pull_from_loopback(home.path(), "second", &|| {
+        fs::write(&manifest, &other).unwrap()
+    });
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    let error = &error["error"];
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.contains("manifest of notes changed while the pull was running"),
+        "{message}"
+    );
+    // Nothing was written, and the same pull can simply be run again.
+    assert_eq!(error["retryable"], true);
+    assert_eq!(error["outcome"], "failed");
+    assert_eq!(error["safeToRepeat"], true);
+    assert_eq!(error["nextAction"]["code"], "retry");
+    assert_eq!(fs::read(&record).unwrap(), before);
+    assert_eq!(fs::read(&manifest).unwrap(), other);
+    let again = pull_from_loopback(home.path(), "second", &|| {});
+    assert_eq!(again.status.code(), Some(0), "{again:?}");
 }

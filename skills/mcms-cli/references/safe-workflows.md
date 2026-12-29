@@ -54,7 +54,8 @@ file. `--id` and `--ids` take exact content IDs, never file names. Without an
 endpoint, an ID selects the record of that ID in every endpoint folder. An ID
 without a managed file is an error. A pull checks every selected endpoint
 before it writes and does not replace an edited file. If it stops while
-saving, the error has `safeToRepeat: true`: run the same pull again.
+saving, the error has `safeToRepeat: true`: remove the cause that the message
+names and run the same pull again.
 
 ## Recovery
 
@@ -65,4 +66,7 @@ After a managed JSON failure, inspect `error.details.execution.results[].error.d
 repairing local state. A CLI rollback does not undo a remote operation.
 When a push with `--ids` stopped part-way, leave out the IDs that succeeded:
 a created record has a new file name and a deleted one has no file, so its
-old ID is rejected.
+old ID is rejected. If the file of a created record already has its new name
+but the manifest was not saved, pull that endpoint before the next push: the
+pull adds the missing entry, and a push without it would create the record
+a second time.

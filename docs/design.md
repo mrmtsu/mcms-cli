@@ -169,11 +169,18 @@ does the command's `Arguments::parse` convert the text to types.
   that are new to it come last: a file without an entry would look like a
   record to create, while an entry without a file is ignored.
 - A save that stops reports which endpoints were saved and that the same
-  pull can be run again. For that, a pull accepts a file of a managed record
-  that already holds what it is about to write. If the record changes in the
-  service once more before the second run, the half-saved file matches
-  neither the manifest nor the new answer, and the pull reports it as a
-  local edit. A file that the manifest does not list is never replaced.
+  pull can be run again once the cause is gone. For that, a pull accepts a
+  file that already holds what it is about to write, whether the manifest
+  lists it or not. A push leaves the unlisted kind when it stops between
+  renaming the file of a created record and saving the manifest, and the
+  next pull adds the entry. If a record changes in the service once more
+  before the second run, the half-saved file matches neither the manifest
+  nor the new answer, and the pull reports it as a local edit. Any other
+  file that the manifest does not list, and every tombstone, is local work
+  and stops the pull.
+- The manifest of each endpoint is compared with the one read at the start
+  before the first write. If another command saved it in the meantime, the
+  pull stops and can be run again as it is.
 
 ## Deliberately simple
 

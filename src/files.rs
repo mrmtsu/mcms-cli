@@ -35,7 +35,10 @@ fn replace(path: &Path, encode: impl FnOnce(&mut File) -> Result<()>) -> Result<
         ));
     }
     if path.try_exists()? && !path.is_file() {
-        return Err(Error::invalid("Output must be a regular file."));
+        return Err(Error::invalid(format!(
+            "Output must be a regular file: {}",
+            path.display()
+        )));
     }
     let mut dirs = fs::DirBuilder::new();
     #[cfg(unix)]

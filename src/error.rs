@@ -186,7 +186,7 @@ impl Recovery {
         Self::new(Outcome::NotStarted, true, next, message)
     }
 
-    /// Nothing changed and the same command can be run again.
+    /// No remote data changed and the same command can be run again.
     fn failed(next: NextAction, message: &str) -> Self {
         Self::new(Outcome::Failed, true, next, message)
     }
@@ -493,8 +493,19 @@ impl Error {
     /// result. Local files may be partly written.
     pub fn local_save_stopped(mut self) -> Self {
         self.recovery = Recovery::failed(
+            NextAction::InspectDetails,
+            "Remote data is unchanged, but local files may be partly updated. Fix the cause that the message names, then run the same command again to finish.",
+        );
+        self
+    }
+
+    /// Local files changed under a command that had not written anything
+    /// yet. Running the same command again is enough.
+    pub fn changed_underneath(mut self) -> Self {
+        self.retryable = true;
+        self.recovery = Recovery::failed(
             NextAction::Retry,
-            "Remote data is unchanged, but local files may be partly updated. Fix the cause, then run the same command again to finish.",
+            "Nothing was written. Run the same command again.",
         );
         self
     }
