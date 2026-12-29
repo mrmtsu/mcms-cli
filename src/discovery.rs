@@ -1,8 +1,8 @@
 use crate::{
     Error, Output, Result,
     args::{
-        self, Arguments, Choice, Matches, Number, OutputOptions, Range, Risk, WriteOperation,
-        category, choice, number, required, risk_fields,
+        self, Arguments, Choice, Matches, Number, Operation, OutputOptions, Range, Risk,
+        WriteOperation, category, choice, number, required, risk_fields,
     },
     documents,
 };
@@ -243,19 +243,91 @@ pub(crate) fn task_guide(output: &OutputOptions, args: &Guide) -> Result<Output>
     }))
 }
 
-/// `spec` describes every command and takes no arguments.
-pub(crate) struct Spec;
+pub(crate) struct Spec {
+    /// The words that name one command. Empty for the whole spec.
+    command: Vec<String>,
+}
 
 impl Arguments for Spec {
     const EXAMPLE: Option<&'static str> = Some("microcms spec --json");
 
     fn define() -> Vec<Arg> {
-        vec![]
+        vec![
+            Arg::new("command")
+                .num_args(1..)
+                .help("Describe only this command, for example: content push"),
+        ]
     }
 
-    fn parse(_: &Matches) -> Result<Self> {
-        Ok(Self)
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            command: m.texts("command"),
+        })
     }
+}
+
+/// The whole spec, or the entry of one command. A command is named by the
+/// words of its path, `content push`, or by the dotted name that previews
+/// and errors report, `content.push`.
+pub(crate) fn spec(args: &Spec) -> Result<Output> {
+    if args.command.is_empty() {
+        return Ok(Output::new(args::spec()));
+    }
+    let words: Vec<&str> = args
+        .command
+        .iter()
+        .flat_map(|word| word.split(|c: char| c == '.' || c.is_whitespace()))
+        .filter(|word| !word.is_empty())
+        .collect();
+    let name = words.join(" ");
+    if let Some(operation) = Operation::ALL.iter().find(|op| op.path() == name) {
+        return Ok(Output::new(args::command_spec(*operation)));
+    }
+    let candidates = similar_commands(&words);
+    let hint = if candidates.is_empty() {
+        ""
+    } else {
+        " details.candidates lists the closest names."
+    };
+    // The name is not repeated, because a misplaced secret could be in it.
+    Err(Error::invalid(format!(
+        "No command has that name.{hint} Run `microcms spec` to list every command."
+    ))
+    .always(json!({"candidates":candidates})))
+}
+
+/// The number of single-character edits that turn `a` into `b`.
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.chars().enumerate() {
+        let mut diagonal = row[0];
+        row[0] = i + 1;
+        for (j, y) in b.iter().enumerate() {
+            let substitution = diagonal + usize::from(x != *y);
+            diagonal = row[j + 1];
+            row[j + 1] = substitution.min(diagonal + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()]
+}
+
+/// The commands whose path has a match for every given word. A word matches
+/// the start of a path word, or a path word that is one typo away for every
+/// three letters of the given word.
+fn similar_commands(words: &[&str]) -> Vec<&'static str> {
+    let close = |word: &str, part: &str| {
+        let word = word.to_lowercase();
+        part.starts_with(&word) || edit_distance(&word, part) <= word.chars().count() / 3
+    };
+    Operation::ALL
+        .iter()
+        .map(|operation| operation.path())
+        .filter(|path| {
+            let matched = |word: &&str| path.split(' ').any(|part| close(word, part));
+            !words.is_empty() && words.iter().all(matched)
+        })
+        .collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -391,6 +463,36 @@ pub(crate) fn search(args: &Search) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn edit_distance_counts_single_character_changes() {
+        for (a, b, expected) in [
+            ("push", "push", 0),
+            ("pus", "push", 1),
+            ("psuh", "push", 2),
+            ("contnet", "content", 2),
+            ("", "get", 3),
+            ("list", "diff", 3),
+        ] {
+            assert_eq!(edit_distance(a, b), expected, "{a} {b}");
+            assert_eq!(edit_distance(b, a), expected, "{b} {a}");
+        }
+    }
+
+    #[test]
+    fn similar_commands_match_every_word_and_allow_typos() {
+        assert_eq!(similar_commands(&["content", "pus"]), ["content push"]);
+        assert_eq!(similar_commands(&["Contnet", "push"]), ["content push"]);
+        assert_eq!(similar_commands(&["push", "content"]), ["content push"]);
+        assert_eq!(
+            similar_commands(&["meta"]),
+            ["content meta list", "content meta get"]
+        );
+        // A short word must match exactly or as the start of a longer word.
+        assert_eq!(similar_commands(&["content", "gte"]), [""; 0]);
+        assert_eq!(similar_commands(&["content", "nonsense"]), [""; 0]);
+        assert_eq!(similar_commands(&[]), [""; 0]);
+    }
 
     #[test]
     fn workflow_steps_name_commands_that_change_remote_data() {

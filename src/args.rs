@@ -15,7 +15,7 @@ use commands::cli;
 pub(crate) use define::*;
 pub(crate) use operation::{Command, Operation, Risk, Shape, WriteOperation, risk_fields};
 use serde_json::json;
-pub(crate) use spec::spec;
+pub(crate) use spec::{command_spec, spec};
 
 /// How results and errors are printed.
 #[derive(Default)]

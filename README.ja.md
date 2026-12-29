@@ -77,7 +77,7 @@ microcms content update blogs post-1 --file patch.json --dry-run --json
 
 ## JSON で自動化する
 
-目視には `--table`、TSV には `--plain --select id,title,author.name` を使います。プログラムからは `--json` を指定し、標準出力と標準エラーを別々に受け取ります。`microcms spec --json` でコマンド、オプション、書き込み条件、出力形式のバージョンを確認できます。
+目視には `--table`、TSV には `--plain --select id,title,author.name` を使います。プログラムからは `--json` を指定し、標準出力と標準エラーを別々に受け取ります。`microcms spec --json` でコマンド、オプション、書き込み条件、出力形式のバージョンを確認できます。`microcms spec content push --json` のようにコマンド名を付けると、そのコマンドの定義だけを返します。
 
 - 終了コード 0、`.ok == true`、`.meta.schemaVersion == 1` を確認し、標準出力の `.data` を使います。`.meta` には CLI のバージョンと、取得できた場合はリクエスト ID が入ります。プレビュー成功時点でリモートのデータは変わりません。
 - 失敗時は標準エラーの `.error` を読みます。終了コードは 2 が入力不正・対象なし、3 が認証、4 が権限、5 が通信・サーバー、6 が競合、1 がその他です。`schema diff` と `content snapshot diff` の `--exit-code` 指定時に限り、終了コード 1 かつ標準出力で `.ok == true` は差分ありを示します。

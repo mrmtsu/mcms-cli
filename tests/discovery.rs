@@ -87,6 +87,60 @@ fn spec_covers_every_operation_and_matches_live_help() {
 }
 
 #[test]
+fn spec_of_one_command_is_its_entry_in_the_full_spec() {
+    let spec = data(&["spec"]);
+    for cmd in spec["commands"].as_array().unwrap() {
+        let path = cmd["path"].as_str().unwrap();
+        let mut args = vec!["spec"];
+        args.extend(path.split(' '));
+        assert_eq!(data(&args), *cmd, "{path}");
+    }
+    let push = data(&["spec", "content", "push"]);
+    assert_eq!(push["path"], "content push");
+    assert_eq!(push["requiresExecute"], true);
+    // The dotted name that previews and errors report names the same command.
+    assert_eq!(data(&["spec", "content.push"]), push);
+    assert_eq!(data(&["spec", "content push"]), push);
+}
+
+#[test]
+fn spec_of_an_unknown_command_lists_similar_names() {
+    let dir = tempfile::tempdir().unwrap();
+    let candidates = |args: &[&str]| {
+        let result = cli(dir.path(), args);
+        let body: Value = serde_json::from_slice(&result.stderr).unwrap();
+        let message = invalid(result);
+        assert!(
+            message.starts_with("No command has that name."),
+            "{message}"
+        );
+        body["error"]["details"]["candidates"].clone()
+    };
+    assert_eq!(
+        candidates(&["spec", "content", "pus"]),
+        serde_json::json!(["content push"])
+    );
+    assert_eq!(
+        candidates(&["spec", "contnet.push"]),
+        serde_json::json!(["content push"])
+    );
+    assert_eq!(
+        candidates(&["spec", "status"]),
+        serde_json::json!(["auth status", "content status set"])
+    );
+    let group = candidates(&["spec", "media"]);
+    assert_eq!(
+        group,
+        serde_json::json!(["media list", "media unused", "media upload", "media delete"])
+    );
+    assert_eq!(candidates(&["spec", "nonsense"]), serde_json::json!([]));
+    // A word given as a command name is never repeated in the answer.
+    let result = cli(dir.path(), &["spec", "SECRET", "push", "--verbose"]);
+    assert!(!String::from_utf8_lossy(&result.stderr).contains("SECRET"));
+    invalid(result);
+}
+
+#[test]
 fn help_version_and_errors_use_the_same_json_contract() {
     assert_eq!(data(&["--version"])["version"], env!("CARGO_PKG_VERSION"));
     let expected = data(&["content", "list", "--help"]);

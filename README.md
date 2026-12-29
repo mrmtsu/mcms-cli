@@ -77,7 +77,7 @@ Check scope, unknown endpoints, drafts and external references before deleting a
 
 ## Automate with JSON
 
-Use `--table` for manual review or `--plain --select id,title,author.name` for TSV. For programs, use `--json` and capture stdout and stderr separately. `microcms spec --json` describes the command tree, options, write policies and contract version.
+Use `--table` for manual review or `--plain --select id,title,author.name` for TSV. For programs, use `--json` and capture stdout and stderr separately. `microcms spec --json` describes the command tree, options, write policies and contract version. Add a command name to describe only that command, as in `microcms spec content push --json`.
 
 - Require exit 0, `.ok == true` and `.meta.schemaVersion == 1` before reading `.data` on stdout. Metadata includes CLI version and a request ID when available. A successful preview leaves remote data unchanged.
 - On failure, read `.error` on stderr. Exit 2 means invalid input or missing resource, 3 authentication, 4 permission, 5 network or server error, 6 conflict and 1 other failure. For `schema diff` and `content snapshot diff` with `--exit-code`, exit 1 with `.ok == true` on stdout means differences.

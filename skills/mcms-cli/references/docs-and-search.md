@@ -12,6 +12,7 @@ These commands use the embedded index and require no API key.
 microcms docs list --json
 microcms search "api schema" --scope all --json
 microcms spec --json
+microcms spec content push --json
 microcms task suggest "schema export" --json
 microcms task guide api-schema-export --json
 ```

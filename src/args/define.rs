@@ -287,6 +287,17 @@ impl<'a> Matches<'a> {
             .map(|value| value.to_str().expect("argv is UTF-8").to_owned())
     }
 
+    /// Every value of an argument that takes more than one, in order.
+    pub fn texts(&self, id: &'static str) -> Vec<String> {
+        self.mark(id);
+        let values = self.matches.try_get_raw(id).expect("defined argument");
+        values
+            .into_iter()
+            .flatten()
+            .map(|value| value.to_str().expect("argv is UTF-8").to_owned())
+            .collect()
+    }
+
     /// A value that the option parser requires or fills with a default.
     pub fn required(&self, id: &'static str) -> String {
         self.text(id).expect("required argument")

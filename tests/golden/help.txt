@@ -1867,7 +1867,10 @@ $ microcms task guide --help
 $ microcms spec --help
 1> Describe commands, options and exit codes for automation
 1>
-1> Usage: microcms spec [OPTIONS]
+1> Usage: microcms spec [OPTIONS] [command]...
+1>
+1> Arguments:
+1>   [command]...  Describe only this command, for example: content push
 1>
 1> Options:
 1>   -h, --help  Print help

@@ -2464,9 +2464,18 @@
       {
         "path": "spec",
         "description": "Describe commands, options and exit codes for automation",
-        "args": [],
+        "args": [
+          "[command]..."
+        ],
         "options": [],
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "[command]...",
+            "description": "Describe only this command, for example: content push",
+            "type": "string",
+            "required": false
+          }
+        ],
         "requiredOptions": [],
         "readOnly": true,
         "mayWriteLocalFiles": false,

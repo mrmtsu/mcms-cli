@@ -214,7 +214,7 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         Command::TaskList(NoArguments) => Ok(discovery::task_list()),
         Command::TaskSuggest(args) => discovery::suggest(&args),
         Command::TaskGuide(args) => discovery::task_guide(output, &args),
-        Command::Spec(discovery::Spec) => Ok(Output::new(args::spec())),
+        Command::Spec(args) => discovery::spec(&args),
         Command::CompletionGenerate(args) => Ok(completion::generate(&args)),
         Command::CompletionInstall(args) => completion::install(&args),
         Command::CompletionUninstall(NoArguments) => completion::uninstall(),

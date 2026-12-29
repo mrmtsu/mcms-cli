@@ -200,7 +200,34 @@ exit 2
 
 $ microcms spec --json --table
 exit 2
-2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"the argument '--json' cannot be used with '--table'\n\nUsage: microcms spec --json\n\nFor more information, try '--help'.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"the argument '--json' cannot be used with '--table'\n\nUsage: microcms spec --json [command]...\n\nFor more information, try '--help'.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms spec member get --json
+exit 0
+1> {"ok":true,"data":{"path":"member get","description":"Get a member by ID","args":["<member>"],"options":[],"parameters":[{"name":"<member>","description":"Member ID","type":"string","required":true}],"requiredOptions":[],"readOnly":true,"mayWriteLocalFiles":false,"requiresExecute":false,"relatedCommands":[]},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms spec content pus
+exit 2
+2> [INVALID_INPUT] No command has that name. details.candidates lists the closest names. Run `microcms spec` to list every command.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+2> {
+2>   "candidates": [
+2>     "content push"
+2>   ]
+2> }
+
+$ microcms spec contnet.push --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"No command has that name. details.candidates lists the closest names. Run `microcms spec` to list every command.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"candidates":["content push"]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms spec nonsense --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"No command has that name. Run `microcms spec` to list every command.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"candidates":[]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms spec ''
+exit 2
+2> [INVALID_INPUT] [command]... cannot be blank.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
 
 $ microcms --json content list posts --plain
 exit 2

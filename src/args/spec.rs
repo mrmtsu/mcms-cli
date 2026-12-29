@@ -5,6 +5,13 @@ use clap::{Arg, Command};
 use serde_json::{Map, Value, json};
 use std::any::TypeId;
 
+/// The entry of `commands` for one command.
+pub(crate) fn command_spec(operation: Operation) -> Value {
+    let mut root = cli();
+    root.build();
+    describe_command(&root, operation)
+}
+
 pub(crate) fn spec() -> Value {
     let mut root = cli();
     root.build();
