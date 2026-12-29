@@ -976,6 +976,42 @@ fn input_errors_and_previews_are_unchanged() {
             "--execute",
             "--json",
         ]),
+        on(&[
+            "content",
+            "merge-plan",
+            "notes",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--exclude",
+            " a ",
+            "--json",
+        ]),
+        on(&[
+            "content",
+            "merge-plan",
+            "notes",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--exclude",
+            "b, a",
+            "--json",
+        ]),
+        on(&[
+            "content",
+            "merge-plan",
+            "notes",
+            "--from",
+            "a",
+            "--to",
+            "b",
+            "--exclude",
+            "notes: a",
+            "--json",
+        ]),
     ];
     let mut text = section("Previews of every remote change", &previews);
     text.push('\n');
@@ -1162,6 +1198,25 @@ fn managed_content_results_are_unchanged() {
     for case in &direct {
         text.push('\n');
         text.push_str(&transcript(case.args, &run(case, Some(&slash))));
+    }
+
+    // A record whose ID the service returns with whitespace around it. It can
+    // be listed, but no command can name it and no managed file can hold it.
+    let padded = json!({"endpoints":{"notes":{" a ":{"title":"padded"}}}});
+    let remote = [
+        with(
+            &[],
+            &["content", "list", "notes", "--fields", "id", "--json"],
+        ),
+        with(
+            &[],
+            &["content", "pull", "notes", "--out", "managed", "--json"],
+        ),
+    ];
+    text.push_str("\n# A remote record whose ID has whitespace around it\n");
+    for case in &remote {
+        text.push('\n');
+        text.push_str(&transcript(case.args, &run(case, Some(&padded))));
     }
     check("managed.txt", &text);
 }

@@ -78,10 +78,10 @@ pub(super) struct Layout {
 /// A name that is safe to use as one path component. Endpoint names and content
 /// IDs come from the service and from file names, and an ID such as `a/b` is
 /// valid for the API. Managed paths are built from this type only.
-pub(super) struct ManagedName<'a>(&'a str);
+struct ManagedName<'a>(&'a str);
 
 impl<'a> ManagedName<'a> {
-    pub fn parse(name: &'a str) -> Result<Self> {
+    fn parse(name: &'a str) -> Result<Self> {
         if name.is_empty() || is_dot_segment(name) || name.contains(['/', '\\', ':', '\0']) {
             return Err(Error::invalid(format!(
                 "Unsafe managed path component: {name}"
@@ -93,6 +93,14 @@ impl<'a> ManagedName<'a> {
     fn json(&self) -> String {
         format!("{}.json", self.0)
     }
+}
+
+/// Reads a content ID that came from a manifest, a file name or the service,
+/// before anything is written. It has to work both in a request and as a file
+/// name. `padded` is the error for an ID with whitespace around it.
+pub(super) fn managed_id(text: &str, padded: impl FnOnce() -> Error) -> Result<ContentId> {
+    ManagedName::parse(text)?;
+    ContentId::parse(text).ok_or_else(padded)
 }
 
 fn ensure_not_symlink(path: &Path) -> Result<()> {
@@ -177,10 +185,7 @@ impl Manifest {
         }
         for entry in records {
             let id = nonempty(&entry["id"]).ok_or_else(|| invalid("missing record id"))?;
-            ManagedName::parse(id)?;
-            if ContentId::parse(id).is_none() {
-                return Err(invalid("a record id has whitespace around it"));
-            }
+            managed_id(id, || invalid("a record id has whitespace around it"))?;
             if manifest.records.contains_key(id) {
                 return Err(invalid(&format!("duplicate record id: {id}")));
             }
@@ -322,8 +327,7 @@ impl Layout {
             files.sort();
             for filename in files {
                 let id = filename.strip_suffix(".json").unwrap();
-                ManagedName::parse(id)?;
-                let id = ContentId::parse(id).ok_or_else(|| {
+                let id = managed_id(id, || {
                     Error::invalid(format!(
                         "Managed file name has whitespace around the content ID: {name}/{filename}"
                     ))

@@ -29,6 +29,7 @@ pub(crate) use diff::{SnapshotDiff, snapshot_diff};
 pub(crate) use doctor::{Doctor, doctor};
 use index::{Model, Name, label_of, record_id};
 pub(crate) use media::{MediaUnused, media_unused};
+use references::Exclusion;
 pub(crate) use snapshot::{Snapshot, snapshot};
 
 /// Where the content to analyze comes from.
@@ -77,17 +78,6 @@ fn array(v: &Value) -> &[Value] {
 }
 fn text(v: &Value) -> &str {
     v.as_str().unwrap_or_default()
-}
-
-fn csv(value: &str) -> Vec<String> {
-    value
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect::<IndexSet<_>>()
-        .into_iter()
-        .collect()
 }
 
 fn timestamp(s: &str) -> Option<i64> {
@@ -339,8 +329,7 @@ pub(crate) struct MergePlan {
     endpoint: Endpoint,
     from: ContentId,
     to: ContentId,
-    /// Content IDs or `endpoint:ID` pairs to leave unchanged.
-    exclude: Vec<String>,
+    exclude: Vec<Exclusion>,
     only_changed: bool,
     endpoints: Vec<String>,
     pub snapshot: Option<String>,
@@ -368,7 +357,7 @@ impl Arguments for MergePlan {
             endpoint: m.endpoint(),
             from: m.content_id("from")?.expect("required argument"),
             to: m.content_id("to")?.expect("required argument"),
-            exclude: csv(&m.text("exclude").unwrap_or_default()),
+            exclude: m.id_list("exclude", Exclusion::list)?.unwrap_or_default(),
             only_changed: m.flag("only-changed"),
             endpoints: selected(m),
             snapshot: m.text("snapshot"),

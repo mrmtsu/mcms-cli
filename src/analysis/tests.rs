@@ -274,3 +274,14 @@ fn graph_cycles_and_expanded_targets() {
         .unwrap();
     assert!(node["incomingEdges"].as_u64() > node["referencingContents"].as_u64());
 }
+
+#[test]
+fn exclusions_name_a_record_everywhere_or_in_one_endpoint() {
+    let list = |text| references::Exclusion::list(text);
+    let items = list("p1,,posts:p2,p1").unwrap();
+    assert_eq!(json!(items), json!(["p1", "posts:p2"]));
+    assert!(list(" , ").unwrap().is_empty());
+    for padded in [" p1", "p1 ", "p1, p2", "posts: p2", "posts:p2 "] {
+        assert!(list(padded).is_none(), "{padded:?}");
+    }
+}

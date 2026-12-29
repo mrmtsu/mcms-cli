@@ -363,3 +363,15 @@ exit 2
 $ microcms content bulk --file bulk-padded-id.json --execute --json
 exit 2
 2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid bulk operation file","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"issues":[{"path":"operations.0.id","message":"Remove the whitespace around the identifier."}]}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude ' a ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude 'b, a' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content merge-plan notes --from a --to b --exclude 'notes: a' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--exclude <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

@@ -138,3 +138,13 @@ exit 2
 $ microcms content pull notes --out managed --json
 exit 2
 2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# A remote record whose ID has whitespace around it
+
+$ microcms content list notes --fields id --json
+exit 0
+1> {"ok":true,"data":{"contents":[{"id":" a ","title":"padded"}],"totalCount":1,"offset":0,"limit":10},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content pull notes --out managed --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Cannot pull a content ID with whitespace around it: notes/\" a \"","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

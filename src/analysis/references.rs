@@ -152,11 +152,49 @@ struct Plan<'a> {
     warnings: Vec<String>,
 }
 
+/// One item of `--exclude`: a record to leave unchanged, written as a content
+/// ID (in any endpoint) or as `endpoint:ID`. The ID follows the rule for every
+/// content ID: no whitespace around it.
+#[derive(PartialEq, Eq, Hash, serde::Serialize)]
+#[serde(transparent)]
+pub(crate) struct Exclusion(String);
+
+impl Exclusion {
+    fn parse(item: &str) -> Option<Self> {
+        let id = item.split_once(':').map_or(item, |(_, id)| id);
+        (item.trim() == item && id.trim_start() == id).then(|| Self(item.to_owned()))
+    }
+
+    /// A comma-separated list as accepted by `--exclude`. Empty items are
+    /// skipped and a repeated item is kept once. `None` if an ID has
+    /// whitespace around it, including a space after a comma.
+    pub fn list(text: &str) -> Option<Vec<Self>> {
+        let mut items = IndexSet::new();
+        for item in text.split(',').filter(|item| !item.trim().is_empty()) {
+            items.insert(Self::parse(item)?);
+        }
+        Some(items.into_iter().collect())
+    }
+
+    fn covers(&self, endpoint: &str, id: &str) -> bool {
+        let scoped = self
+            .0
+            .strip_prefix(endpoint)
+            .and_then(|rest| rest.strip_prefix(':'));
+        self.0 == id || scoped == Some(id)
+    }
+
+    /// The ID, if the item names no endpoint.
+    fn in_any_endpoint(&self) -> Option<&str> {
+        (!self.0.contains(':')).then_some(&self.0)
+    }
+}
+
 fn plan<'a>(
     contents: &[Content<'a>],
     from: &'a str,
     to: &'a str,
-    excluded: &[String],
+    excluded: &[Exclusion],
     only_changed: bool,
 ) -> Plan<'a> {
     let (mut referencing, mut changed, mut duplicates, mut remaining, mut before, mut after) =
@@ -166,9 +204,7 @@ fn plan<'a>(
     let mut ids = BTreeSet::from([from, to]);
     for content in contents {
         let (ep, id) = content.node.key;
-        let excluded = excluded
-            .iter()
-            .any(|e| e == id || e.strip_prefix(ep).and_then(|s| s.strip_prefix(':')) == Some(id));
+        let excluded = excluded.iter().any(|e| e.covers(ep, id));
         let mut fields = Vec::new();
         let (mut source, mut target) = (false, false);
         let mut mentioned = vec![];
@@ -211,8 +247,8 @@ fn plan<'a>(
         }
     }
     let mut warnings = vec![];
-    for entry in excluded.iter().filter(|s| !s.contains(':')) {
-        if let Some(endpoints) = by_id.get(entry.as_str()).filter(|e| e.len() > 1) {
+    for entry in excluded.iter().filter_map(Exclusion::in_any_endpoint) {
+        if let Some(endpoints) = by_id.get(entry).filter(|e| e.len() > 1) {
             let list = endpoints.iter().copied().collect::<Vec<_>>().join(", ");
             warnings.push(format!("--exclude \"{entry}\" has no endpoint and matched contents in {list}. Use endpoint:contentId to exclude only one."));
         }

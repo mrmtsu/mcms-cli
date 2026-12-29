@@ -369,13 +369,23 @@ impl<'a> Matches<'a> {
 
     /// The IDs of `--ids`. An empty list is left for the command to judge.
     pub fn content_ids(&self) -> Result<Option<Vec<ContentId>>> {
-        let Some(text) = self.text("ids") else {
+        self.id_list("ids", ContentId::list)
+    }
+
+    /// A comma-separated list of IDs. `list` returns `None` if one of them has
+    /// whitespace around it.
+    pub fn id_list<T>(
+        &self,
+        id: &'static str,
+        list: impl FnOnce(&str) -> Option<Vec<T>>,
+    ) -> Result<Option<Vec<T>>> {
+        let Some(text) = self.text(id) else {
             return Ok(None);
         };
-        ContentId::list(&text).map(Some).ok_or_else(|| {
+        list(&text).map(Some).ok_or_else(|| {
             Error::invalid(format!(
                 "{} must not contain whitespace around an ID. Separate IDs with commas only.",
-                self.label("ids")
+                self.label(id)
             ))
         })
     }

@@ -1,6 +1,6 @@
 //! Pull and push the same managed-json layout. Planning gathers every endpoint
 //! before execution. --force may override stale timestamps only.
-use super::layout::{self, Layout, Local, ManagedName, Manifest};
+use super::layout::{self, Layout, Local, Manifest};
 use super::{Requests, list_all, nonempty, read, read::Scope};
 use crate::{
     Error, Output, Result, Written,
@@ -254,10 +254,9 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
                     "Content response did not include id for endpoint: {name}"
                 ))
             })?;
-            ManagedName::parse(id)?;
-            let id = ContentId::parse(id).ok_or_else(|| {
-                Error::api(format!(
-                    "Content response included an id with whitespace around it for endpoint: {name}"
+            let id = layout::managed_id(id, || {
+                Error::invalid(format!(
+                    "Cannot pull a content ID with whitespace around it: {name}/{id:?}"
                 ))
             })?;
             if incoming.contains_key(&id) {
