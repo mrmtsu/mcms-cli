@@ -75,6 +75,16 @@ microcms content update blogs post-1 --file patch.json --dry-run --json
 
 未使用メディアの一覧は確認候補です。削除を判断する前に調査範囲、未取得の API、下書きや外部サイトからの参照を確認してください。[一括操作とインポートの例](skills/mcms-cli/references/bulk-and-import.md)もあります。
 
+## コンテンツをファイルとして編集する
+
+`microcms content pull blogs --out workdir --json` は、リスト形式の API の各レコードを `workdir/blogs/records/<id>.json` に保存します。同じ場所にマニフェストとスキーマも保存します。
+
+- ファイルを編集すると、そのレコードの更新になります。
+- `records/` にファイルを追加すると、新規作成になります。ID はサービスが決め、push がファイル名をその ID に変更します。
+- 同じエンドポイントのフォルダーで `records/` から `deletions/` にファイルを移すと、リモートのレコードの削除になります。
+
+`content sync-status` はファイルとサービスの状態を比べます。`content push` は変更をプレビューし、`--execute` を付けたときだけ反映します。`--id` と `--ids` はコンテンツ ID の完全一致でレコードを選びます。指定するのは `post-1` で、`post-1.json` ではありません。pull は対象のエンドポイントをすべて確認してからファイルを書き、編集済みのファイルを置き換えません。保存の途中で止まった場合は、同じ pull をもう一度実行します。
+
 ## JSON で自動化する
 
 目視には `--table`、TSV には `--plain --select id,title,author.name` を使います。プログラムからは `--json` を指定し、標準出力と標準エラーを別々に受け取ります。`microcms spec --json` でコマンド、オプション、書き込み条件、出力形式のバージョンを確認できます。`microcms spec content push --json` のようにコマンド名を付けると、そのコマンドの定義だけを返します。

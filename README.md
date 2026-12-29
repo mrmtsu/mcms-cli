@@ -75,6 +75,16 @@ For a blog with a text field named `title`, a patch can be as small as `{"title"
 
 Check scope, unknown endpoints, drafts and external references before deleting anything. Unused media results are candidates for review. See [bulk and import examples](skills/mcms-cli/references/bulk-and-import.md).
 
+## Edit content as files
+
+`microcms content pull blogs --out workdir --json` saves each record of a list API as `workdir/blogs/records/<id>.json`, next to a manifest and the schema.
+
+- Edit a file to update its record.
+- Add a file under `records/` to create a record. The service assigns the ID, and the push renames the file to it.
+- Move a file from `records/` to `deletions/` in the same endpoint folder to delete the remote record.
+
+`content sync-status` compares the files with the service. `content push` previews the changes and applies them only with `--execute`. `--id` and `--ids` select records by exact content ID: `post-1`, not `post-1.json`. A pull checks every selected endpoint before it writes a file, and it does not replace a file that you edited. If a pull stops while saving, run it again.
+
 ## Automate with JSON
 
 Use `--table` for manual review or `--plain --select id,title,author.name` for TSV. For programs, use `--json` and capture stdout and stderr separately. `microcms spec --json` describes the command tree, options, write policies and contract version. Add a command name to describe only that command, as in `microcms spec content push --json`.

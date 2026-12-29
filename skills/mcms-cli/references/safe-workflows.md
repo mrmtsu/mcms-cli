@@ -33,6 +33,25 @@ microcms content delete blogs post-1 --dry-run --json
 microcms media unused --json
 ```
 
+## Managed JSON files
+
+`content pull` saves each record as `<dir>/<endpoint>/records/<id>.json` with a
+manifest and the schema. Edit a file to update its record. Add a file under
+`records/` to create one: the service assigns the ID and the push renames the
+file. Move a file from `records/` to `deletions/` to delete the remote record.
+
+```bash
+microcms content pull blogs --out workdir --json
+microcms content sync-status blogs --dir workdir --json
+microcms content push blogs --dir workdir --only-changed --dry-run --json
+microcms content push blogs --dir workdir --id post-1 --dry-run --json
+```
+
+`--id` and `--ids` take exact content IDs, never file names. An ID without a
+managed file is an error. A pull checks every selected endpoint before it
+writes and does not replace an edited file. If it stops while saving, run the
+same pull again.
+
 ## Recovery
 
 Treat `error.outcome` of `partial` or `unknown`, or `error.safeToRepeat == false`,
