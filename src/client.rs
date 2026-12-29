@@ -126,10 +126,13 @@ fn retry_after(value: &str) -> Option<u64> {
 /// A wait that the server asked for replaces the doubling schedule. Neither
 /// exceeds `max`.
 fn retry_delay(attempt: u64, retry_after: Option<u64>, jitter: u64, max: u64) -> u64 {
+    // Past 32 doublings the wait is far beyond any limit, so the shift stops there.
+    let doublings = attempt.saturating_sub(1).min(32);
     retry_after
-        .unwrap_or((250 << (attempt - 1)) + jitter)
+        .unwrap_or((250_u64 << doublings).saturating_add(jitter))
         .min(max)
 }
+
 fn upload(path: &str) -> Result<Form> {
     let data = std::fs::read(path).map_err(|_| {
         Error::invalid(format!("Could not read file: {path}")).details(json!({"path":path}))
@@ -707,6 +710,8 @@ mod tests {
         assert_eq!(retry_delay(5, None, 0, 3000), 3000);
         assert_eq!(retry_delay(1, Some(1200), 99, 3000), 1200);
         assert_eq!(retry_delay(1, Some(60_000), 0, 3000), 3000);
+        assert_eq!(retry_delay(0, None, 0, 3000), 250);
+        assert_eq!(retry_delay(u64::MAX, None, 99, 3000), 3000);
     }
 
     #[test]
