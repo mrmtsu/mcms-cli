@@ -2,8 +2,9 @@
 use crate::{
     Error, Output, Result,
     args::{Arguments, Choice, Matches, choices, required},
-    auth::{Session, home},
-    client, schema,
+    auth::home,
+    client::Reader,
+    schema,
 };
 use clap::{Arg, value_parser};
 use clap_complete::Shell;
@@ -70,8 +71,8 @@ pub(crate) fn uninstall() -> Result<Output> {
     update(Action::Uninstall).map(Output::new)
 }
 
-pub(crate) fn endpoints(session: &Session) -> Result<Output> {
-    let endpoints = schema::api_endpoints(&client::list_apis(session)?.data);
+pub(crate) fn endpoints(reader: &Reader) -> Result<Output> {
+    let endpoints = schema::api_endpoints(&reader.list_apis()?.data);
     Ok(Output::new(json!(endpoints)))
 }
 

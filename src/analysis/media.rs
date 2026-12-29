@@ -206,14 +206,13 @@ impl Arguments for MediaUnused {
     }
 }
 
-pub(crate) fn media_unused(session: &Session, args: &MediaUnused) -> Result<Output> {
+pub(crate) fn media_unused(reader: &Reader, args: &MediaUnused) -> Result<Output> {
     let mut report = Report::default();
     report.warnings.push("Only published contents returned by the Content API were scanned. Media referenced only by drafts or from outside microCMS still appear as unreferenced candidates.".into());
-    let (media, total) =
-        media_pages(|query| client::list_media(session, query).map(|o| report.take(o)))?;
+    let (media, total) = media_pages(|query| reader.list_media(query).map(|o| report.take(o)))?;
     let mut endpoints = args.endpoints.clone();
     if endpoints.is_empty() {
-        endpoints = schema::api_endpoints(&report.take(client::list_apis(session)?))
+        endpoints = schema::api_endpoints(&report.take(reader.list_apis()?))
             .iter()
             .map(Endpoint::to_string)
             .collect();
@@ -229,7 +228,8 @@ pub(crate) fn media_unused(session: &Session, args: &MediaUnused) -> Result<Outp
     for ep in &endpoints {
         match scan_endpoint(ep, &known, &mut found, |offset| {
             let name = endpoint(ep)?;
-            client::list_content(session, &name, &json!({"limit":100,"offset":offset}))
+            reader
+                .list_content(&name, &json!({"limit":100,"offset":offset}))
                 .map(|o| o.data)
         }) {
             Ok(n) => {
@@ -253,7 +253,7 @@ pub(crate) fn media_unused(session: &Session, args: &MediaUnused) -> Result<Outp
     let complete = failed.is_empty();
     let (candidates, count) = classify(media, &found, complete, max);
     Ok(Output::with_id(
-        json!({"operation":"media.unused","serviceDomain":session.service_domain,"checkedAt":now(),
+        json!({"operation":"media.unused","serviceDomain":reader.service_domain(),"checkedAt":now(),
         "scope":{"endpoints":scanned,"failedEndpoints":failed,"recordsScanned":records,"publishedOnly":true,"complete":complete},
         "summary":{"mediaTotal":total,"mediaChecked":checked,"referenced":checked-count,"unreferenced":if complete {count}else{0},"unknown":if complete {0}else{count}},
         "unreferencedCandidates":candidates,"candidatesTruncated":count>max,"warnings":report.warnings}),

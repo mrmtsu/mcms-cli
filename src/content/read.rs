@@ -5,8 +5,8 @@ use crate::{
         Arguments, Choice, Format, Matches, Number, OFFSET, OutputOptions, PAGE_SIZE, Range,
         choice, draft_key, endpoint, flag, id, ids, number, offset, option, output, page_size,
     },
-    auth::Session,
-    client, now, schema,
+    client::Reader,
+    now, schema,
     values::{ContentId, Endpoint},
 };
 use clap::{Arg, ValueHint};
@@ -105,7 +105,7 @@ fn page_query(limit: &Number, offset: &Number) -> Result<Value> {
     Ok(query)
 }
 
-pub(crate) fn list(session: &Session, output: &OutputOptions, args: &List) -> Result<Output> {
+pub(crate) fn list(reader: &Reader, output: &OutputOptions, args: &List) -> Result<Output> {
     let mut query = page_query(&args.limit, &args.offset)?;
     for (key, value) in [
         ("orders", &args.orders),
@@ -125,9 +125,9 @@ pub(crate) fn list(session: &Session, output: &OutputOptions, args: &List) -> Re
         query["draftKey"] = json!(key)
     }
     if args.all {
-        list_all(session, &args.endpoint, &query, output.verbose)
+        list_all(reader, &args.endpoint, &query, output.verbose)
     } else {
-        client::list_content(session, &args.endpoint, &query)
+        reader.list_content(&args.endpoint, &query)
     }
 }
 
@@ -151,28 +151,28 @@ impl Arguments for MetaList {
     }
 }
 
-pub(crate) fn meta_list(session: &Session, args: &MetaList) -> Result<Output> {
+pub(crate) fn meta_list(reader: &Reader, args: &MetaList) -> Result<Output> {
     let query = page_query(&args.limit, &args.offset)?;
-    client::list_content_meta(session, &args.endpoint, &query)
+    reader.list_content_meta(&args.endpoint, &query)
 }
 
 const MAX_PAGES: usize = 10_000;
 
 /// Every page of a list endpoint as one response.
 pub(crate) fn list_all(
-    session: &Session,
+    reader: &Reader,
     endpoint: &Endpoint,
     query: &Value,
     verbose: bool,
 ) -> Result<Output> {
-    try_list_all(session, endpoint, query, verbose)?.ok_or_else(|| {
+    try_list_all(reader, endpoint, query, verbose)?.ok_or_else(|| {
         Error::api("--all requires a list response containing `contents` and `totalCount`.")
     })
 }
 
 /// `None` if the endpoint does not answer with a list, as an object API does.
 fn try_list_all(
-    session: &Session,
+    reader: &Reader,
     endpoint: &Endpoint,
     query: &Value,
     verbose: bool,
@@ -185,7 +185,7 @@ fn try_list_all(
         .filter(|n| *n > 0)
         .unwrap_or(100_000);
     paginate(endpoint, query.clone(), max_items, verbose, |next| {
-        client::list_content(session, endpoint, next)
+        reader.list_content(endpoint, next)
     })
 }
 
@@ -267,21 +267,19 @@ pub(super) fn object_api(info: &Value) -> bool {
     false
 }
 
-pub(super) fn all_endpoints(session: &Session, requests: &mut Requests) -> Result<Vec<Endpoint>> {
-    Ok(schema::api_endpoints(
-        &requests.track(client::list_apis(session)?),
-    ))
+pub(super) fn all_endpoints(reader: &Reader, requests: &mut Requests) -> Result<Vec<Endpoint>> {
+    Ok(schema::api_endpoints(&requests.track(reader.list_apis()?)))
 }
 
 /// Splits `endpoints` into list APIs and a note for each object API.
 pub(super) fn list_apis_of(
-    session: &Session,
+    reader: &Reader,
     requests: &mut Requests,
     endpoints: Vec<Endpoint>,
 ) -> Result<(Vec<Endpoint>, Vec<Value>)> {
     let (mut targets, mut skipped) = (vec![], vec![]);
     for endpoint in endpoints {
-        let info = requests.track(client::get_api_info(session, &endpoint)?);
+        let info = requests.track(reader.get_api_info(&endpoint)?);
         if object_api(&info) {
             skipped.push(json!({"endpoint":endpoint,"reason":"object_api"}))
         } else {
@@ -363,22 +361,22 @@ fn export_page(
     Ok(count)
 }
 
-pub(crate) fn export(session: &Session, output: &OutputOptions, args: &Export) -> Result<Output> {
+pub(crate) fn export(reader: &Reader, output: &OutputOptions, args: &Export) -> Result<Output> {
     let format = args.format.name();
     let out = &args.out;
     let path = Path::new(out);
     let mut requests = Requests::default();
     let endpoint = match &args.scope {
         Scope::One(endpoint) => endpoint,
-        Scope::All => return export_all(session, output, args, requests),
+        Scope::All => return export_all(reader, output, args, requests),
     };
-    let page = requests.track(list_all(session, endpoint, &json!({}), output.verbose)?);
+    let page = requests.track(list_all(reader, endpoint, &json!({}), output.verbose)?);
     let count = export_page(path, args.format, endpoint, page)?;
     Ok(requests.done(json!({"operation":"content.export","endpoint":endpoint,"format":format,"out":out,"count":count})))
 }
 
 fn export_all(
-    session: &Session,
+    reader: &Reader,
     output: &OutputOptions,
     args: &Export,
     mut requests: Requests,
@@ -394,16 +392,16 @@ fn export_all(
     } else {
         path
     };
-    let endpoints = all_endpoints(session, &mut requests)?;
+    let endpoints = all_endpoints(reader, &mut requests)?;
     if endpoints.is_empty() {
         return Err(Error::invalid(
             "No endpoints were found. Check API permissions.",
         ));
     }
-    let (targets, mut skipped) = list_apis_of(session, &mut requests, endpoints)?;
+    let (targets, mut skipped) = list_apis_of(reader, &mut requests, endpoints)?;
     let mut exported = vec![];
     for name in targets {
-        let Some(output) = try_list_all(session, &name, &json!({}), output.verbose)? else {
+        let Some(output) = try_list_all(reader, &name, &json!({}), output.verbose)? else {
             skipped.push(json!({"endpoint":name,"reason":"non_list_endpoint"}));
             continue;
         };
@@ -501,20 +499,15 @@ impl Arguments for Diff {
     }
 }
 
-pub(crate) fn diff(session: &Session, output: &OutputOptions, args: &Diff) -> Result<Output> {
+pub(crate) fn diff(reader: &Reader, output: &OutputOptions, args: &Diff) -> Result<Output> {
     let Diff {
         endpoint,
         id,
         draft_key,
     } = args;
     let mut requests = Requests::default();
-    let published = requests.track(client::get_content(session, endpoint, id, &json!({}))?);
-    let draft = requests.track(client::get_content(
-        session,
-        endpoint,
-        id,
-        &draft_query(Some(draft_key)),
-    )?);
+    let published = requests.track(reader.get_content(endpoint, id, &json!({}))?);
+    let draft = requests.track(reader.get_content(endpoint, id, &draft_query(Some(draft_key)))?);
     let before = published.as_object().ok_or_else(|| {
         Error::api("content diff requires published response to be a JSON object.")
     })?;

@@ -6,8 +6,8 @@ use crate::{
         Arguments, Matches, Number, Operation, OutputOptions, Range, endpoint as endpoint_arg,
         endpoints, exit_code, file, flag, id, number, option, output, required, snapshot_file,
     },
-    auth::Session,
-    client, now, read_json, schema,
+    client::Reader,
+    now, read_json, schema,
     values::{ContentId, Endpoint},
 };
 use clap::{Arg, ValueHint};
@@ -35,12 +35,12 @@ pub(crate) use snapshot::{Snapshot, snapshot};
 pub(crate) enum Source {
     /// A file written by `content snapshot`.
     Snapshot(String),
-    Live(Session),
+    Live(Reader),
 }
 
 impl Source {
     /// A snapshot needs no connection, so `connect` runs only without one.
-    pub fn open(snapshot: Option<&str>, connect: impl FnOnce() -> Result<Session>) -> Result<Self> {
+    pub fn open(snapshot: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match snapshot {
             Some(path) => Ok(Self::Snapshot(path.to_owned())),
             None => connect().map(Self::Live),
@@ -125,8 +125,8 @@ impl Report {
         output.data
     }
 
-    fn discover(&mut self, session: &Session, doctor: bool) -> Result<Vec<String>> {
-        let list = client::list_apis(session).map_err(|err| {
+    fn discover(&mut self, reader: &Reader, doctor: bool) -> Result<Vec<String>> {
+        let list = reader.list_apis().map_err(|err| {
             let option = if doctor {"[endpoint] or --endpoints"} else {"--endpoints"};
             err.reword(|cause| format!("Could not list APIs to discover endpoints: {cause} Pass {option}, or use an API key with Management API access."))
         })?;
@@ -190,17 +190,14 @@ impl Dataset {
         scope
     }
 
-    fn fetch_records(session: &Session, ep: &str) -> Result<Output> {
+    fn fetch_records(reader: &Reader, ep: &str) -> Result<Output> {
         let name = endpoint(ep)?;
         let mut report = Report::default();
         let mut records = Vec::new();
         let mut offset = 0;
         loop {
-            let page = client::list_content(
-                session,
-                &name,
-                &json!({"limit":100,"offset":offset,"depth":1}),
-            )?;
+            let page =
+                reader.list_content(&name, &json!({"limit":100,"offset":offset,"depth":1}))?;
             let mut data = report.take(page);
             if !data.is_object() {
                 return Err(Error::api("unexpected response shape"));
@@ -222,8 +219,8 @@ impl Dataset {
         Ok(Output::with_id(Value::Array(records), report.request_id))
     }
 
-    fn load_records(&mut self, session: &Session, ep: &str, report: &mut Report) {
-        match Self::fetch_records(session, ep) {
+    fn load_records(&mut self, reader: &Reader, ep: &str, report: &mut Report) {
+        match Self::fetch_records(reader, ep) {
             Ok(output) => {
                 if let Value::Array(records) = report.take(output) {
                     self.records.insert(ep.to_owned(), records);
@@ -237,7 +234,7 @@ impl Dataset {
     }
 
     fn live(
-        session: &Session,
+        reader: &Reader,
         selected: Vec<String>,
         reading: Reading,
         report: &mut Report,
@@ -247,13 +244,13 @@ impl Dataset {
             Reading::Scan { target } => (false, false, target),
         };
         let mut data = Self {
-            domain: session.service_domain.clone(),
+            domain: reader.service_domain().map(str::to_owned),
             published: true,
             full,
             ..Self::default()
         };
         let endpoints = if selected.is_empty() {
-            report.discover(session, false)?
+            report.discover(reader, false)?
         } else {
             selected
         };
@@ -261,11 +258,11 @@ impl Dataset {
         // Snapshot capture reads each schema and its contents together.
         // Reverse lookups first narrow the set using all available schemas.
         for ep in &endpoints {
-            match endpoint(ep).and_then(|name| client::get_api_info(session, &name)) {
+            match endpoint(ep).and_then(|name| reader.get_api_info(&name)) {
                 Ok(output) => {
                     apis.push(json!({"endpoint":ep,"api":report.take(output)}));
                     if capture {
-                        data.load_records(session, ep, report);
+                        data.load_records(reader, ep, report);
                     }
                 }
                 Err(err) => data.unknown.push(Unknown {
@@ -278,7 +275,7 @@ impl Dataset {
         if !capture {
             for ep in data.model.candidates(&endpoints, target) {
                 if data.model.labels.contains_key(&ep) {
-                    data.load_records(session, &ep, report);
+                    data.load_records(reader, &ep, report);
                 }
             }
         }
@@ -446,10 +443,10 @@ fn scan(source: &Source, selected: &[String], query: Query) -> Result<Output> {
                 json!({"kind":"snapshot","path":path,"pulledAt":data.pulled_at,"full":data.full});
             (data, origin)
         }
-        Source::Live(session) => {
+        Source::Live(reader) => {
             let reading = Reading::Scan { target };
             (
-                Dataset::live(session, selected.to_vec(), reading, &mut report)?.0,
+                Dataset::live(reader, selected.to_vec(), reading, &mut report)?.0,
                 json!({"kind":"live"}),
             )
         }

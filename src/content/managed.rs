@@ -8,8 +8,7 @@ use crate::{
         Arguments, Matches, Operation, OutputOptions, WriteMode, WriteOperation, directory,
         endpoint, endpoints, flag, ids, option,
     },
-    auth::Session,
-    client,
+    client::{Reader, Writer},
     error::{Kind, Recovery},
     now, schema,
     values::{ContentId, Endpoint},
@@ -121,8 +120,8 @@ fn missing_manifest(name: &str) -> Error {
     ))
 }
 
-fn fetch_schema(session: &Session, endpoint: &Endpoint, req: &mut Requests) -> Result<Value> {
-    let info = req.track(client::get_api_info(session, endpoint)?);
+fn fetch_schema(reader: &Reader, endpoint: &Endpoint, req: &mut Requests) -> Result<Value> {
+    let info = req.track(reader.get_api_info(endpoint)?);
     if read::object_api(&info) {
         return Err(Error::invalid(format!(
             "managed-json workflow v2 supports list APIs only: {endpoint}"
@@ -141,12 +140,12 @@ fn record(value: Value, endpoint: &str, id: &str) -> Result<Value> {
 }
 
 fn fetch_record(
-    session: &Session,
+    reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
     req: &mut Requests,
 ) -> Result<Value> {
-    let value = req.track(client::get_content(session, endpoint, id, &json!({}))?);
+    let value = req.track(reader.get_content(endpoint, id, &json!({}))?);
     if value["id"].as_str() != Some(id.as_str()) {
         return Err(Error::api(format!(
             "Response id does not match {endpoint}/{id}. Local files were left unchanged."
@@ -156,12 +155,12 @@ fn fetch_record(
 }
 
 fn remote(
-    session: &Session,
+    reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
     req: &mut Requests,
 ) -> Result<Option<Value>> {
-    match fetch_record(session, endpoint, id, req) {
+    match fetch_record(reader, endpoint, id, req) {
         Ok(value) => Ok(Some(value)),
         Err(e) if e.kind() == Kind::NotFound => Ok(None),
         Err(e) => Err(e),
@@ -209,17 +208,17 @@ impl Arguments for Pull {
     }
 }
 
-pub(crate) fn pull(session: &Session, output: &OutputOptions, args: &Pull) -> Result<Output> {
+pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Result<Output> {
     let out = &args.out;
-    let service = session.service_domain.as_deref().unwrap_or_default();
+    let service = reader.service_domain().unwrap_or_default();
     let mut requests = Requests::default();
     let ids = args.records.selectors()?;
     let full = ids.is_empty();
     let targets = match &args.scope {
         Scope::One(endpoint) => vec![endpoint.clone()],
         Scope::All => {
-            let endpoints = read::all_endpoints(session, &mut requests)?;
-            read::list_apis_of(session, &mut requests, endpoints)?.0
+            let endpoints = read::all_endpoints(reader, &mut requests)?;
+            read::list_apis_of(reader, &mut requests, endpoints)?.0
         }
     };
     if targets.is_empty() {
@@ -228,11 +227,11 @@ pub(crate) fn pull(session: &Session, output: &OutputOptions, args: &Pull) -> Re
     let mut results = vec![];
     for name in targets {
         let paths = Layout::new(out, &name)?;
-        let info = fetch_schema(session, &name, &mut requests)?;
+        let info = fetch_schema(reader, &name, &mut requests)?;
         let (existing, locals) = paths.load(service)?;
         let time = now();
         let records: Vec<_> = if full {
-            let mut page = requests.track(list_all(session, &name, &json!({}), output.verbose)?);
+            let mut page = requests.track(list_all(reader, &name, &json!({}), output.verbose)?);
             let Value::Array(items) = page["contents"].take() else {
                 unreachable!()
             };
@@ -243,7 +242,7 @@ pub(crate) fn pull(session: &Session, output: &OutputOptions, args: &Pull) -> Re
                 .collect::<Result<_>>()?
         } else {
             ids.iter()
-                .map(|id| fetch_record(session, &name, id, &mut requests))
+                .map(|id| fetch_record(reader, &name, id, &mut requests))
                 .collect::<Result<_>>()?
         };
         let count = records.len();
@@ -313,7 +312,7 @@ fn stale(entry: &Value, remote: &Value) -> bool {
 }
 
 fn status_of(
-    session: &Session,
+    reader: &Reader,
     paths: &Layout,
     manifest: &Manifest,
     records: Vec<Local>,
@@ -328,7 +327,7 @@ fn status_of(
         } else {
             match (
                 manifest.records.get(local.id.as_str()),
-                remote(session, endpoint, &local.id, req)?,
+                remote(reader, endpoint, &local.id, req)?,
             ) {
                 (Some(entry), Some(value)) if stale(entry, &value) => "stale_remote",
                 (Some(_), Some(_)) => "in_sync",
@@ -401,7 +400,7 @@ struct Plan {
 impl Plan {
     fn verify(
         &mut self,
-        session: &Session,
+        reader: &Reader,
         only_changed: bool,
         records: Vec<Local>,
         requests: &mut Requests,
@@ -450,7 +449,7 @@ impl Plan {
             };
             let mut conflict = false;
             if let Some(entry) = entry {
-                match remote(session, &self.paths.endpoint, id, requests)? {
+                match remote(reader, &self.paths.endpoint, id, requests)? {
                     Some(value) => conflict = stale(entry, &value),
                     None => {
                         errors.push(json!(format!("Remote content not found: {id}")));
@@ -495,7 +494,7 @@ impl Plan {
 // The write has been acknowledged before entering this function. An error
 // here means the remote change landed, even if a later GET failed.
 fn reconcile(
-    session: &Session,
+    reader: &Reader,
     plan: &mut Plan,
     item: &Item,
     id: Option<&str>,
@@ -517,7 +516,7 @@ fn reconcile(
         plan.manifest.save(&plan.paths, &now())?;
         plan.paths.clear_tombstone(id)?;
     } else {
-        let fresh = fetch_record(session, endpoint, id, requests)?;
+        let fresh = fetch_record(reader, endpoint, id, requests)?;
         let normalized = layout::payload(&plan.schema, &fresh);
         plan.paths
             .save_record(id, &normalized, Some(&item.local.id))?;
@@ -530,12 +529,12 @@ fn reconcile(
 }
 
 fn execute_item(
-    session: &Session,
+    reader: &Reader,
+    writer: &Writer,
     plan: &mut Plan,
     item: &Item,
     requests: &mut Requests,
 ) -> Result<Value> {
-    let mode = WriteMode::Execute;
     let endpoint = &plan.paths.endpoint;
     let local_id = &item.local.id;
     let response = match item.action {
@@ -543,12 +542,12 @@ fn execute_item(
             let raw = item.local.payload.as_ref().expect("verified local record");
             let payload = schema::normalize_payload(raw, &plan.schema);
             if item.action == Action::Create {
-                client::create_content(session, mode, endpoint, &payload)?
+                writer.create_content(endpoint, &payload)?
             } else {
-                client::update_content(session, mode, endpoint, local_id, &payload)?
+                writer.update_content(endpoint, local_id, &payload)?
             }
         }
-        Action::Delete => client::delete_content(session, mode, endpoint, local_id)?,
+        Action::Delete => writer.delete_content(endpoint, local_id)?,
     };
     let data = requests.track(response);
     let id = if item.action == Action::Create {
@@ -556,7 +555,7 @@ fn execute_item(
     } else {
         Some(local_id.as_str())
     };
-    reconcile(session, plan, item, id, requests).map_err(|e| {
+    reconcile(reader, plan, item, id, requests).map_err(|e| {
         e.partial(item.action.recovery_message()).always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
     })
 }
@@ -565,7 +564,8 @@ fn execute_item(
 /// report lists what was attempted. The error, if any, is the one to return
 /// for the whole push.
 fn execute_plans(
-    session: &Session,
+    reader: &Reader,
+    writer: &Writer,
     verbose: bool,
     plans: &mut [Plan],
     requests: &mut Requests,
@@ -575,7 +575,7 @@ fn execute_plans(
         for plan in plans.iter_mut() {
             let items = std::mem::take(&mut plan.items);
             for item in items.iter().filter(|i| i.action == action) {
-                match execute_item(session, plan, item, requests) {
+                match execute_item(reader, writer, plan, item, requests) {
                     Ok(result) => results.push(result),
                     Err(e) => {
                         let succeeded = results.len();
@@ -608,7 +608,7 @@ fn execute_plans(
 /// local files, in order. A problem with a later endpoint is found only
 /// after the earlier ones were visited.
 fn each_endpoint(
-    session: &Session,
+    reader: &Reader,
     selection: &Selection,
     req: &mut Requests,
     mut visit: impl FnMut(Plan, Vec<Local>, &mut Requests) -> Result<()>,
@@ -620,9 +620,8 @@ fn each_endpoint(
         if !paths.manifest.is_file() {
             return Err(missing_manifest(&name));
         }
-        let schema = fetch_schema(session, &name, req)?;
-        let (manifest, mut locals) =
-            paths.load(session.service_domain.as_deref().unwrap_or_default())?;
+        let schema = fetch_schema(reader, &name, req)?;
+        let (manifest, mut locals) = paths.load(reader.service_domain().unwrap_or_default())?;
         locals.retain(|l| l.selected(&ids));
         let plan = Plan {
             paths,
@@ -655,17 +654,11 @@ impl Arguments for SyncStatus {
     }
 }
 
-pub(crate) fn sync_status(session: &Session, args: &SyncStatus) -> Result<Output> {
+pub(crate) fn sync_status(reader: &Reader, args: &SyncStatus) -> Result<Output> {
     let mut req = Requests::default();
     let mut summaries = vec![];
-    each_endpoint(session, &args.selection, &mut req, |plan, locals, req| {
-        summaries.push(status_of(
-            session,
-            &plan.paths,
-            &plan.manifest,
-            locals,
-            req,
-        )?);
+    each_endpoint(reader, &args.selection, &mut req, |plan, locals, req| {
+        summaries.push(status_of(reader, &plan.paths, &plan.manifest, locals, req)?);
         Ok(())
     })?;
     let mut data = report(
@@ -689,7 +682,7 @@ struct Checked {
 /// Plans the changes that the selected files ask for. `force` accepts a
 /// record whose remote copy changed after the last pull.
 fn check(
-    session: &Session,
+    reader: &Reader,
     operation: Operation,
     selection: &Selection,
     only_changed: bool,
@@ -698,8 +691,8 @@ fn check(
 ) -> Result<Checked> {
     let mut summaries = vec![];
     let mut plans = vec![];
-    each_endpoint(session, selection, req, |mut plan, locals, req| {
-        plan.verify(session, only_changed, locals, req)?;
+    each_endpoint(reader, selection, req, |mut plan, locals, req| {
+        plan.verify(reader, only_changed, locals, req)?;
         summaries.push(plan.summary(force));
         plans.push(plan);
         Ok(())
@@ -753,12 +746,12 @@ impl Arguments for Verify {
     }
 }
 
-pub(crate) fn verify(session: &Session, args: &Verify) -> Result<Output> {
+pub(crate) fn verify(reader: &Reader, args: &Verify) -> Result<Output> {
     let mut req = Requests::default();
     let Checked {
         mut data, failure, ..
     } = check(
-        session,
+        reader,
         Operation::ContentVerify,
         &args.selection,
         args.only_changed,
@@ -803,16 +796,20 @@ impl Arguments for Push {
     }
 }
 
-pub(crate) fn push(session: &Session, output: &OutputOptions, args: &Push) -> Result<Written> {
+pub(crate) fn push(reader: &Reader, output: &OutputOptions, args: &Push) -> Result<Written> {
     let operation = WriteOperation::ContentPush;
-    let execute = args.mode == WriteMode::Execute;
+    let writer = match args.mode {
+        WriteMode::Preview => None,
+        WriteMode::Execute(proof) => Some(reader.writer(proof)),
+    };
+    let execute = writer.is_some();
     let mut req = Requests::default();
     let Checked {
         mut plans,
         mut data,
         mut failure,
     } = check(
-        session,
+        reader,
         Operation::ContentPush,
         &args.selection,
         args.only_changed,
@@ -824,11 +821,12 @@ pub(crate) fn push(session: &Session, output: &OutputOptions, args: &Push) -> Re
     data = operation.describe(data);
     data["force"] = json!(args.force);
     data["blocked"] = json!(failure.is_some());
-    if execute {
+    if let Some(writer) = &writer {
         if failure.is_some() {
             data["execution"] = json!({"attempted":0,"succeeded":0,"failed":0,"results":[]});
         } else {
-            let (result, stopped) = execute_plans(session, output.verbose, &mut plans, &mut req);
+            let (result, stopped) =
+                execute_plans(reader, writer, output.verbose, &mut plans, &mut req);
             data["execution"] = result;
             failure = stopped;
         }
@@ -850,10 +848,10 @@ mod tests {
     fn selectors(options: &[&str]) -> Result<Vec<ContentId>> {
         let line = ["content", "verify", "--dir", "content"];
         let argv: Vec<_> = line.iter().chain(options).map(|s| s.to_string()).collect();
-        match parse_words(&argv)?.1 {
-            Command::ContentVerify(verify) => verify.selection.records.selectors(),
-            _ => panic!("expected content verify"),
-        }
+        let Command::ContentVerify(verify) = parse_words(&argv)?.1 else {
+            panic!("expected content verify")
+        };
+        verify.selection.records.selectors()
     }
 
     #[test]

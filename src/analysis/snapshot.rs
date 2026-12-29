@@ -123,11 +123,11 @@ impl Arguments for Snapshot {
     }
 }
 
-pub(crate) fn snapshot(session: &Session, args: &Snapshot) -> Result<Output> {
+pub(crate) fn snapshot(reader: &Reader, args: &Snapshot) -> Result<Output> {
     let path = &args.out;
     let mut report = Report::default();
     let reading = Reading::Capture { full: args.full };
-    let (data, apis) = Dataset::live(session, args.endpoints.clone(), reading, &mut report)?;
+    let (data, apis) = Dataset::live(reader, args.endpoints.clone(), reading, &mut report)?;
     report.warnings.push(if data.full {
         "The snapshot stores full published contents, including bodies. Treat the file as sensitive: do not commit or share it as-is."
     } else {

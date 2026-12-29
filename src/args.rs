@@ -314,52 +314,48 @@ mod tests {
         }
     }
 
-    fn mode(line: &str) -> WriteMode {
+    /// Whether the command line asks to apply its change.
+    fn executes(line: &str) -> bool {
         use Command::*;
         let (_, invocation) = input(line).unwrap();
         assert!(invocation.operation.write().is_some(), "{line}");
-        let execute = matches!(
+        matches!(
             invocation.command,
             ApiCreate(crate::schema::Create {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentCreate(content::Create {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentUpdate(content::Update {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentDelete(content::Delete {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentImport(content::Import {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentBulk(content::Bulk {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentPush(content::Push {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentStatusSet(content::StatusSet {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | ContentCreatedBySet(content::CreatedBySet {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | MediaUpload(crate::client::MediaUpload {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             }) | MediaDelete(crate::client::MediaDelete {
-                mode: WriteMode::Execute,
+                mode: WriteMode::Execute(_),
                 ..
             })
-        );
-        if execute {
-            WriteMode::Execute
-        } else {
-            WriteMode::Preview
-        }
+        )
     }
 
     /// A command line with a value for every positional and required option.
@@ -405,7 +401,7 @@ mod tests {
                 let (_, invocation) = input(line).unwrap_or_else(|e| panic!("{line}: {e}"));
                 assert_eq!(invocation.operation.path(), cmd["path"]);
                 if invocation.operation.write().is_some() {
-                    assert_eq!(mode(line), WriteMode::Preview);
+                    assert!(!executes(line));
                 }
             }
         }
@@ -498,9 +494,9 @@ mod tests {
             "media upload example.png",
             "media delete --url https://example.com/image.png",
         ] {
-            assert_eq!(mode(line), WriteMode::Preview);
-            assert_eq!(mode(&format!("{line} --dry-run")), WriteMode::Preview);
-            assert_eq!(mode(&format!("{line} --execute")), WriteMode::Execute);
+            assert!(!executes(line));
+            assert!(!executes(&format!("{line} --dry-run")));
+            assert!(executes(&format!("{line} --execute")));
             assert!(input(&format!("{line} --dry-run --execute")).is_err());
         }
     }

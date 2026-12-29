@@ -17,7 +17,8 @@ mod schema;
 mod values;
 
 use args::{Command, Invocation, NoArguments, OutputOptions, Parse, WriteMode};
-use auth::{KeyUse, Session};
+use auth::{KeyUse, Target};
+use client::PreviewOrWrite;
 pub use discovery::skill;
 use error::{Error, Exit};
 use serde_json::{Value, json};
@@ -58,12 +59,12 @@ enum Written {
 }
 
 impl Written {
-    fn finish(self, session: &Session) -> Output {
+    fn finish(self, target: &Target) -> Output {
         match self {
             Self::Done(output) => output,
             Self::Preview(mut output) => {
-                output.data["serviceDomain"] = json!(session.service_domain);
-                output.data["profile"] = json!(session.profile);
+                output.data["serviceDomain"] = json!(target.service_domain);
+                output.data["profile"] = json!(target.profile);
                 output
             }
         }
@@ -87,9 +88,10 @@ fn env(name: &str) -> Option<String> {
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
 }
-/// Runs one command. Each arm resolves exactly the configuration and
-/// credentials that its command needs before the command starts, so a command
-/// that works offline never reads the configuration or a stored key.
+/// Runs one command. Each arm opens exactly what its command needs before
+/// the command starts: nothing, the saved profiles, a connection that reads,
+/// or the choice between a preview and a write. A command that works offline
+/// therefore never reads the configuration or a stored key.
 fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
     let Invocation {
         command,
@@ -98,14 +100,11 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         ..
     } = invocation;
     let resolve = |key: KeyUse| auth::resolve(&connection, transport, output, key);
-    let online = || resolve(KeyUse::Request).map(|resolved| resolved.session);
+    let online = || resolve(KeyUse::Request).map(|resolved| resolved.reader);
     // A preview that sends no request must not read a stored key.
-    let blind = |mode: WriteMode| {
-        resolve(match mode {
-            WriteMode::Preview => KeyUse::None,
-            WriteMode::Execute => KeyUse::Request,
-        })
-        .map(|resolved| resolved.session)
+    let access = |mode: WriteMode| match mode {
+        WriteMode::Preview => auth::target(&connection).map(PreviewOrWrite::Preview),
+        WriteMode::Execute(proof) => online().map(|reader| PreviewOrWrite::Write(reader, proof)),
     };
     match command {
         Command::AuthLogin(args) => auth::login(resolve(KeyUse::Login {
@@ -116,57 +115,55 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         Command::AuthProfileAdd(args) => auth::profile_add(auth::profiles()?, &args),
         Command::AuthProfileUse(args) => auth::profile_use(auth::profiles()?, &args),
         Command::AuthProfileRemove(args) => auth::profile_remove(auth::profiles()?, &args),
-        Command::ApiList(NoArguments) => client::list_apis(&online()?),
+        Command::ApiList(NoArguments) => online()?.list_apis(),
         Command::ApiInfo(args) | Command::ApiSchemaInspect(args) => {
-            client::get_api_info(&online()?, &args.endpoint)
+            online()?.get_api_info(&args.endpoint)
         }
         Command::ApiSchemaExport(args) => schema::export_api(&online()?, &args),
         Command::ApiCreate(args) => {
-            let session = blind(args.mode)?;
-            Ok(schema::create(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(schema::create(&access, &args)?.finish(access.target()))
         }
         Command::ContentList(args) => content::list(&online()?, output, &args),
         Command::ContentGet(args) => content::get(&online()?, &args),
         Command::ContentDiff(args) => content::diff(&online()?, output, &args),
         Command::ContentCreate(args) => {
-            let session = online()?;
-            Ok(content::create(&session, &args)?.finish(&session))
+            let reader = online()?;
+            Ok(content::create(&reader, &args)?.finish(reader.target()))
         }
         Command::ContentUpdate(args) => {
-            let session = online()?;
-            Ok(content::update(&session, &args)?.finish(&session))
+            let reader = online()?;
+            Ok(content::update(&reader, &args)?.finish(reader.target()))
         }
         Command::ContentDelete(args) => {
-            let session = blind(args.mode)?;
-            Ok(content::delete(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(content::delete(&access, &args)?.finish(access.target()))
         }
         Command::ContentExport(args) => content::export(&online()?, output, &args),
         Command::ContentImport(args) => {
-            let session = online()?;
-            Ok(content::import(&session, output, &args)?.finish(&session))
+            let reader = online()?;
+            Ok(content::import(&reader, output, &args)?.finish(reader.target()))
         }
         Command::ContentBulk(args) => {
-            let session = online()?;
-            Ok(content::bulk(&session, output, &args)?.finish(&session))
+            let reader = online()?;
+            Ok(content::bulk(&reader, output, &args)?.finish(reader.target()))
         }
         Command::ContentMetaList(args) => content::meta_list(&online()?, &args),
-        Command::ContentMetaGet(args) => {
-            client::get_content_meta(&online()?, &args.endpoint, &args.id)
-        }
+        Command::ContentMetaGet(args) => online()?.get_content_meta(&args.endpoint, &args.id),
         Command::ContentStatusSet(args) => {
-            let session = blind(args.mode)?;
-            Ok(content::set_status(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(content::set_status(&access, &args)?.finish(access.target()))
         }
         Command::ContentCreatedBySet(args) => {
-            let session = blind(args.mode)?;
-            Ok(content::set_created_by(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(content::set_created_by(&access, &args)?.finish(access.target()))
         }
         Command::ContentPull(args) => content::pull(&online()?, output, &args),
         Command::ContentVerify(args) => content::verify(&online()?, &args),
         Command::ContentSyncStatus(args) => content::sync_status(&online()?, &args),
         Command::ContentPush(args) => {
-            let session = online()?;
-            Ok(content::push(&session, output, &args)?.finish(&session))
+            let reader = online()?;
+            Ok(content::push(&reader, output, &args)?.finish(reader.target()))
         }
         Command::ContentDoctor(args) => analysis::doctor(&online()?, output, &args),
         Command::ContentSnapshot(args) => analysis::snapshot(&online()?, &args),
@@ -186,12 +183,12 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         Command::MediaList(args) => client::media_list(&online()?, &args),
         Command::MediaUnused(args) => analysis::media_unused(&online()?, &args),
         Command::MediaUpload(args) => {
-            let session = blind(args.mode)?;
-            Ok(client::media_upload(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(client::media_upload(&access, &args)?.finish(access.target()))
         }
         Command::MediaDelete(args) => {
-            let session = blind(args.mode)?;
-            Ok(client::media_delete(&session, &args)?.finish(&session))
+            let access = access(args.mode)?;
+            Ok(client::media_delete(&access, &args)?.finish(access.target()))
         }
         Command::MemberGet(args) => client::member_get(&online()?, &args),
         Command::SchemaPull(args) => schema::pull(&online()?, &args),

@@ -15,8 +15,8 @@ use crate::{
         Arguments, Choice, Matches, WriteMode, WriteOperation, choice, endpoint, endpoints,
         exit_code, file, flag, input, option, output, schema_file, strict,
     },
-    auth::Session,
-    client, now, read_json,
+    client::{PreviewOrWrite, Reader},
+    now, read_json,
     values::Endpoint,
 };
 use clap::Arg;
@@ -97,7 +97,7 @@ impl Arguments for Create {
     }
 }
 
-pub(crate) fn create(session: &Session, args: &Create) -> Result<Written> {
+pub(crate) fn create(access: &PreviewOrWrite, args: &Create) -> Result<Written> {
     let operation = WriteOperation::ApiCreate;
     let file = &args.file;
     let payload = create::payload(
@@ -107,8 +107,8 @@ pub(crate) fn create(session: &Session, args: &Create) -> Result<Written> {
         args.api_type,
     )?;
     let allow = args.allow_additional_charge;
-    if args.mode == WriteMode::Execute {
-        return client::create_api(session, args.mode, &payload, allow).map(Written::Done);
+    if let Some(writer) = access.writer() {
+        return writer.create_api(&payload, allow).map(Written::Done);
     }
     let data = json!({
         "dryRun":true,"operation":operation.name(),"file":file,"payload":payload,"allowAdditionalCharge":allow
@@ -134,9 +134,9 @@ impl Arguments for Export {
     }
 }
 
-pub(crate) fn export_api(session: &Session, args: &Export) -> Result<Output> {
+pub(crate) fn export_api(reader: &Reader, args: &Export) -> Result<Output> {
     let endpoint = &args.endpoint;
-    let response = client::get_api_info(session, endpoint)?;
+    let response = reader.get_api_info(endpoint)?;
     let default = format!("{endpoint}-api-schema.json");
     let out = args.out.as_ref().unwrap_or(&default);
     save_json(out, &response.data)?;
@@ -169,13 +169,13 @@ impl Arguments for Validate {
     }
 }
 
-pub(crate) fn validate(session: &Session, args: &Validate) -> Result<Output> {
+pub(crate) fn validate(reader: &Reader, args: &Validate) -> Result<Output> {
     let endpoint = &args.endpoint;
     let payload = read_json(&args.file)?;
     if !payload.is_object() {
         return Err(Error::invalid("Payload must be a JSON object"));
     }
-    let api = client::get_api_info(session, endpoint)?;
+    let api = reader.get_api_info(endpoint)?;
     let mut result = validate_payload(&payload, &api.data);
     let strict = args.strict;
     if result["valid"] != true || strict && !array(&result["warnings"]).is_empty() {
@@ -260,12 +260,12 @@ fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
 pub(crate) enum Source {
     /// A bundle saved by `schema pull`.
     File(String),
-    Service(Session),
+    Service(Reader),
 }
 
 impl Source {
     /// A saved file needs no connection, so `connect` runs only without one.
-    pub fn open(file: Option<&str>, connect: impl FnOnce() -> Result<Session>) -> Result<Self> {
+    pub fn open(file: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match file {
             Some(file) => Ok(Self::File(file.to_owned())),
             None => connect().map(Self::Service),
@@ -350,11 +350,11 @@ impl Bundle {
     fn load(source: &Source, selection: &[Endpoint]) -> Result<Self> {
         match source {
             Source::File(file) => Self::parse(&read_json(file)?, selection),
-            Source::Service(session) => Self::fetch(session, Purpose::Schemas, selection),
+            Source::Service(reader) => Self::fetch(reader, Purpose::Schemas, selection),
         }
     }
 
-    fn fetch(session: &Session, purpose: Purpose, selection: &[Endpoint]) -> Result<Self> {
+    fn fetch(reader: &Reader, purpose: Purpose, selection: &[Endpoint]) -> Result<Self> {
         let (types, tip) = match purpose {
             Purpose::Schemas => (false, "check API permissions"),
             Purpose::TypesFromFileOrService => (true, "provide --schema"),
@@ -362,7 +362,7 @@ impl Bundle {
         };
         let mut request_id = None;
         let mut apis: Vec<(Endpoint, Value)> = if selection.is_empty() {
-            let list = client::list_apis(session).map_err(|err| {
+            let list = reader.list_apis().map_err(|err| {
                 if types {
                     return err;
                 }
@@ -385,7 +385,7 @@ impl Bundle {
             )));
         }
         for (endpoint, entry) in &mut apis {
-            let info = client::get_api_info(session, endpoint).map_err(|err| {
+            let info = reader.get_api_info(endpoint).map_err(|err| {
                 if types {
                     return err;
                 }
@@ -399,7 +399,7 @@ impl Bundle {
         }
         Ok(Self {
             apis: apis.into_iter().map(|(_, entry)| entry).collect(),
-            service_domain: session.service_domain.clone(),
+            service_domain: reader.service_domain().map(str::to_owned),
             request_id,
         })
     }
@@ -450,8 +450,8 @@ impl Arguments for Pull {
     }
 }
 
-pub(crate) fn pull(session: &Session, args: &Pull) -> Result<Output> {
-    let bundle = Bundle::fetch(session, Purpose::Schemas, &args.endpoints)?;
+pub(crate) fn pull(reader: &Reader, args: &Pull) -> Result<Output> {
+    let bundle = Bundle::fetch(reader, Purpose::Schemas, &args.endpoints)?;
     let out = &args.out;
     let apis = &bundle.apis;
     match args.format {

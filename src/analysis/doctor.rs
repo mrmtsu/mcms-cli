@@ -140,7 +140,7 @@ struct Data {
 }
 
 fn fetch(
-    session: &Session,
+    reader: &Reader,
     verbose: bool,
     ep: &str,
     rules: &Value,
@@ -148,14 +148,14 @@ fn fetch(
 ) -> Result<Data> {
     let mut data = Data::default();
     let name = &endpoint(ep)?;
-    match client::get_api_info(session, name) {
+    match reader.get_api_info(name) {
         Ok(output)=>data.fields=schema::fields(&report.take(output)).to_vec(),
         Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message())),
     }
     let fields = projection(&data.fields, rules);
     let mut last_error = None;
     for query in [json!({"fields":fields,"limit":100}), json!({"limit":100})] {
-        match list_all(session, name, &query, verbose) {
+        match list_all(reader, name, &query, verbose) {
             Ok(output) => {
                 let mut result = report.take(output);
                 data.total = result["totalCount"].as_u64().unwrap_or_default() as usize;
@@ -167,7 +167,7 @@ fn fetch(
             Err(err) => last_error = Some(err),
         }
     }
-    let single = report.take(client::list_content(session, name, &json!({}))?);
+    let single = report.take(reader.list_content(name, &json!({}))?);
     if !single.is_object() {
         return Err(last_error.unwrap_or_else(|| {
             Error::api(format!("Failed to fetch contents for endpoint \"{ep}\"."))
@@ -188,10 +188,10 @@ fn content_ids(items: &[Value]) -> HashSet<String> {
         .collect()
 }
 
-fn fetch_ids(session: &Session, verbose: bool, target: &str) -> Option<HashSet<String>> {
+fn fetch_ids(reader: &Reader, verbose: bool, target: &str) -> Option<HashSet<String>> {
     let target = &Endpoint::parse(target)?;
     for query in [json!({"fields":"id","limit":100}), json!({"limit":100})] {
-        if let Ok(output) = list_all(session, target, &query, verbose) {
+        if let Ok(output) = list_all(reader, target, &query, verbose) {
             return Some(content_ids(array(&output.data["contents"])));
         }
     }
@@ -421,7 +421,7 @@ impl Arguments for Doctor {
     }
 }
 
-pub(crate) fn doctor(session: &Session, output: &OutputOptions, args: &Doctor) -> Result<Output> {
+pub(crate) fn doctor(reader: &Reader, output: &OutputOptions, args: &Doctor) -> Result<Output> {
     let verbose = output.verbose;
     let mut report = Report::default();
     let rules = if let Some(path) = &args.rules {
@@ -435,14 +435,14 @@ pub(crate) fn doctor(session: &Session, output: &OutputOptions, args: &Doctor) -
     if let Some(ep) = &args.endpoint {
         endpoints.push(ep.to_string());
     } else if endpoints.is_empty() {
-        endpoints = report.discover(session, true)?;
+        endpoints = report.discover(reader, true)?;
     }
     let max = args.max_examples.get()?.expect("default value") as usize;
     let mut datasets = IndexMap::new();
     for ep in &endpoints {
         datasets.insert(
             ep.as_str(),
-            fetch(session, verbose, ep, &rules["endpoints"][ep], &mut report)?,
+            fetch(reader, verbose, ep, &rules["endpoints"][ep], &mut report)?,
         );
     }
     let mut incoming: IndexMap<&str, HashSet<&str>> = IndexMap::new();
@@ -459,7 +459,7 @@ pub(crate) fn doctor(session: &Session, output: &OutputOptions, args: &Doctor) -
         if let Some(ids) = datasets
             .get(to)
             .map(|d| content_ids(&d.records))
-            .or_else(|| fetch_ids(session, verbose, to))
+            .or_else(|| fetch_ids(reader, verbose, to))
         {
             targets.insert(to, ids);
         } else {
@@ -488,7 +488,7 @@ pub(crate) fn doctor(session: &Session, output: &OutputOptions, args: &Doctor) -
         }
         results.push(json!({"endpoint":ep,"totalCount":data.total,"checked":data.records.len(),"findings":findings}));
     }
-    let mut payload = json!({"operation":"content.doctor","serviceDomain":session.service_domain,"checkedAt":checked_at,
+    let mut payload = json!({"operation":"content.doctor","serviceDomain":reader.service_domain(),"checkedAt":checked_at,
         "rulesApplied":!rules.is_null(),"endpoints":results,"summary":{"endpoints":results.len(),"records":records,
         "errors":totals["error"],"warnings":totals["warning"],"infos":totals["info"]}});
     if !report.warnings.is_empty() {

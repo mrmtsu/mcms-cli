@@ -3,9 +3,59 @@ use crate::{
     Error, Output, Result,
     error::{Access, merge},
     schema,
+    values::{ContentId, Endpoint},
 };
 use serde_json::{Value, json};
 use std::fs;
+
+/// A request that the store can answer.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Op<'a> {
+    Apis,
+    Info(&'a Endpoint),
+    List(&'a Endpoint),
+    Get(&'a Endpoint, &'a ContentId),
+    Create(&'a Endpoint),
+    Update(&'a Endpoint, &'a ContentId),
+    Delete(&'a Endpoint, &'a ContentId),
+    Status(&'a Endpoint, &'a ContentId),
+}
+
+impl<'a> Op<'a> {
+    /// The name that a `failures` entry of the store uses for the request.
+    fn name(self) -> &'static str {
+        match self {
+            Self::Apis => "apis",
+            Self::Info(_) => "info",
+            Self::List(_) => "list",
+            Self::Get(..) => "get",
+            Self::Create(_) => "create",
+            Self::Update(..) => "update",
+            Self::Delete(..) => "delete",
+            Self::Status(..) => "status",
+        }
+    }
+
+    fn endpoint(self) -> &'a str {
+        match self {
+            Self::Apis => "",
+            Self::Info(endpoint) | Self::List(endpoint) | Self::Create(endpoint) => endpoint,
+            Self::Get(endpoint, _)
+            | Self::Update(endpoint, _)
+            | Self::Delete(endpoint, _)
+            | Self::Status(endpoint, _) => endpoint,
+        }
+    }
+
+    fn id(self) -> Option<&'a str> {
+        match self {
+            Self::Apis | Self::Info(_) | Self::List(_) | Self::Create(_) => None,
+            Self::Get(_, id) | Self::Update(_, id) | Self::Delete(_, id) | Self::Status(_, id) => {
+                Some(id)
+            }
+        }
+    }
+}
 
 fn load(path: &str, verbose: bool) -> Value {
     let mut store = json!({"nextId":1,"endpoints":{},"schemas":{},"drafts":{},"failures":[]});
@@ -31,17 +81,11 @@ fn save(path: &str, v: &Value) -> Result<()> {
     fs::write(path, serde_json::to_vec_pretty(v)?)?;
     Ok(())
 }
-fn inject(
-    store: &mut Value,
-    path: &str,
-    op: &str,
-    ep: &str,
-    id: Option<&str>,
-    details: &Value,
-) -> Result<()> {
+fn inject(store: &mut Value, path: &str, op: Op, details: &Value) -> Result<()> {
+    let (ep, id) = (op.endpoint(), op.id());
     let failures = store["failures"].as_array_mut().unwrap();
     let Some(index) = failures.iter().position(|f| {
-        f["operation"] == op
+        f["operation"] == op.name()
             && f.get("endpoint").is_none_or(|e| e == ep)
             && f.get("contentId").is_none_or(|i| i.as_str() == id)
     }) else {
@@ -58,12 +102,17 @@ fn inject(
         f["message"]
             .as_str()
             .map(str::to_owned)
-            .unwrap_or_else(|| format!("mock {op} failure")),
+            .unwrap_or_else(|| format!("mock {} failure", op.name())),
         f.get("details").unwrap_or(details).clone(),
-        if op == "get" {
-            Access::Read
-        } else {
-            Access::Write
+        match op {
+            Op::Get(..) => Access::Read,
+            Op::Apis
+            | Op::Info(_)
+            | Op::List(_)
+            | Op::Create(_)
+            | Op::Update(..)
+            | Op::Delete(..)
+            | Op::Status(..) => Access::Write,
         },
     );
     let count = f["times"].as_u64().unwrap_or(1);
@@ -80,26 +129,19 @@ fn object(id: &str, payload: &Value) -> Value {
     merge(&mut v, payload);
     v
 }
-pub fn run(
-    path: &str,
-    op: &str,
-    parts: &[&str],
-    query: &Value,
-    body: &Value,
-    verbose: bool,
-) -> Result<Output> {
+pub fn run(path: &str, op: Op, query: &Value, body: &Value, verbose: bool) -> Result<Output> {
     let mut store = load(path, verbose);
-    let ep = parts.first().copied().unwrap_or_default();
-    let id = parts.get(1).copied();
+    let ep = op.endpoint();
+    let id = op.id();
     let mut details = json!({"endpoint":ep});
     if let Some(id) = id {
         details["contentId"] = json!(id)
     }
-    inject(&mut store, path, op, ep, id, &details)?;
+    inject(&mut store, path, op, &details)?;
     let id = id.unwrap_or_default();
     let records = &store["endpoints"][ep];
     let schema = &store["schemas"][ep];
-    if matches!(op, "create" | "update") {
+    if matches!(op, Op::Create(_) | Op::Update(..)) {
         for f in schema::fields(schema) {
             let Some(k) = f["fieldId"].as_str() else {
                 continue;
@@ -128,7 +170,7 @@ pub fn run(
         }
     }
     let data = match op {
-        "apis" => {
+        Op::Apis => {
             let mut eps: Vec<_> = ["endpoints", "schemas", "drafts"]
                 .into_iter()
                 .flat_map(|k| store[k].as_object().unwrap().keys())
@@ -137,7 +179,7 @@ pub fn run(
             eps.dedup();
             json!({"contents":eps.iter().map(|e|json!({"endpoint":e})).collect::<Vec<_>>(),"totalCount":eps.len()})
         }
-        "info" => {
+        Op::Info(_) => {
             if let Some(status) = schema["__mockErrorStatus"].as_u64() {
                 return Err(Error::http(
                     status as u16,
@@ -177,7 +219,7 @@ pub fn run(
                 json!({"endpoint":ep,"apiFields":fields})
             }
         }
-        "list" => {
+        Op::List(_) => {
             let num = |k: &str, default| {
                 query[k]
                     .as_u64()
@@ -195,7 +237,7 @@ pub fn run(
                 .collect();
             json!({"contents":contents,"totalCount":items.len(),"offset":offset,"limit":limit})
         }
-        "get" => {
+        Op::Get(..) => {
             let record = if let Some(key) = query["draftKey"]
                 .as_str()
                 .map(str::trim)
@@ -211,7 +253,7 @@ pub fn run(
             };
             object(id, record)
         }
-        "create" => {
+        Op::Create(_) => {
             let n = store["nextId"].as_u64().unwrap_or(1);
             let id = format!("mock-created-{n}");
             store["nextId"] = json!(n + 1);
@@ -219,7 +261,7 @@ pub fn run(
             save(path, &store)?;
             object(&id, body)
         }
-        _ => {
+        Op::Update(..) | Op::Status(..) | Op::Delete(..) => {
             if records.get(id).is_none() {
                 return Err(Error::http(
                     404,
@@ -230,17 +272,14 @@ pub fn run(
             }
             let mut data = json!({"id":id});
             let target = &mut store["endpoints"][ep];
-            match op {
-                "update" => merge(&mut target[id], body),
-                "status" => {
-                    target[id]["_status"] = body["status"][0].clone();
-                    data["status"] = body["status"].clone()
-                }
-                "delete" => {
-                    target.as_object_mut().unwrap().shift_remove(id);
-                    data["deleted"] = json!(true)
-                }
-                _ => return Err(Error::invalid("Unsupported mock operation")),
+            if let Op::Update(..) = op {
+                merge(&mut target[id], body)
+            } else if let Op::Status(..) = op {
+                target[id]["_status"] = body["status"][0].clone();
+                data["status"] = body["status"].clone()
+            } else {
+                target.as_object_mut().unwrap().shift_remove(id);
+                data["deleted"] = json!(true)
             }
             save(path, &store)?;
             data

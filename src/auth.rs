@@ -6,21 +6,52 @@ use crate::{
     args::{
         Arguments, ConnectionOptions, Matches, OutputOptions, TransportOptions, flag, required,
     },
+    client::Reader,
     credentials, env,
 };
 use clap::Arg;
 pub(crate) use config::Config;
 use config::{Profile, path};
+use serde::Serialize;
 use serde_json::json;
 use std::{
+    fmt,
     io::{IsTerminal, Read},
     path::PathBuf,
 };
 
+/// The name of a microCMS service, the first label of its host name. It
+/// decides which service receives a request, so it exists only in checked,
+/// lowercase form.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+#[serde(transparent)]
+pub(crate) struct ServiceDomain(String);
+
+impl ServiceDomain {
+    fn parse(value: &str) -> Result<Self> {
+        let name = value.to_lowercase();
+        if !valid_name(&name, 63, b"-") {
+            return Err(Error::invalid(
+                "Invalid service domain format. Expected lowercase letters, numbers, hyphens, max 63 chars, no leading/trailing hyphen.",
+            ).details(json!({"provided":value})));
+        }
+        Ok(Self(name))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ServiceDomain {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// Where the API key was read from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeySource {
-    None,
     Stdin,
     Prompt,
     Env,
@@ -30,9 +61,8 @@ pub(crate) enum KeySource {
 
 impl KeySource {
     /// The source as reported in `apiKeySource`.
-    pub fn category(self) -> &'static str {
+    fn category(self) -> &'static str {
         match self {
-            Self::None => "none",
             Self::Stdin | Self::Prompt => "option",
             Self::Env => "env",
             Self::KeychainProfile | Self::KeychainService => "keychain",
@@ -40,9 +70,8 @@ impl KeySource {
     }
 
     /// The source as reported in `apiKeySourceDetail`.
-    pub fn detail(self) -> &'static str {
+    fn detail(self) -> &'static str {
         match self {
-            Self::None => "none",
             Self::Stdin => "stdin",
             Self::Prompt => "prompt",
             Self::Env => "env",
@@ -50,39 +79,56 @@ impl KeySource {
             Self::KeychainService => "keychain_service",
         }
     }
+}
+
+/// An API key. It cannot be printed, serialized or copied. `expose` is the
+/// only way to its text, for the request header and the credential store.
+pub(crate) struct ApiKey {
+    secret: String,
+    source: KeySource,
+}
+
+impl ApiKey {
+    pub fn expose(&self) -> &str {
+        &self.secret
+    }
 
     /// Whether the key was saved by `auth login`. A saved key belongs to a
     /// real service and is never sent to a local test server.
-    pub fn is_saved(self) -> bool {
-        match self {
-            Self::KeychainProfile | Self::KeychainService => true,
-            Self::None | Self::Stdin | Self::Prompt | Self::Env => false,
+    pub fn is_saved(&self) -> bool {
+        match self.source {
+            KeySource::KeychainProfile | KeySource::KeychainService => true,
+            KeySource::Stdin | KeySource::Prompt | KeySource::Env => false,
         }
     }
 }
 
-/// The resolved service and credentials, with the limits for each request.
-pub(crate) struct Session {
-    pub profile: Option<String>,
-    pub profile_source: &'static str,
-    pub service_domain: Option<String>,
-    pub service_source: &'static str,
-    pub api_key: Option<String>,
-    pub key_source: KeySource,
-    pub transport: TransportOptions,
-    /// Whether retry and credential-store notes may go to standard error.
-    pub diagnostics: bool,
+/// The key's source as reported in `apiKeySource` and `apiKeySourceDetail`.
+fn key_source(key: Option<&ApiKey>) -> (&'static str, &'static str) {
+    key.map_or(("none", "none"), |key| {
+        (key.source.category(), key.source.detail())
+    })
 }
 
+/// The profile and service that a command works on, and where each was
+/// named. It holds no key, so a command that receives only a `Target`
+/// cannot send a request.
+pub(crate) struct Target {
+    pub profile: Option<String>,
+    profile_source: &'static str,
+    pub service_domain: Option<ServiceDomain>,
+    service_source: &'static str,
+}
+
+/// A connection together with the saved configuration it was resolved from.
 pub(crate) struct Resolved {
-    pub session: Session,
+    pub reader: Reader,
     pub config: Config,
 }
 
 /// What a command needs the API key for.
+#[derive(Clone, Copy)]
 pub(crate) enum KeyUse {
-    /// Nothing: the command sends no request, so no key is read.
-    None,
     /// Requests to microCMS.
     Request,
     /// Saving a new key. A key that is already saved does not count.
@@ -124,28 +170,15 @@ fn check_profile(name: &str) -> Result<()> {
     Ok(())
 }
 
-fn service_domain(value: &str) -> Result<String> {
-    let name = value.to_lowercase();
-    if !valid_name(&name, 63, b"-") {
-        return Err(Error::invalid(
-            "Invalid service domain format. Expected lowercase letters, numbers, hyphens, max 63 chars, no leading/trailing hyphen.",
-        ).details(json!({"provided":value})));
-    }
-    Ok(name)
-}
 /// The saved configuration, for commands that only edit profiles.
 pub(crate) fn profiles() -> Result<Config> {
     Config::read()
 }
 
-/// Combines options, environment and saved configuration. Options win over
-/// the environment, which wins over the configuration.
-pub(crate) fn resolve(
-    options: &ConnectionOptions,
-    transport: TransportOptions,
-    output: &OutputOptions,
-    key: KeyUse,
-) -> Result<Resolved> {
+/// Chooses the profile and service. Options win over the environment, which
+/// wins over the saved configuration. `login` may name a profile that does
+/// not exist yet.
+fn select(options: &ConnectionOptions, login: bool) -> Result<(Target, Config)> {
     let config = Config::read()?;
     let explicit_domain = clean(options.service_domain.as_deref());
     let domain_env = env("MICROCMS_SERVICE_DOMAIN");
@@ -164,127 +197,137 @@ pub(crate) fn resolve(
     if let Some(name) = &profile {
         check_profile(name)?;
         if let Some(profile) = config.profiles.get(name) {
-            binding = Some(service_domain(&profile.service_domain)?);
-        } else {
-            match key {
-                // Login creates the profile.
-                KeyUse::Login { .. } => {}
-                KeyUse::None | KeyUse::Request => {
-                    return Err(Error::invalid(format!(
-                        "Profile not found: {name}. Run microcms auth profile list or auth login --profile {name}."
-                    )));
-                }
-            }
+            binding = Some(ServiceDomain::parse(&profile.service_domain)?);
+        } else if !login {
+            return Err(Error::invalid(format!(
+                "Profile not found: {name}. Run microcms auth profile list or auth login --profile {name}."
+            )));
         }
     }
-    let (mut domain, service_source) = choose([
+    let (domain, service_source) = choose([
         ("option", explicit_domain),
         ("env", domain_env),
-        ("profile", binding.clone()),
+        ("profile", binding.as_ref().map(ServiceDomain::to_string)),
         (
             "config",
             config.service_domain.clone().filter(|_| profile.is_none()),
         ),
     ]);
-    if let Some(name) = &domain {
-        let name = service_domain(name)?;
-        if binding.as_ref().is_some_and(|bound| *bound != name) {
-            return Err(Error::invalid(
-                "The selected profile belongs to a different service. Check --profile, --service-domain and MICROCMS_SERVICE_DOMAIN.",
-            ));
-        }
-        domain = Some(name);
-    }
-    let diagnostics = output.diagnostics();
-    let (api_key, key_source) = match key {
-        KeyUse::None => (None, KeySource::None),
-        KeyUse::Request | KeyUse::Login { .. } if options.api_key_stdin => {
-            if std::io::stdin().is_terminal() {
+    let service_domain = match domain {
+        Some(name) => {
+            let name = ServiceDomain::parse(&name)?;
+            if binding.as_ref().is_some_and(|bound| *bound != name) {
                 return Err(Error::invalid(
-                    "--api-key-stdin requires piped stdin input (TTY is not supported)",
+                    "The selected profile belongs to a different service. Check --profile, --service-domain and MICROCMS_SERVICE_DOMAIN.",
                 ));
             }
-            let mut buf = String::new();
-            std::io::stdin().read_to_string(&mut buf)?;
-            let k = clean(Some(&buf)).ok_or_else(|| {
-                Error::invalid("--api-key-stdin was specified but stdin did not contain an API key")
-            })?;
-            (Some(k), KeySource::Stdin)
+            Some(name)
         }
-        KeyUse::Login { prompt: true } => {
-            if !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
-                return Err(Error::invalid("--prompt requires an interactive TTY"));
-            }
-            let k = rpassword::prompt_password("API key: ")
-                .map_err(|_| Error::invalid("Failed to read API key from prompt"))?;
-            (
-                Some(clean(Some(&k)).ok_or_else(|| Error::invalid("No API key was entered"))?),
-                KeySource::Prompt,
-            )
+        None => None,
+    };
+    let target = Target {
+        profile,
+        profile_source,
+        service_domain,
+        service_source,
+    };
+    Ok((target, config))
+}
+
+/// The profile and service for a preview that sends no request. No key is
+/// read, neither from standard input nor from the credential store.
+pub(crate) fn target(options: &ConnectionOptions) -> Result<Target> {
+    select(options, false).map(|(target, _)| target)
+}
+
+/// The profile, service and API key for a command that sends requests or
+/// saves a key.
+pub(crate) fn resolve(
+    options: &ConnectionOptions,
+    transport: TransportOptions,
+    output: &OutputOptions,
+    key: KeyUse,
+) -> Result<Resolved> {
+    let login = match key {
+        KeyUse::Request => false,
+        KeyUse::Login { .. } => true,
+    };
+    let (target, config) = select(options, login)?;
+    let diagnostics = output.diagnostics();
+    let key = if options.api_key_stdin {
+        if std::io::stdin().is_terminal() {
+            return Err(Error::invalid(
+                "--api-key-stdin requires piped stdin input (TTY is not supported)",
+            ));
         }
-        KeyUse::Request | KeyUse::Login { prompt: false } => {
-            if let Some(k) = env("MICROCMS_API_KEY") {
-                (Some(k), KeySource::Env)
-            } else {
-                match key {
-                    KeyUse::Request => saved_key(&config, &profile, &domain, diagnostics),
-                    KeyUse::None | KeyUse::Login { .. } => (None, KeySource::None),
-                }
-            }
+        let mut buf = String::new();
+        std::io::stdin().read_to_string(&mut buf)?;
+        let secret = clean(Some(&buf)).ok_or_else(|| {
+            Error::invalid("--api-key-stdin was specified but stdin did not contain an API key")
+        })?;
+        Some(ApiKey {
+            secret,
+            source: KeySource::Stdin,
+        })
+    } else if let KeyUse::Login { prompt: true } = key {
+        if !std::io::stdin().is_terminal() || !std::io::stderr().is_terminal() {
+            return Err(Error::invalid("--prompt requires an interactive TTY"));
+        }
+        let typed = rpassword::prompt_password("API key: ")
+            .map_err(|_| Error::invalid("Failed to read API key from prompt"))?;
+        let secret = clean(Some(&typed)).ok_or_else(|| Error::invalid("No API key was entered"))?;
+        Some(ApiKey {
+            secret,
+            source: KeySource::Prompt,
+        })
+    } else if let Some(secret) = env("MICROCMS_API_KEY") {
+        Some(ApiKey {
+            secret,
+            source: KeySource::Env,
+        })
+    } else {
+        match key {
+            KeyUse::Request => saved_key(&config, &target, diagnostics),
+            KeyUse::Login { .. } => None,
         }
     };
-    if api_key
-        .as_deref()
-        .is_some_and(|k| k.contains(['\r', '\n', '\0']))
+    if key
+        .as_ref()
+        .is_some_and(|key| key.secret.contains(['\r', '\n', '\0']))
     {
         return Err(Error::invalid("API keys must be a single line."));
     }
     Ok(Resolved {
-        session: Session {
-            profile,
-            profile_source,
-            service_domain: domain,
-            service_source,
-            api_key,
-            key_source,
-            transport,
-            diagnostics,
-        },
+        reader: Reader::new(target, key, transport, diagnostics),
         config,
     })
 }
 
 /// A profile created by `auth login --profile` has its own key. Without a
 /// profile the key belongs to the service.
-fn saved_key(
-    config: &Config,
-    profile: &Option<String>,
-    domain: &Option<String>,
-    diagnostics: bool,
-) -> (Option<String>, KeySource) {
-    let account = match (profile, domain) {
+fn saved_key(config: &Config, target: &Target, diagnostics: bool) -> Option<ApiKey> {
+    let (account, source) = match (&target.profile, &target.service_domain) {
         (Some(p), _) if config.profiles[p].use_profile_key => {
-            Some((format!("profile:{p}"), KeySource::KeychainProfile))
+            (format!("profile:{p}"), KeySource::KeychainProfile)
         }
-        (None, Some(d)) => Some((format!("service:{d}"), KeySource::KeychainService)),
-        _ => None,
+        (None, Some(d)) => (format!("service:{d}"), KeySource::KeychainService),
+        _ => return None,
     };
-    account
-        .and_then(|(account, source)| {
-            credentials::read(&account, diagnostics).map(|key| (Some(key), source))
-        })
-        .unwrap_or((None, KeySource::None))
+    let secret = credentials::read(&account, diagnostics)?;
+    Some(ApiKey { secret, source })
 }
 
 pub(crate) fn doctor(resolved: &Resolved) -> Output {
-    let Resolved { session, config } = resolved;
+    let Resolved { reader, config } = resolved;
+    let target = reader.target();
+    let (source, detail) = key_source(reader.key());
     let mut warnings = vec![];
     let mut tips = vec![];
-    if session.service_domain.is_none() {
+    if target.service_domain.is_none() {
         warnings.push("Service domain is not resolved.");
         tips.push("Set --service-domain, MICROCMS_SERVICE_DOMAIN, or configure a profile.");
     }
-    if session.api_key.is_none() {
+    if reader.key().is_none() {
         warnings.push("API key is not resolved.");
         tips.push("Use auth login, MICROCMS_API_KEY, --api-key-stdin, or --prompt.");
     }
@@ -293,18 +336,20 @@ pub(crate) fn doctor(resolved: &Resolved) -> Output {
         tips.push("Enable the OS credential store (on Linux install secret-tool), or pass the key via --api-key-stdin.");
     }
     Output::new(
-        json!({"resolved":{"profile":{"value":session.profile,"source":session.profile_source},"serviceDomain":{"value":session.service_domain,"source":session.service_source},"apiKey":{"available":session.api_key.is_some(),"source":session.key_source.category(),"sourceDetail":session.key_source.detail()}},
+        json!({"resolved":{"profile":{"value":target.profile,"source":target.profile_source},"serviceDomain":{"value":target.service_domain,"source":target.service_source},"apiKey":{"available":reader.key().is_some(),"source":source,"sourceDetail":detail}},
     "keychain":{"available":credentials::available()},
     "config":{"path":path(),"defaultProfile":config.default_profile,"profileCount":config.profiles.len(),
     "hasServiceDomain":config.service_domain.is_some()},"warnings":warnings,"recommendations":tips}),
     )
 }
 
-pub(crate) fn status(session: &Session) -> Output {
+pub(crate) fn status(reader: &Reader) -> Output {
+    let target = reader.target();
+    let (source, detail) = key_source(reader.key());
     Output::new(
-        json!({"profile":session.profile,"serviceDomain":session.service_domain,
-            "apiKeyAvailable":session.api_key.is_some(),"apiKeySource":session.key_source.category(),
-            "apiKeySourceDetail":session.key_source.detail(),"keychainAvailable":credentials::available()}),
+        json!({"profile":target.profile,"serviceDomain":target.service_domain,
+            "apiKeyAvailable":reader.key().is_some(),"apiKeySource":source,
+            "apiKeySourceDetail":detail,"keychainAvailable":credentials::available()}),
     )
 }
 
@@ -332,24 +377,25 @@ impl Arguments for Login {
 
 pub(crate) fn login(resolved: Resolved) -> Result<Output> {
     let Resolved {
-        session,
+        reader,
         config: mut cfg,
     } = resolved;
-    let domain = session
+    let target = reader.target();
+    let domain = target
         .service_domain
         .as_ref()
         .ok_or_else(|| Error::invalid("Specify a service with --service-domain."))?;
-    let key = session.api_key.as_deref().ok_or_else(|| {
+    let key = reader.key().ok_or_else(|| {
         Error::invalid("Provide a new API key via --prompt, --api-key-stdin or MICROCMS_API_KEY.")
     })?;
-    let account = if let Some(p) = &session.profile {
+    let account = if let Some(p) = &target.profile {
         cfg.profiles
             .entry(p.clone())
-            .or_insert_with(|| Profile::new(domain.clone()))
+            .or_insert_with(|| Profile::new(domain.to_string()))
             .use_profile_key = true;
         format!("profile:{p}")
     } else {
-        cfg.service_domain = Some(domain.clone());
+        cfg.service_domain = Some(domain.to_string());
         format!("service:{domain}")
     };
     if path().is_symlink() || path().parent().is_some_and(|p| p.is_symlink()) {
@@ -357,14 +403,14 @@ pub(crate) fn login(resolved: Resolved) -> Result<Output> {
             "Refusing login through a symbolic link in the config path.",
         ));
     }
-    if !credentials::save(&account, key) {
+    if !credentials::save(&account, key.expose()) {
         return Err(Error::credentials(
             "Could not save the API key. Check the OS credential store or supply MICROCMS_API_KEY for this session.",
         ));
     }
     cfg.save().map_err(|_| Error::io("The key was stored but the configuration could not be saved. Check config permissions, then run auth status."))?;
     Ok(Output::new(
-        json!({"profile":session.profile,"serviceDomain":domain,"apiKeyStored":true}),
+        json!({"profile":target.profile,"serviceDomain":domain,"apiKeyStored":true}),
     ))
 }
 
@@ -412,9 +458,9 @@ pub(crate) fn profile_add(mut cfg: Config, args: &ProfileAdd) -> Result<Output> 
             "Profile {n} already exists. Choose a new name."
         )));
     }
-    let domain = service_domain(args.service_domain.trim())?;
+    let domain = ServiceDomain::parse(args.service_domain.trim())?;
     cfg.profiles
-        .insert(n.to_owned(), Profile::new(domain.clone()));
+        .insert(n.to_owned(), Profile::new(domain.to_string()));
     if args.set_default {
         cfg.default_profile = Some(n.to_owned());
     }

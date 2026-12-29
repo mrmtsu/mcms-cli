@@ -36,11 +36,17 @@ impl Arguments for NoArguments {
     }
 }
 
+/// Proof that the command line said `--execute`. Only the argument parser
+/// can create one, and a connection that changes remote data cannot be
+/// opened without it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Execute(());
+
 /// Whether a command that changes remote data was asked to apply the change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WriteMode {
     Preview,
-    Execute,
+    Execute(Execute),
 }
 
 /// A value restricted to a fixed set of spellings.
@@ -367,7 +373,7 @@ impl<'a> Matches<'a> {
     pub fn write_mode(&self) -> WriteMode {
         self.mark("dry-run");
         if self.flag("execute") {
-            WriteMode::Execute
+            WriteMode::Execute(Execute(()))
         } else {
             WriteMode::Preview
         }

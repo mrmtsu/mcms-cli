@@ -14,7 +14,7 @@ fn expanded<'a>(contents: &[Content<'a>], id: &str) -> Option<Name<'a>> {
 }
 
 fn fetch_names(
-    session: &Session,
+    reader: &Reader,
     ep: &str,
     ids: &[&str],
     field: Option<&str>,
@@ -25,7 +25,7 @@ fn fetch_names(
     let fields = field.map_or_else(|| "id".into(), |f| format!("id,{f}"));
     for chunk in ids.chunks(100) {
         let query = json!({"ids":chunk.join(","),"limit":100,"fields":fields});
-        let data = report.take(client::list_content(session, &name, &query)?);
+        let data = report.take(reader.list_content(&name, &query)?);
         if !data.is_object() {
             continue;
         }
@@ -86,7 +86,7 @@ fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
             Name::Unknown.json()
         };
     }
-    let Source::Live(session) = found.source else {
+    let Source::Live(reader) = found.source else {
         return names;
     };
     if pending.is_empty() {
@@ -96,7 +96,7 @@ fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
         field
     } else {
         let schema = endpoint(ep)
-            .and_then(|name| client::get_api_info(session, &name))
+            .and_then(|name| reader.get_api_info(&name))
             .and_then(|output| Model::new(&[json!({"endpoint":ep,"api":report.take(output)})]));
         match schema {
             Ok(model) => model.label(ep),
@@ -108,7 +108,7 @@ fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
             }
         }
     };
-    match fetch_names(session, ep, &pending, field, report) {
+    match fetch_names(reader, ep, &pending, field, report) {
         Ok(mut fetched) => {
             for id in pending {
                 names[id] = fetched

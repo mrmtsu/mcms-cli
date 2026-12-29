@@ -10,8 +10,8 @@ use crate::{
         Arguments, Matches, WriteMode, WriteOperation, choice, draft_key, endpoint, id, input,
         option,
     },
-    auth::Session,
-    client, read_json, schema,
+    client::{PreviewOrWrite, Reader},
+    read_json, schema,
     values::{ContentId, Endpoint, PublishStatus},
 };
 pub(crate) use batch::{Bulk, Import, bulk, import};
@@ -69,9 +69,9 @@ impl Arguments for Get {
     }
 }
 
-pub(crate) fn get(session: &Session, args: &Get) -> Result<Output> {
+pub(crate) fn get(reader: &Reader, args: &Get) -> Result<Output> {
     let query = read::draft_query(args.draft_key.as_deref());
-    client::get_content(session, &args.endpoint, &args.id, &query)
+    reader.get_content(&args.endpoint, &args.id, &query)
 }
 
 pub(crate) struct MetaGet {
@@ -115,8 +115,8 @@ impl Arguments for Create {
     }
 }
 
-pub(crate) fn create(session: &Session, args: &Create) -> Result<Written> {
-    write_record(session, args.mode, &args.endpoint, None, &args.file)
+pub(crate) fn create(reader: &Reader, args: &Create) -> Result<Written> {
+    write_record(reader, args.mode, &args.endpoint, None, &args.file)
 }
 
 pub(crate) struct Update {
@@ -141,14 +141,14 @@ impl Arguments for Update {
     }
 }
 
-pub(crate) fn update(session: &Session, args: &Update) -> Result<Written> {
+pub(crate) fn update(reader: &Reader, args: &Update) -> Result<Written> {
     let id = Some(&args.id);
-    write_record(session, args.mode, &args.endpoint, id, &args.file)
+    write_record(reader, args.mode, &args.endpoint, id, &args.file)
 }
 
 /// Creates a record, or updates the record `id`.
 fn write_record(
-    session: &Session,
+    reader: &Reader,
     mode: WriteMode,
     endpoint: &Endpoint,
     id: Option<&ContentId>,
@@ -162,7 +162,8 @@ fn write_record(
     // Schema discovery is best effort for normal writes and single-record previews,
     // so content-only credentials keep working without Management API permissions.
     let mut requests = Requests::default();
-    let info = client::get_api_info(session, endpoint)
+    let info = reader
+        .get_api_info(endpoint)
         .map(|output| requests.track(output))
         .unwrap_or_default();
     let mut validation = schema::validate_fields(&payload, &info, id.is_some());
@@ -183,10 +184,11 @@ fn write_record(
         );
     }
     let normalized = schema::normalize_payload(&payload, &info);
-    if mode == WriteMode::Execute {
+    if let WriteMode::Execute(proof) = mode {
+        let writer = reader.writer(proof);
         let output = match id {
-            None => client::create_content(session, mode, endpoint, &normalized),
-            Some(id) => client::update_content(session, mode, endpoint, id, &normalized),
+            None => writer.create_content(endpoint, &normalized),
+            Some(id) => writer.update_content(endpoint, id, &normalized),
         };
         return output.map(Written::Done);
     }
@@ -225,10 +227,11 @@ impl Arguments for Delete {
     }
 }
 
-pub(crate) fn delete(session: &Session, args: &Delete) -> Result<Written> {
+pub(crate) fn delete(access: &PreviewOrWrite, args: &Delete) -> Result<Written> {
     let operation = WriteOperation::ContentDelete;
-    if args.mode == WriteMode::Execute {
-        return client::delete_content(session, args.mode, &args.endpoint, &args.id)
+    if let Some(writer) = access.writer() {
+        return writer
+            .delete_content(&args.endpoint, &args.id)
             .map(Written::Done);
     }
     let data = preview(operation, &args.endpoint, &args.id);
@@ -263,17 +266,12 @@ impl Arguments for StatusSet {
     }
 }
 
-pub(crate) fn set_status(session: &Session, args: &StatusSet) -> Result<Written> {
+pub(crate) fn set_status(access: &PreviewOrWrite, args: &StatusSet) -> Result<Written> {
     let operation = WriteOperation::ContentStatusSet;
-    if args.mode == WriteMode::Execute {
-        return client::patch_content_status(
-            session,
-            args.mode,
-            &args.endpoint,
-            &args.id,
-            args.status,
-        )
-        .map(Written::Done);
+    if let Some(writer) = access.writer() {
+        return writer
+            .patch_content_status(&args.endpoint, &args.id, args.status)
+            .map(Written::Done);
     }
     let mut data = preview(operation, &args.endpoint, &args.id);
     data["status"] = json!(args.status);
@@ -306,17 +304,12 @@ impl Arguments for CreatedBySet {
     }
 }
 
-pub(crate) fn set_created_by(session: &Session, args: &CreatedBySet) -> Result<Written> {
+pub(crate) fn set_created_by(access: &PreviewOrWrite, args: &CreatedBySet) -> Result<Written> {
     let operation = WriteOperation::ContentCreatedBySet;
-    if args.mode == WriteMode::Execute {
-        return client::patch_content_created_by(
-            session,
-            args.mode,
-            &args.endpoint,
-            &args.id,
-            &args.member,
-        )
-        .map(Written::Done);
+    if let Some(writer) = access.writer() {
+        return writer
+            .patch_content_created_by(&args.endpoint, &args.id, &args.member)
+            .map(Written::Done);
     }
     let mut data = preview(operation, &args.endpoint, &args.id);
     data["memberId"] = json!(args.member);

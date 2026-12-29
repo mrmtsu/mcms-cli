@@ -5,7 +5,7 @@ use super::{
 };
 use crate::{
     args::{Arguments, Matches, endpoints, file, output, schema_file},
-    auth::Session,
+    client::Reader,
     values::Endpoint,
 };
 use clap::Arg;
@@ -78,9 +78,9 @@ pub(crate) fn types_generate(source: &Source, args: &TypesGenerate) -> Result<Ou
     let out = &args.out;
     let (schemas, request_id, origin) = match source {
         Source::File(path) => (read_json(path)?, None, "schema_file"),
-        Source::Service(session) => {
+        Source::Service(reader) => {
             let purpose = Purpose::TypesFromFileOrService;
-            let remote = Bundle::fetch(session, purpose, &args.endpoints)?;
+            let remote = Bundle::fetch(reader, purpose, &args.endpoints)?;
             (remote.encode(), remote.request_id, "management_api")
         }
     };
@@ -91,9 +91,9 @@ pub(crate) fn types_generate(source: &Source, args: &TypesGenerate) -> Result<Ou
     ))
 }
 
-pub(crate) fn types_sync(session: &Session, args: &TypesSync) -> Result<Output> {
+pub(crate) fn types_sync(reader: &Reader, args: &TypesSync) -> Result<Output> {
     let out = &args.out;
-    let remote = Bundle::fetch(session, Purpose::TypesFromService, &args.endpoints)?;
+    let remote = Bundle::fetch(reader, Purpose::TypesFromService, &args.endpoints)?;
     let schemas = remote.encode();
     let (count, warnings) = write(out, &schemas)?;
     if let Some(path) = &args.schema_out {

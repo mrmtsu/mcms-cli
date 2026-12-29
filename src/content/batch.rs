@@ -8,8 +8,7 @@ use crate::{
         Arguments, INTERVAL, Matches, Number, OutputOptions, WriteMode, WriteOperation, endpoint,
         flag, input, interval, strict,
     },
-    auth::Session,
-    client,
+    client::{Reader, Writer},
     error::{Kind, Recovery},
     read_json, schema,
     values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
@@ -40,7 +39,7 @@ impl<'a> Batch<'a> {
         let output = self.requests.done(self.operation.describe(data));
         match self.mode {
             WriteMode::Preview => Written::Preview(output),
-            WriteMode::Execute => Written::Done(output),
+            WriteMode::Execute(_) => Written::Done(output),
         }
     }
 
@@ -149,23 +148,19 @@ fn import_items(mut input: Value) -> Result<Vec<Item>> {
 }
 
 fn upsert(
-    session: &Session,
-    mode: WriteMode,
+    writer: &Writer,
     endpoint: &Endpoint,
     id: Option<&ContentId>,
     payload: &Value,
 ) -> Result<(Output, bool)> {
     if let Some(id) = id {
-        match client::update_content(session, mode, endpoint, id, payload) {
+        match writer.update_content(endpoint, id, payload) {
             Ok(output) => return Ok((output, true)),
             Err(e) if e.kind() == Kind::NotFound => {}
             Err(e) => return Err(e),
         }
     }
-    Ok((
-        client::create_content(session, mode, endpoint, payload)?,
-        false,
-    ))
+    Ok((writer.create_content(endpoint, payload)?, false))
 }
 
 fn progress_error(mut err: Error, results: Vec<Value>, total: usize) -> Error {
@@ -214,7 +209,7 @@ impl Arguments for Import {
     }
 }
 
-pub(crate) fn import(session: &Session, output: &OutputOptions, args: &Import) -> Result<Written> {
+pub(crate) fn import(reader: &Reader, output: &OutputOptions, args: &Import) -> Result<Written> {
     let endpoint = &args.endpoint;
     let mut batch = Batch {
         output,
@@ -229,9 +224,7 @@ pub(crate) fn import(session: &Session, output: &OutputOptions, args: &Import) -
     let total = items.len();
     let by_id = args.upsert;
     let mut checks = vec![];
-    let info = batch
-        .requests
-        .track(client::get_api_info(session, endpoint)?);
+    let info = batch.requests.track(reader.get_api_info(endpoint)?);
     for (index, item) in items.iter().enumerate() {
         let action = if by_id && item.source.is_some() {
             "update-or-create"
@@ -257,18 +250,20 @@ pub(crate) fn import(session: &Session, output: &OutputOptions, args: &Import) -
     data["upsert"] = json!(by_id);
     data["intervalMs"] = json!(batch.interval);
     data["strictWarnings"] = json!(batch.strict);
-    if preview {
-        data["checked"] = Value::Array(checks);
-        return Ok(batch.done(data));
-    }
+    let writer = match batch.mode {
+        WriteMode::Preview => {
+            data["checked"] = Value::Array(checks);
+            return Ok(batch.done(data));
+        }
+        WriteMode::Execute(proof) => reader.writer(proof),
+    };
     let mut results = Vec::with_capacity(total);
     let mut updates = 0;
     for (i, item) in items.into_iter().enumerate() {
         let index = i + 1;
         let normalized = schema::normalize_payload(&item.payload, &info);
         let (output, updated) = match upsert(
-            session,
-            batch.mode,
+            &writer,
             endpoint,
             item.source.as_ref().filter(|_| by_id),
             &normalized,
@@ -430,13 +425,14 @@ impl Change {
 
     fn execute(
         &self,
-        session: &Session,
-        mode: WriteMode,
+        reader: &Reader,
+        writer: &Writer,
         schemas: &mut HashMap<String, Value>,
     ) -> Result<Output> {
         let mut normalized = |endpoint: &Endpoint, payload: &Value| {
             let schema = schemas.entry(endpoint.to_string()).or_insert_with(|| {
-                client::get_api_info(session, endpoint)
+                reader
+                    .get_api_info(endpoint)
                     .map(|output| output.data)
                     .unwrap_or_default()
             });
@@ -444,21 +440,19 @@ impl Change {
         };
         match self {
             Self::Create { endpoint, payload } => {
-                client::create_content(session, mode, endpoint, &normalized(endpoint, payload))
+                writer.create_content(endpoint, &normalized(endpoint, payload))
             }
             Self::Update {
                 endpoint,
                 id,
                 payload,
-            } => {
-                client::update_content(session, mode, endpoint, id, &normalized(endpoint, payload))
-            }
-            Self::Delete { endpoint, id } => client::delete_content(session, mode, endpoint, id),
+            } => writer.update_content(endpoint, id, &normalized(endpoint, payload)),
+            Self::Delete { endpoint, id } => writer.delete_content(endpoint, id),
             Self::Status {
                 endpoint,
                 id,
                 status,
-            } => client::patch_content_status(session, mode, endpoint, id, *status),
+            } => writer.patch_content_status(endpoint, id, *status),
         }
     }
 }
@@ -528,7 +522,7 @@ impl Arguments for Bulk {
     }
 }
 
-pub(crate) fn bulk(session: &Session, output: &OutputOptions, args: &Bulk) -> Result<Written> {
+pub(crate) fn bulk(reader: &Reader, output: &OutputOptions, args: &Bulk) -> Result<Written> {
     let mut batch = Batch {
         output,
         operation: WriteOperation::ContentBulk,
@@ -553,9 +547,7 @@ pub(crate) fn bulk(session: &Session, output: &OutputOptions, args: &Bulk) -> Re
             if !schemas.contains_key(endpoint.as_str()) {
                 schemas.insert(
                     endpoint.to_string(),
-                    batch
-                        .requests
-                        .track(client::get_api_info(session, endpoint)?),
+                    batch.requests.track(reader.get_api_info(endpoint)?),
                 );
             }
             checks.push(batch.check(
@@ -578,11 +570,14 @@ pub(crate) fn bulk(session: &Session, output: &OutputOptions, args: &Bulk) -> Re
     data["stopOnError"] = json!(stop);
     data["validatePayload"] = json!(validate);
     data["strictWarnings"] = json!(batch.strict);
-    if preview {
-        data["checked"] = Value::Array(checks);
-        data["operations"] = json!(ops);
-        return Ok(batch.done(data));
-    }
+    let writer = match batch.mode {
+        WriteMode::Preview => {
+            data["checked"] = Value::Array(checks);
+            data["operations"] = json!(ops);
+            return Ok(batch.done(data));
+        }
+        WriteMode::Execute(proof) => reader.writer(proof),
+    };
     let mut results = Vec::with_capacity(total);
     let mut failures = vec![];
     let mut succeeded = 0;
@@ -599,7 +594,7 @@ pub(crate) fn bulk(session: &Session, output: &OutputOptions, args: &Bulk) -> Re
             Some(id) => format!("{action} {endpoint}/{id}"),
             None => format!("{action} {endpoint}"),
         };
-        match op.execute(session, batch.mode, &mut schemas) {
+        match op.execute(reader, &writer, &mut schemas) {
             Ok(output) => {
                 let response = batch.requests.track(output);
                 succeeded += 1;
