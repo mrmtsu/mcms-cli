@@ -21,6 +21,44 @@ impl Sandbox {
         this.save("store.json", &fixture);
         this
     }
+    /// A service with a second list API, `posts`, next to `notes`.
+    fn two_apis() -> Self {
+        Self::with_store(|store| {
+            store["schemas"]["posts"] = json!({"endpoint":"posts","apiType":"list",
+                "apiFields":[{"fieldId":"title","kind":"text","required":true}]});
+            store["endpoints"]["posts"] = json!({
+                "p1":{"title":"first","updatedAt":"2026-03-10T00:00:00.000Z"},
+                "p2":{"title":"second","updatedAt":"2026-03-11T00:00:00.000Z"}});
+        })
+    }
+    /// Changes the remote copy of a record, as an edit in the service would.
+    fn edit_remote(&self, endpoint: &str, id: &str, title: &str) {
+        let mut store = self.read("store.json");
+        let record = &mut store["endpoints"][endpoint][id];
+        record["title"] = json!(title);
+        record["updatedAt"] = json!("2026-12-01T00:00:00.000Z");
+        self.save("store.json", &store);
+    }
+    /// Every file under `dir` with its content, to show that nothing changed.
+    fn files(&self, dir: &str) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+        fn walk(dir: &Path, found: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
+            let Ok(entries) = fs::read_dir(dir) else {
+                return;
+            };
+            for entry in entries {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    walk(&path, found)
+                } else {
+                    found.push((path.clone(), fs::read(&path).unwrap()))
+                }
+            }
+        }
+        let mut found = vec![];
+        walk(&self.dir().join(dir), &mut found);
+        found.sort();
+        found
+    }
     fn dir(&self) -> &Path {
         self.0.path()
     }
@@ -496,5 +534,131 @@ fn an_id_that_matches_no_managed_file_stops_the_command() {
     assert_eq!(
         error["error"]["details"]["unmatchedIds"],
         json!(["c", "b.json"])
+    );
+}
+
+#[test]
+fn a_pull_of_several_apis_writes_nothing_unless_every_api_passes() {
+    // A problem in the API that is fetched last: an ID that cannot be saved,
+    // a failed request, and a response without an ID.
+    let breaks: [fn(&mut Value); 3] = [
+        |store| store["endpoints"]["posts"][" padded"] = json!({"title":"x"}),
+        |store| {
+            store["failures"] =
+                json!([{"operation":"list","endpoint":"posts","status":500,"times":2}])
+        },
+        |store| store["endpoints"]["posts"]["p2"]["id"] = json!(""),
+    ];
+    for broken in breaks {
+        let s = Sandbox::two_apis();
+        s.run(&["pull", "--all", "--out", "managed"], 0);
+        let before = s.files("managed");
+        assert_eq!(before.len(), 8);
+        s.edit_remote("notes", "a", "changed remotely");
+        let mut store = s.read("store.json");
+        broken(&mut store);
+        s.save("store.json", &store);
+        for out in ["managed", "fresh"] {
+            let output = s.invoke(&["pull", "--all", "--out", out]);
+            assert_ne!(output.status.code(), Some(0), "{output:?}");
+            assert!(output.stdout.is_empty());
+        }
+        assert_eq!(s.files("managed"), before);
+        assert!(!s.dir().join("fresh").exists());
+    }
+    // A local edit in the last API protects the files of every API.
+    let s = Sandbox::two_apis();
+    s.run(&["pull", "--all", "--out", "managed"], 0);
+    s.edit_remote("notes", "a", "changed remotely");
+    s.save(
+        "managed/posts/records/p2.json",
+        &json!({"title":"local edit"}),
+    );
+    let before = s.files("managed");
+    s.assert_rejected(
+        &["pull", "--all", "--out", "managed"],
+        "overwrite local changes to posts/p2",
+    );
+    assert_eq!(s.files("managed"), before);
+}
+
+#[test]
+fn a_pull_that_stopped_while_saving_can_be_run_again() {
+    let s = Sandbox::two_apis();
+    s.run(&["pull", "--all", "--out", "managed"], 0);
+    s.edit_remote("posts", "p1", "changed remotely");
+    s.edit_remote("posts", "p2", "also changed");
+    // A record created in the service since the last pull, listed first.
+    let mut store = s.read("store.json");
+    let mut posts = json!({"p0":{"title":"new","updatedAt":"2026-12-02T00:00:00.000Z"}});
+    for (id, record) in store["endpoints"]["posts"].as_object().unwrap() {
+        posts[id] = record.clone();
+    }
+    store["endpoints"]["posts"] = posts;
+    s.save("store.json", &store);
+    let manifest = s.read("managed/posts/_manifest.json");
+    // A directory where a file belongs makes that save fail.
+    let obstacle = |id: &str| s.dir().join(format!("managed/posts/records/{id}.json"));
+    let no_new_work = || {
+        let plan = s.invoke(&["push", "posts", "--dir", "managed"]);
+        let plan: Value = serde_json::from_slice(&[plan.stdout, plan.stderr].concat()).unwrap();
+        let data = plan.get("data").unwrap_or(&plan["error"]["details"]);
+        assert_eq!(data["endpoints"][0]["counts"]["create"], 0, "{plan}");
+        data.clone()
+    };
+
+    // The save stops at p2, after p1 was replaced and before the manifest.
+    fs::remove_file(obstacle("p2")).unwrap();
+    fs::create_dir(obstacle("p2")).unwrap();
+    let output = s.invoke(&["pull", "posts", "--out", "managed"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert_eq!(
+        s.read("managed/posts/records/p1.json")["title"],
+        "changed remotely"
+    );
+    assert_eq!(s.read("managed/posts/_manifest.json"), manifest);
+    // The new record has no file yet, so nothing looks like a record to
+    // create. The replaced file is reported as a conflict.
+    assert!(!obstacle("p0").exists());
+    let plan = no_new_work();
+    assert_eq!(plan["blocked"], true);
+    assert_eq!(plan["hasConflicts"], true);
+    fs::remove_dir(obstacle("p2")).unwrap();
+
+    // The save stops at the new record, after the manifest was saved.
+    fs::create_dir(obstacle("p0")).unwrap();
+    let output = s.invoke(&["pull", "posts", "--out", "managed"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    assert_eq!(s.read("managed/posts/_manifest.json")["totalCount"], 3);
+    let plan = no_new_work();
+    assert_eq!(plan["blocked"], false);
+    assert_eq!(plan["totalRecords"], 2);
+    let clean = s.run(
+        &["verify", "posts", "--dir", "managed", "--only-changed"],
+        0,
+    );
+    assert_eq!(clean["totalRecords"], 0);
+    fs::remove_dir(obstacle("p0")).unwrap();
+
+    // With the obstacles gone, the same pull completes. Files that an
+    // earlier attempt saved are not mistaken for local edits.
+    let pulled = s.run(&["pull", "posts", "--out", "managed"], 0);
+    assert_eq!(pulled["endpoints"][0]["count"], 3);
+    assert_eq!(s.read("managed/posts/records/p0.json")["title"], "new");
+    assert_eq!(
+        s.read("managed/posts/records/p2.json")["title"],
+        "also changed"
+    );
+    let status = s.run(&["sync-status", "posts", "--dir", "managed"], 0);
+    assert_eq!(status["endpoints"][0]["counts"]["in_sync"], 3);
+    // A real local edit is still protected.
+    s.edit_remote("posts", "p1", "changed again");
+    s.save(
+        "managed/posts/records/p1.json",
+        &json!({"title":"local edit"}),
+    );
+    s.assert_rejected(
+        &["pull", "posts", "--out", "managed"],
+        "overwrite local changes to posts/p1",
     );
 }

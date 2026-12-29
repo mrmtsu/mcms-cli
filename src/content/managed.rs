@@ -205,47 +205,57 @@ impl Arguments for Pull {
     }
 }
 
-pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Result<Output> {
-    let out = &args.out;
-    let service = reader.service_domain().unwrap_or_default();
-    let mut requests = Requests::default();
-    let ids = args.records.selectors()?;
-    let full = ids.is_empty();
-    let targets = match &args.scope {
-        Scope::One(endpoint) => vec![endpoint.clone()],
-        Scope::All => {
-            let endpoints = read::all_endpoints(reader, &mut requests)?;
-            read::list_apis_of(reader, &mut requests, endpoints)?.0
-        }
-    };
-    if targets.is_empty() {
-        return Err(Error::invalid("Endpoint is required unless --all is set."));
-    }
-    let mut results = vec![];
-    for name in targets {
-        let paths = Layout::new(out, &name)?;
-        let info = fetch_schema(reader, &name, &mut requests)?;
+/// One endpoint of a pull after all of its checks passed: the files to write.
+///
+/// The records are held as they are saved. The answers of the service are
+/// dropped once they are normalized, so a pull of many endpoints holds one
+/// copy of each record.
+struct Pulled {
+    paths: Layout,
+    schema: Value,
+    /// Records that the manifest of the last pull lists.
+    known: Vec<(ContentId, Value)>,
+    /// Records that this pull adds to the manifest.
+    added: Vec<(ContentId, Value)>,
+    manifest: Manifest,
+    time: String,
+}
+
+impl Pulled {
+    /// Fetches the records of one endpoint and checks them against the local
+    /// files. Nothing is written.
+    fn fetch(
+        reader: &Reader,
+        out: &str,
+        name: &Endpoint,
+        ids: &[ContentId],
+        verbose: bool,
+        requests: &mut Requests,
+    ) -> Result<Self> {
+        let full = ids.is_empty();
+        let service = reader.service_domain().unwrap_or_default();
+        let paths = Layout::new(out, name)?;
+        let schema = fetch_schema(reader, name, requests)?;
         let (existing, locals) = paths.load(service)?;
         let time = now();
-        let records: Vec<_> = if full {
-            let mut page = requests.track(list_all(reader, &name, &json!({}), output.verbose)?);
+        let answers: Vec<Value> = if full {
+            let mut page = requests.track(list_all(reader, name, &json!({}), verbose)?);
             let Value::Array(items) = page["contents"].take() else {
                 unreachable!()
             };
             items
                 .into_iter()
                 .enumerate()
-                .map(|(index, v)| record(v, &name, &format!("list-index-{index}")))
+                .map(|(index, v)| record(v, name, &format!("list-index-{index}")))
                 .collect::<Result<_>>()?
         } else {
             ids.iter()
-                .map(|id| fetch_record(reader, &name, id, &mut requests))
+                .map(|id| fetch_record(reader, name, id, requests))
                 .collect::<Result<_>>()?
         };
-        let count = records.len();
-        let mut incoming: IndexMap<ContentId, &Value> = IndexMap::with_capacity(count);
-        let mut manifest = Manifest::new(&name, service);
-        for item in &records {
+        let mut manifest = Manifest::new(name, service);
+        let mut records: IndexMap<ContentId, Value> = IndexMap::with_capacity(answers.len());
+        for item in answers {
             let id = nonempty(&item["id"]).ok_or_else(|| {
                 Error::api(format!(
                     "Content response did not include id for endpoint: {name}"
@@ -256,17 +266,19 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
                     "Cannot pull a content ID with whitespace around it: {name}/{id:?}"
                 ))
             })?;
-            if incoming.contains_key(&id) {
+            if records.contains_key(&id) {
                 return Err(Error::api(format!("Duplicate content id: {name}/{id}")));
             }
-            incoming.insert(id, item);
+            let normalized = layout::payload(&schema, &item);
+            manifest.upsert(&id, &normalized, &item);
+            records.insert(id, normalized);
         }
         if full {
             // Removing a manifest entry while leaving its record on disk
             // would make the next push recreate the missing remote record.
             for local in &locals {
                 let id = local.id.as_str();
-                if existing.records.contains_key(id) && !incoming.contains_key(id) {
+                if existing.records.contains_key(id) && !records.contains_key(id) {
                     return Err(Error::invalid(format!(
                         "Previously managed record missing from full pull: {name}/{id}. Check content sync-status or pull into a new directory."
                     )));
@@ -274,13 +286,16 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
             }
         }
         for local in &locals {
-            if incoming.contains_key(local.id.as_str())
-                && !local.payload.as_ref().is_some_and(|payload| {
-                    existing
-                        .records
-                        .get(local.id.as_str())
-                        .is_some_and(|entry| entry["sha256"] == layout::hash(payload))
-                })
+            let Some(pulled) = manifest.records.get(local.id.as_str()) else {
+                continue;
+            };
+            // A file may be replaced if it is as the last pull left it, or if
+            // it already holds what this pull writes. The second case lets a
+            // pull that stopped while saving be run again.
+            let hash = local.payload.as_ref().map(layout::hash);
+            let same = |entry: &Value| entry["sha256"].as_str() == hash.as_deref();
+            if hash.is_none()
+                || !(existing.records.get(local.id.as_str()).is_some_and(same) || same(pulled))
             {
                 return Err(Error::invalid(format!(
                     "Pull would overwrite local changes to {name}/{}. Review them or pull into a new directory.",
@@ -288,17 +303,81 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
                 )));
             }
         }
+        let (known, added) = records
+            .into_iter()
+            .partition(|(id, _)| existing.records.contains_key(id.as_str()));
         if !full {
-            manifest.records = existing.records
+            // A pull of selected IDs keeps the entries of all other records.
+            for (id, entry) in existing.records {
+                manifest.records.entry(id).or_insert(entry);
+            }
         }
-        paths.save_schema(&info)?;
-        for (id, item) in &incoming {
-            let normalized = layout::payload(&info, item);
-            paths.save_record(id, &normalized, None)?;
-            manifest.upsert(id, &normalized, item);
+        Ok(Self {
+            paths,
+            schema,
+            known,
+            added,
+            manifest,
+            time,
+        })
+    }
+
+    fn count(&self) -> usize {
+        self.known.len() + self.added.len()
+    }
+
+    /// Writes the files. Saving many files is not atomic, so the order is
+    /// chosen such that a save that stops part-way leaves nothing for a push
+    /// to apply by mistake:
+    ///
+    /// 1. The files of known records. Until the manifest follows, a replaced
+    ///    file differs from its entry and the remote copy is newer than the
+    ///    entry says, so a push reports a conflict.
+    /// 2. The manifest.
+    /// 3. The files of added records. A file without an entry would look
+    ///    like a record to create, so the entry comes first. An entry
+    ///    without a file is ignored.
+    ///
+    /// Running the same pull again finishes the work.
+    fn save(&self) -> Result<()> {
+        self.paths.save_schema(&self.schema)?;
+        for (id, data) in &self.known {
+            self.paths.save_record(id, data, None)?;
         }
-        manifest.save(&paths, &time)?;
-        results.push(json!({"endpoint":name,"count":count,"manifestPath":paths.manifest,"schemaPath":paths.schema,"fullSync":full}));
+        self.manifest.save(&self.paths, &self.time)?;
+        for (id, data) in &self.added {
+            self.paths.save_record(id, data, None)?;
+        }
+        Ok(())
+    }
+}
+
+pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Result<Output> {
+    let out = &args.out;
+    let mut requests = Requests::default();
+    let ids = args.records.selectors()?;
+    let targets = match &args.scope {
+        Scope::One(endpoint) => vec![endpoint.clone()],
+        Scope::All => {
+            let endpoints = read::all_endpoints(reader, &mut requests)?;
+            read::list_apis_of(reader, &mut requests, endpoints)?.0
+        }
+    };
+    if targets.is_empty() {
+        return Err(Error::invalid("Endpoint is required unless --all is set."));
+    }
+    // Every endpoint is fetched and checked before the first file is written.
+    // A problem with a later endpoint must not leave the directory with some
+    // endpoints updated and others not.
+    let pulled = targets
+        .iter()
+        .map(|name| Pulled::fetch(reader, out, name, &ids, output.verbose, &mut requests))
+        .collect::<Result<Vec<_>>>()?;
+    let mut results = vec![];
+    for endpoint in pulled {
+        endpoint.save()?;
+        let paths = &endpoint.paths;
+        results.push(json!({"endpoint":paths.endpoint,"count":endpoint.count(),"manifestPath":paths.manifest,"schemaPath":paths.schema,"fullSync":ids.is_empty()}));
     }
     Ok(requests.done(json!({"operation":"content.pull","format":"managed-json","out":out,"endpointCount":results.len(),"endpoints":results})))
 }

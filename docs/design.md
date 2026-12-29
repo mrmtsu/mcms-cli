@@ -151,6 +151,19 @@ does the command's `Arguments::parse` convert the text to types.
   record `a` must not be changed by a command that names `a.json`. An ID
   that selects no file is an error, so a mistyped ID does not look like a
   run with nothing to do.
+- A pull fetches and checks every endpoint before it writes the first file.
+  A problem with a later endpoint therefore leaves the directory as it was.
+  The price is memory: the records of all endpoints are held, in the form
+  they are saved in, until the checks are done.
+- Saving many files is not atomic, so a pull saves in an order that is safe
+  to interrupt. Files of records that the old manifest lists are replaced
+  first. Until the new manifest follows, such a file differs from its entry
+  and the remote copy is newer than the entry says, so a push stops at the
+  conflict. The manifest comes next, and files of records that are new to it
+  come last: a file without an entry would look like a record to create,
+  while an entry without a file is ignored. A pull accepts a file that
+  already holds what it is about to write, so the same pull can be run again
+  to finish.
 
 ## Deliberately simple
 
