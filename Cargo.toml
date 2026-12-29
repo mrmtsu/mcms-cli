@@ -33,4 +33,4 @@ strip = true
 lto = "thin"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.61", features = ["Win32_Security_Credentials"] }
+windows-sys = { version = "0.101", features = ["Win32_Security_Credentials"] }
