@@ -92,10 +92,9 @@ impl Report {
     }
 
     fn discover(&mut self, ctx: &Ctx, doctor: bool) -> Result<Vec<String>> {
-        let list = client::list_apis(ctx).map_err(|mut err| {
+        let list = client::list_apis(ctx).map_err(|err| {
             let option = if doctor {"[endpoint] or --endpoints"} else {"--endpoints"};
-            err.message = format!("Could not list APIs to discover endpoints: {} Pass {option}, or use an API key with Management API access.",err.message);
-            err
+            err.reword(|cause| format!("Could not list APIs to discover endpoints: {cause} Pass {option}, or use an API key with Management API access."))
         })?;
         let data = self.take(list);
         if doctor {
@@ -158,7 +157,7 @@ impl Dataset {
                 client::list_content(ctx, &name, &json!({"limit":100,"offset":offset,"depth":1}))?;
             let mut data = report.take(page);
             if !data.is_object() {
-                return Err(Error::new("API_ERROR", "unexpected response shape", 1));
+                return Err(Error::api("unexpected response shape"));
             }
             if !data["contents"].is_array() {
                 records.push(data);
@@ -173,7 +172,7 @@ impl Dataset {
                 break;
             }
         }
-        check_record_ids(ep, &records).map_err(|reason| Error::new("API_ERROR", reason, 1))?;
+        check_record_ids(ep, &records).map_err(Error::api)?;
         Ok(Output::with_id(Value::Array(records), report.request_id))
     }
 
@@ -186,7 +185,7 @@ impl Dataset {
             }
             Err(err) => self.unknown.push(Unknown {
                 endpoint: ep.to_owned(),
-                reason: format!("contents: {}", err.message),
+                reason: format!("contents: {}", err.message()),
             }),
         }
     }
@@ -222,7 +221,7 @@ impl Dataset {
                 }
                 Err(err) => data.unknown.push(Unknown {
                     endpoint: ep.clone(),
-                    reason: format!("schema: {}", err.message),
+                    reason: format!("schema: {}", err.message()),
                 }),
             }
         }

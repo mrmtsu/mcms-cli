@@ -1,9 +1,11 @@
 //! Imports and bulk operations validate the full input before any mutation.
 //! Partial results include the completed prefix, never a recommendation to replay it.
 
-use super::{Requests, aggregate_recovery, nonempty, recovery};
+use super::{Requests, nonempty};
 use crate::{
-    Ctx, Error, Output, Result, client, confirm, integer, read_json, schema,
+    Ctx, Error, Output, Result, client, confirm,
+    error::{Kind, Recovery},
+    integer, read_json, schema,
     values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
 };
 use serde_json::{Value, json};
@@ -148,7 +150,7 @@ fn upsert(
     if let Some(id) = id {
         match client::update_content(ctx, endpoint, id, payload) {
             Ok(output) => return Ok((output, true)),
-            Err(e) if e.code == "NOT_FOUND" => {}
+            Err(e) if e.kind() == Kind::NotFound => {}
             Err(e) => return Err(e),
         }
     }
@@ -158,17 +160,12 @@ fn upsert(
 fn progress_error(mut err: Error, results: Vec<Value>, total: usize) -> Error {
     let completed = results.len();
     if completed > 0 {
-        *err.recovery = recovery(
-            "partial",
-            false,
-            "verify-state",
-            format!(
-                "Import stopped after {completed} of {total} records. Inspect details.importProgress, verify which records landed, and resume only with the missing ones; re-running the whole file may duplicate records."
-            ),
-        );
+        err = err.partial(format!(
+            "Import stopped after {completed} of {total} records. Inspect details.importProgress, verify which records landed, and resume only with the missing ones; re-running the whole file may duplicate records."
+        ));
     }
-    err.hide_api_details();
-    err.always(json!({"importProgress":{"completed":completed,"total":total,"results":results}}))
+    err.hide_api_details()
+        .always(json!({"importProgress":{"completed":completed,"total":total,"results":results}}))
 }
 
 pub(super) fn import(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
@@ -498,15 +495,15 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
                 result["data"] = response;
                 batch.progress(format_args!("[{index}/{total}] Succeeded: {label}"));
             }
-            Err(mut e) => {
+            Err(e) => {
                 batch.progress(format_args!(
                     "[{index}/{total}] Failed: {label} ({})",
-                    e.code
+                    e.kind()
                 ));
                 result["status"] = json!("failed");
-                e.hide_api_details();
+                let e = e.hide_api_details();
                 result["error"] = e.to_json(ctx.verbose);
-                failures.push(*e.recovery);
+                failures.push(e.recovery().clone());
                 if stop {
                     batch.progress("Stopped at the first error.")
                 }
@@ -520,30 +517,29 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
     data["succeeded"] = json!(succeeded);
     data["failed"] = json!(failures.len());
     data["skipped"] = json!(total - succeeded - failures.len());
-    if !failures.is_empty() {
-        data["recovery"] = aggregate_recovery(succeeded, &failures)
+    let verdict = (!failures.is_empty()).then(|| Recovery::batch(succeeded, &failures));
+    if let Some(verdict) = &verdict {
+        data["recovery"] = verdict.to_json()
     }
     data["results"] = Value::Array(results);
     let report = confirm("content.bulk", data);
-    if failures.is_empty() {
-        Ok(batch.requests.done(report))
-    } else {
-        let mut error = Error::new(
-            "BULK_FAILED",
+    match verdict {
+        None => Ok(batch.requests.done(report)),
+        Some(verdict) => Err(Error::bulk_failed(
             format!(
                 "{} of {total} operations failed. Inspect the results before resuming.",
                 failures.len()
             ),
-            1,
-        );
-        *error.recovery = report["recovery"].clone();
-        Err(error.always(report))
+            verdict,
+        )
+        .always(report)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Access;
     #[test]
     fn valid_definitions_round_trip() {
         let file = json!({"operations":[
@@ -564,7 +560,7 @@ mod tests {
             {"action":"status","endpoint":"notes","id":"a","status":"draft"}
         ]}))
         .unwrap_err();
-        assert_eq!(err.code, "INVALID_INPUT");
+        assert_eq!(err.kind(), Kind::InvalidInput);
         let details = &err.to_json(false)["details"];
         let paths = details["issues"]
             .as_array()
@@ -606,7 +602,12 @@ mod tests {
     }
     #[test]
     fn progress_keeps_first_failure_uncertain_and_hides_cause() {
-        let e = Error::http(500, "write failed", json!({"marker":"sensitive"}), false);
+        let e = Error::http(
+            500,
+            "write failed",
+            json!({"marker":"sensitive"}),
+            Access::Write,
+        );
         let first = progress_error(e.clone(), vec![], 3).to_json(false);
         assert_eq!(first["outcome"], "unknown");
         assert_eq!(
@@ -614,7 +615,7 @@ mod tests {
             json!({"importProgress":{"completed":0,"total":3,"results":[]}})
         );
         let partial = progress_error(e, vec![json!({"index":1})], 3);
-        assert_eq!(partial.recovery["outcome"], "partial");
+        assert_eq!(partial.to_json(false)["outcome"], "partial");
         assert_eq!(partial.to_json(true)["details"]["marker"], "sensitive");
         assert!(partial.to_json(false)["details"].get("marker").is_none());
     }

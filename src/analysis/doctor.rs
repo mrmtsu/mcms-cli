@@ -144,7 +144,7 @@ fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data
     let name = &endpoint(ep)?;
     match client::get_api_info(ctx, name) {
         Ok(output)=>data.fields=schema::fields(&report.take(output)).to_vec(),
-        Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message)),
+        Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message())),
     }
     let fields = projection(&data.fields, rules);
     let mut last_error = None;
@@ -164,11 +164,7 @@ fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data
     let single = report.take(client::list_content(ctx, name, &json!({}))?);
     if !single.is_object() {
         return Err(last_error.unwrap_or_else(|| {
-            Error::new(
-                "API_ERROR",
-                format!("Failed to fetch contents for endpoint \"{ep}\"."),
-                1,
-            )
+            Error::api(format!("Failed to fetch contents for endpoint \"{ep}\"."))
         }));
     }
     report.warnings.push(format!(
@@ -468,6 +464,7 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Exit;
 
     #[test]
     fn rules_reject_invalid_types() {
@@ -483,7 +480,10 @@ mod tests {
             json!({"endpoints":{"a":{"stale":[{"field":"s","equals":"x","days":-1}]}}}),
             json!({"endpoints":{"a":{"stale":[{"field":"s","equals":"x","days":0,"since":2}]}}}),
         ] {
-            assert_eq!(validate_rules(&rules).unwrap_err().exit_code, 2);
+            assert_eq!(
+                validate_rules(&rules).unwrap_err().exit(),
+                Exit::InvalidInput
+            );
         }
         assert!(
             validate_rules(&json!({"endpoints":{"a":{"requireFields":[],"orphan":false}}})).is_ok()

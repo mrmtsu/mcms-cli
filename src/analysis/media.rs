@@ -101,11 +101,7 @@ fn media_pages(mut fetch: impl FnMut(&Value) -> Result<Value>) -> Result<(Vec<Va
     loop {
         let data = fetch(&query)?;
         if !data.is_object() {
-            return Err(Error::new(
-                "API_ERROR",
-                "Unexpected media list response shape.",
-                2,
-            ));
+            return Err(Error::api_shape("Unexpected media list response shape."));
         }
         let prior = media.len();
         media.extend(
@@ -135,7 +131,7 @@ fn scan_endpoint(
     loop {
         let data = fetch(offset)?;
         if !data.is_object() {
-            return Err(Error::new("API_ERROR", "unexpected response shape", 1));
+            return Err(Error::api("unexpected response shape"));
         }
         let Some(contents) = data["contents"].as_array() else {
             collect(
@@ -215,19 +211,15 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
             }
             Err(e) => {
                 failed.push(ep.as_str());
-                report.warnings.push(format!("Could not scan \"{ep}\" ({}); media without a found reference are reported as unknown, not unreferenced.",e.message));
+                report.warnings.push(format!("Could not scan \"{ep}\" ({}); media without a found reference are reported as unknown, not unreferenced.",e.message()));
             }
         }
     }
     if scanned.is_empty() && !endpoints.is_empty() {
-        return Err(Error::new(
-            "API_ERROR",
-            format!(
-                "Could not scan any endpoint, so media usage cannot be determined. Failed endpoints: {}.",
-                failed.join(", ")
-            ),
-            5,
-        ));
+        return Err(Error::api_unreadable(format!(
+            "Could not scan any endpoint, so media usage cannot be determined. Failed endpoints: {}.",
+            failed.join(", ")
+        )));
     }
     let max = integer("max-examples", ctx.get("max-examples"), Some(0), Some(1000))?.unwrap_or(100)
         as usize;
@@ -246,6 +238,7 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Exit, error::Kind};
     const USED: &str = "https://images.microcms-assets.io/assets/service/photo.png";
     const UNUSED: &str = "https://files.microcms-assets.io/assets/service/file.pdf";
 
@@ -307,7 +300,7 @@ mod tests {
             assert!(calls[1..].iter().all(|q| q == &json!({"token":"next"})));
         }
         let err = media_pages(|_| Ok(Value::Null)).unwrap_err();
-        assert_eq!(err.code, "API_ERROR");
+        assert_eq!(err.kind(), Kind::Api);
     }
 
     #[test]
@@ -332,10 +325,10 @@ mod tests {
             if offset == 0 {
                 Ok(json!({"contents":[{"id":"a"}],"totalCount":2}))
             } else {
-                Err(Error::new("API_ERROR", "late error", 5))
+                Err(Error::api_unreadable("late error"))
             }
         })
         .unwrap_err();
-        assert_eq!(err.exit_code, 5);
+        assert_eq!(err.exit(), Exit::Network);
     }
 }

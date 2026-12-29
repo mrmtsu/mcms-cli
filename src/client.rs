@@ -2,6 +2,7 @@
 //! In particular a dropped POST response is never evidence that it is safe to replay.
 use crate::{
     Ctx, Error, Output, Result, confirm, env,
+    error::Access,
     error::merge,
     integer, mock,
     values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
@@ -115,10 +116,8 @@ fn auth(ctx: &Ctx) -> Result<&str> {
         ));
     }
     ctx.api_key.as_deref().ok_or_else(|| {
-        Error::new(
-            "AUTH_FAILED",
+        Error::credentials(
             "API key is required. Pass --api-key-stdin, set MICROCMS_API_KEY, or run auth login.",
-            3,
         )
     })
 }
@@ -133,7 +132,7 @@ fn http() -> Result<&'static Client> {
                 .build()
         })
         .as_ref()
-        .map_err(|_| Error::new("UNKNOWN_ERROR", "Could not initialize HTTP client", 1))
+        .map_err(|_| Error::internal("Could not initialize HTTP client"))
 }
 fn retry_after(value: &str) -> Option<u64> {
     if let Ok(n) = value.parse::<u64>() {
@@ -176,13 +175,13 @@ fn upload(path: &str) -> Result<Form> {
         .expect("known mime type");
     Ok(Form::new().part("file", file))
 }
-fn network(e: reqwest::Error, ctx: &Ctx, read: bool) -> Error {
+fn network(e: reqwest::Error, ctx: &Ctx, access: Access) -> Error {
     if e.is_timeout() {
-        Error::network(format!("Request timed out after {}ms", ctx.timeout), read)
+        Error::network(format!("Request timed out after {}ms", ctx.timeout), access)
     } else {
         Error::network(
             "Could not complete the API request. Check connectivity and the service domain.",
-            read,
+            access,
         )
     }
 }
@@ -228,6 +227,7 @@ fn request(
         HeaderValue::from_str(key).map_err(|_| Error::invalid("Invalid characters in API key"))?;
     header.set_sensitive(true);
     let read = method == Method::GET;
+    let access = if read { Access::Read } else { Access::Write };
     let attempts = if read { ctx.retry + 1 } else { 1 };
     for attempt in 1..=attempts {
         let mut req = http()?
@@ -243,7 +243,7 @@ fn request(
             }
         }
         let mut retry = None;
-        let mut err = match req.send().map(|res| {
+        let err = match req.send().map(|res| {
             let status = res.status().as_u16();
             let header = |k: &str| {
                 res.headers()
@@ -255,7 +255,7 @@ fn request(
             retry = header("retry-after").as_deref().and_then(retry_after);
             (status, id, res.bytes())
         }) {
-            Ok((_, _, Err(e))) => network(e, ctx, read),
+            Ok((_, _, Err(e))) => network(e, ctx, access),
             Ok((status, id, Ok(bytes))) => {
                 if (200..300).contains(&status) {
                     if status == 204 && !read {
@@ -269,7 +269,7 @@ fn request(
                                 status,
                                 "Expected a JSON object or array from microCMS.",
                                 json!({"status":status,"requestId":id}),
-                                read,
+                                access,
                             )
                         })?;
                     return Ok(Output::with_id(data, id));
@@ -288,12 +288,12 @@ fn request(
                     status,
                     format!("microCMS API request failed with status {status}"),
                     data,
-                    read,
+                    access,
                 )
             }
-            Err(e) => network(e, ctx, read),
+            Err(e) => network(e, ctx, access),
         };
-        if err.retryable && attempt < attempts {
+        if err.retryable() && attempt < attempts {
             let jitter = jiff::Timestamp::now().subsec_nanosecond() as u64 % 100;
             let delay = retry
                 .unwrap_or((250 << (attempt - 1)) + jitter)
@@ -301,27 +301,24 @@ fn request(
             if ctx.verbose && !ctx.json {
                 eprintln!(
                     "[retry] {} on attempt {attempt}/{attempts}, retrying attempt {} in {delay}ms",
-                    err.code,
+                    err.kind(),
                     attempt + 1
                 )
             }
             std::thread::sleep(Duration::from_millis(delay));
             continue;
         }
-        if ctx.verbose && !ctx.json && err.retryable && !read && ctx.retry > 0 {
+        if ctx.verbose && !ctx.json && err.retryable() && !read && ctx.retry > 0 {
             eprintln!(
                 "[retry] skipped for {method}. Verify the remote state before repeating a write."
             )
         }
-        let details = err.details.get_or_insert_with(|| Box::new(json!({})));
-        details["retry"] = json!({"attempts":attempt,"retriesUsed":attempt-1,"maxAttempts":attempts,"policy":{"allowed":read,"reason":if read{"safe_method"}else{"unsafe_method"}}});
-        return Err(err);
+        return Err(err.detail(
+            "retry",
+            json!({"attempts":attempt,"retriesUsed":attempt-1,"maxAttempts":attempts,"policy":{"allowed":read,"reason":if read{"safe_method"}else{"unsafe_method"}}}),
+        ));
     }
-    Err(Error::new(
-        "UNKNOWN_ERROR",
-        "Retry loop terminated unexpectedly",
-        1,
-    ))
+    Err(Error::internal("Retry loop terminated unexpectedly"))
 }
 fn redact(v: &mut Value, key: &str) {
     match v {

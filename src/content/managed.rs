@@ -1,12 +1,11 @@
 //! Pull and push the same managed-json layout. Planning gathers every endpoint
 //! before execution. --force may override stale timestamps only.
 use super::layout::{self, Layout, Local, ManagedName, Manifest};
-use super::{
-    Requests, aggregate_recovery, api_error, content_id, content_ids, list_all, nonempty, read,
-    recovery,
-};
+use super::{Requests, content_id, content_ids, list_all, nonempty, read};
 use crate::{
-    Ctx, Error, Output, Result, client, now, schema,
+    Ctx, Error, Output, Result, client,
+    error::{Kind, Recovery},
+    now, schema,
     values::{ContentId, Endpoint},
 };
 use indexmap::IndexMap;
@@ -85,7 +84,7 @@ fn fetch_schema(ctx: &Ctx, endpoint: &Endpoint, req: &mut Requests) -> Result<Va
 
 fn record(value: Value, endpoint: &str, id: &str) -> Result<Value> {
     if !value.is_object() {
-        return Err(api_error(format!(
+        return Err(Error::api(format!(
             "Managed content requires a JSON object response: {endpoint}/{id}"
         )));
     }
@@ -100,7 +99,7 @@ fn fetch_record(
 ) -> Result<Value> {
     let value = req.track(client::get_content(ctx, endpoint, id, &json!({}))?);
     if value["id"].as_str() != Some(id.as_str()) {
-        return Err(api_error(format!(
+        return Err(Error::api(format!(
             "Response id does not match {endpoint}/{id}. Local files were left unchanged."
         )));
     }
@@ -115,7 +114,7 @@ fn remote(
 ) -> Result<Option<Value>> {
     match fetch_record(ctx, endpoint, id, req) {
         Ok(value) => Ok(Some(value)),
-        Err(e) if e.code == "NOT_FOUND" => Ok(None),
+        Err(e) if e.kind() == Kind::NotFound => Ok(None),
         Err(e) => Err(e),
     }
 }
@@ -175,18 +174,18 @@ pub(super) fn pull(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
         let mut manifest = Manifest::new(&name, ctx.service_domain.as_deref().unwrap_or_default());
         for item in &records {
             let id = nonempty(&item["id"]).ok_or_else(|| {
-                api_error(format!(
+                Error::api(format!(
                     "Content response did not include id for endpoint: {name}"
                 ))
             })?;
             ManagedName::parse(id)?;
             let id = ContentId::parse(id).ok_or_else(|| {
-                api_error(format!(
+                Error::api(format!(
                     "Content response included an id with whitespace around it for endpoint: {name}"
                 ))
             })?;
             if incoming.contains_key(&id) {
-                return Err(api_error(format!("Duplicate content id: {name}/{id}")));
+                return Err(Error::api(format!("Duplicate content id: {name}/{id}")));
             }
             incoming.insert(id, item);
         }
@@ -421,12 +420,12 @@ fn reconcile(
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let id = id.ok_or_else(|| {
-        api_error(format!(
+        Error::api(format!(
             "Create response did not include an id for endpoint: {endpoint}"
         ))
     })?;
     let id = &ContentId::parse(id).ok_or_else(|| {
-        api_error(format!(
+        Error::api(format!(
             "Create response included an id with whitespace around it for endpoint: {endpoint}"
         ))
     })?;
@@ -468,13 +467,15 @@ fn execute_item(ctx: &Ctx, plan: &mut Plan, item: &Item, requests: &mut Requests
     } else {
         Some(local_id.as_str())
     };
-    reconcile(ctx,plan,item,id,requests).map_err(|mut e|{
-        *e.recovery=recovery("partial",false,"verify-state",item.action.recovery_message());
-        e.always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
+    reconcile(ctx, plan, item, id, requests).map_err(|e| {
+        e.partial(item.action.recovery_message()).always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
     })
 }
 
-fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i32) {
+/// Applies the plans in order and stops at the first failed operation. The
+/// report lists what was attempted. The error, if any, is the one to return
+/// for the whole push.
+fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, Option<Error>) {
     let mut results = vec![];
     for action in [Action::Create, Action::Update, Action::Delete] {
         for plan in plans.iter_mut() {
@@ -482,15 +483,20 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
             for item in items.iter().filter(|i| i.action == action) {
                 match execute_item(ctx, plan, item, requests) {
                     Ok(result) => results.push(result),
-                    Err(mut e) => {
+                    Err(e) => {
                         let succeeded = results.len();
-                        e.hide_api_details();
+                        let e = e.hide_api_details();
                         results.push(json!({"endpoint":plan.paths.endpoint,"action":item.action.name(),
                             "id":item.local.id,"file":item.local.file,"status":"failed","error":e.to_json(ctx.verbose)}));
-                        let verdict = aggregate_recovery(succeeded, &[*e.recovery]);
+                        let verdict =
+                            Recovery::batch(succeeded, std::slice::from_ref(e.recovery()));
                         return (
-                            json!({"attempted":results.len(),"succeeded":succeeded,"failed":1,"recovery":verdict,"results":results}),
-                            e.exit_code,
+                            json!({"attempted":results.len(),"succeeded":succeeded,"failed":1,"recovery":verdict.to_json(),"results":results}),
+                            Some(Error::push_failed(
+                                "Push stopped. Review the execution results before resuming.",
+                                &e,
+                                verdict,
+                            )),
                         );
                     }
                 }
@@ -500,7 +506,7 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
     }
     (
         json!({"attempted":results.len(),"succeeded":results.len(),"failed":0,"results":results}),
-        0,
+        None,
     )
 }
 
@@ -548,12 +554,16 @@ pub(super) fn run(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
     let invalid = items.clone().any(|item| !item.ok());
     let conflict = items.clone().any(|item| item.conflict);
     let force = ctx.has("force");
-    let mut exit = if invalid {
-        2
+    let mut failure = if invalid {
+        Some(Error::invalid(
+            "Managed files failed validation. Review the per-record errors.",
+        ))
     } else if conflict && !force {
-        6
+        Some(Error::conflict(
+            "Managed files conflict with remote changes.",
+        ))
     } else {
-        0
+        None
     };
     data["totalRecords"] = json!(items.count());
     data["hasConflicts"] = json!(conflict);
@@ -563,36 +573,22 @@ pub(super) fn run(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
         data["dryRun"] = json!(!ctx.has("execute"));
         data = crate::confirm("content.push", data);
         data["force"] = json!(force);
-        data["blocked"] = json!(exit != 0);
+        data["blocked"] = json!(failure.is_some());
         if ctx.has("execute") {
-            if exit != 0 {
+            if failure.is_some() {
                 data["execution"] = json!({"attempted":0,"succeeded":0,"failed":0,"results":[]});
             } else {
-                let (result, code) = execute(ctx, &mut plans, &mut req);
-                exit = code;
+                let (result, stopped) = execute(ctx, &mut plans, &mut req);
                 data["execution"] = result;
+                failure = stopped;
             }
         }
     }
-    data["hasFailures"] = json!(exit != 0);
-    if exit == 0 {
-        return Ok(req.done(data));
+    data["hasFailures"] = json!(failure.is_some());
+    match failure {
+        None => Ok(req.done(data)),
+        Some(error) => Err(error.always(data)),
     }
-    let mut error = if invalid {
-        Error::invalid("Managed files failed validation. Review the per-record errors.")
-    } else if data["execution"]["recovery"].is_object() {
-        let mut err = Error::new(
-            "PUSH_FAILED",
-            "Push stopped. Review the execution results before resuming.",
-            exit,
-        );
-        *err.recovery = data["execution"]["recovery"].clone();
-        err
-    } else {
-        Error::new("CONFLICT", "Managed files conflict with remote changes.", 6)
-    };
-    error.retryable = false;
-    Err(error.always(data))
 }
 
 #[cfg(test)]
@@ -618,7 +614,7 @@ mod tests {
             assert!(selectors(&ctx).is_err(), "{padded:?}");
         }
         ctx.options.insert("ids".into(), " , ".into());
-        assert!(selectors(&ctx).unwrap_err().message.contains("--ids"));
+        assert!(selectors(&ctx).unwrap_err().message().contains("--ids"));
         ctx.options.insert("id".into(), "n".into());
         assert!(selectors(&ctx).is_err());
     }

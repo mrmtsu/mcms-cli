@@ -93,7 +93,7 @@ fn names(
             Ok(model) => model.label(ep),
             Err(err) => {
                 for id in pending {
-                    report.warnings.push(format!("Could not fetch the schema of \"{ep}\" ({}); the display name of \"{ep}/{id}\" is unknown, not empty.",err.message));
+                    report.warnings.push(format!("Could not fetch the schema of \"{ep}\" ({}); the display name of \"{ep}/{id}\" is unknown, not empty.",err.message()));
                 }
                 return names;
             }
@@ -109,7 +109,7 @@ fn names(
         }
         Err(err) => {
             for id in pending {
-                report.warnings.push(format!("Could not fetch the display name of \"{ep}/{id}\" ({}); it is unknown, not empty.",err.message));
+                report.warnings.push(format!("Could not fetch the display name of \"{ep}/{id}\" ({}); it is unknown, not empty.",err.message()));
             }
         }
     }

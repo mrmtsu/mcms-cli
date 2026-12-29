@@ -247,13 +247,11 @@ pub fn run(ctx: &mut Ctx) -> Result<Output> {
                 ));
             }
             if !credentials::save(&account, key) {
-                return Err(Error::new(
-                    "AUTH_FAILED",
+                return Err(Error::credentials(
                     "Could not save the API key. Check the OS credential store or supply MICROCMS_API_KEY for this session.",
-                    3,
                 ));
             }
-            cfg.save().map_err(|_| Error::new("IO_ERROR", "The key was stored but the configuration could not be saved. Check config permissions, then run auth status.",1))?;
+            cfg.save().map_err(|_| Error::io("The key was stored but the configuration could not be saved. Check config permissions, then run auth status."))?;
             json!({"profile":ctx.profile,"serviceDomain":domain,"apiKeyStored":true})
         }
         "auth profile list" => {

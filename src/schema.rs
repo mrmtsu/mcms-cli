@@ -243,11 +243,11 @@ impl Bundle {
         let types = ctx.path.starts_with("types ");
         let mut request_id = None;
         let mut apis: Vec<(Endpoint, Value)> = if selection.is_empty() {
-            let list = client::list_apis(ctx).map_err(|mut err| {
-                if !types {
-                    err.message = format!("Could not list APIs to discover endpoints: {} This command reads schemas through the Management API. Use an API key with Management API access, or pass --endpoints.",err.message);
+            let list = client::list_apis(ctx).map_err(|err| {
+                if types {
+                    return err;
                 }
-                err
+                err.reword(|cause| format!("Could not list APIs to discover endpoints: {cause} This command reads schemas through the Management API. Use an API key with Management API access, or pass --endpoints."))
             })?;
             request_id = list.request_id;
             api_entries(&list.data)
@@ -271,11 +271,11 @@ impl Bundle {
             )));
         }
         for (endpoint, entry) in &mut apis {
-            let info = client::get_api_info(ctx, endpoint).map_err(|mut err| {
-                if !types {
-                    err.message = format!("Could not fetch the schema for \"{endpoint}\": {} This command needs the schema of every included endpoint. Use an API key with Management API access.", err.message);
+            let info = client::get_api_info(ctx, endpoint).map_err(|err| {
+                if types {
+                    return err;
                 }
-                err
+                err.reword(|cause| format!("Could not fetch the schema for \"{endpoint}\": {cause} This command needs the schema of every included endpoint. Use an API key with Management API access."))
             })?;
             if types {
                 *entry = json!({"endpoint":endpoint});
@@ -328,11 +328,11 @@ fn compare(ctx: &Ctx) -> Result<Output> {
     } else {
         diff::compare(&baseline, &current.encode())
     };
-    let exit_code = i32::from(ctx.has("exit-code") && diff["hasDiff"] == true);
+    let differs = ctx.has("exit-code") && diff["hasDiff"] == true;
     data.as_object_mut()
         .unwrap()
         .extend(diff.as_object().unwrap().clone());
-    Ok(Output::with_id(data, current.request_id).exit(exit_code))
+    Ok(Output::with_id(data, current.request_id).fail_if(differs))
 }
 
 #[cfg(test)]

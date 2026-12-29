@@ -16,7 +16,7 @@ mod schema;
 mod values;
 
 pub use discovery::skill;
-use error::Error;
+use error::{Error, Exit};
 use serde_json::{Value, json};
 use std::{collections::HashMap, sync::LazyLock};
 type Result<T> = std::result::Result<T, Error>;
@@ -58,7 +58,7 @@ impl Ctx {
 struct Output {
     pub data: Value,
     pub request_id: Option<String>,
-    pub exit_code: i32,
+    pub exit: Exit,
 }
 impl Output {
     pub fn new(data: Value) -> Self {
@@ -68,11 +68,15 @@ impl Output {
         Self {
             data,
             request_id,
-            exit_code: 0,
+            exit: Exit::Success,
         }
     }
-    pub fn exit(mut self, code: i32) -> Self {
-        self.exit_code = code;
+    /// Reports success on stdout but exits with a failure status, as
+    /// `--exit-code` asks when a comparison finds differences.
+    pub fn fail_if(mut self, condition: bool) -> Self {
+        if condition {
+            self.exit = Exit::Failure;
+        }
         self
     }
 }
@@ -154,9 +158,9 @@ fn dispatch(ctx: &mut Ctx) -> Result<Output> {
 }
 /// Reject invalid arguments before parsing credentials. The panic from
 /// std::env::args() would include the offending bytes, possibly a key.
-pub fn run_os(argv: Vec<std::ffi::OsString>) -> i32 {
+pub fn run_os(argv: Vec<std::ffi::OsString>) -> std::process::ExitCode {
     let json = argv.iter().any(|s| s == "--json");
-    match argv
+    let exit = match argv
         .into_iter()
         .map(|s| s.into_string())
         .collect::<std::result::Result<_, _>>()
@@ -169,10 +173,11 @@ pub fn run_os(argv: Vec<std::ffi::OsString>) -> i32 {
             },
             Error::invalid("Arguments must be valid UTF-8."),
         ),
-    }
+    };
+    exit.code().into()
 }
 
-fn run(argv: Vec<String>) -> i32 {
+fn run(argv: Vec<String>) -> Exit {
     let mut ctx = Ctx::default();
     match args::parse(&mut ctx, &argv) {
         Ok(Some(status)) => return status,

@@ -1,4 +1,4 @@
-use super::{Requests, SYSTEM_FIELDS, api_error, content_ids};
+use super::{Requests, SYSTEM_FIELDS, content_ids};
 use crate::{
     Ctx, Error, Output, Result, client, integer, now, schema,
     values::{ContentId, Endpoint},
@@ -47,9 +47,16 @@ pub(super) fn list(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
 }
 
 const MAX_PAGES: usize = 10_000;
-const BAD_SHAPE: &str = "--all requires a list response containing `contents` and `totalCount`.";
 
+/// Every page of a list endpoint as one response.
 pub(crate) fn list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Output> {
+    try_list_all(ctx, endpoint, query)?.ok_or_else(|| {
+        Error::api("--all requires a list response containing `contents` and `totalCount`.")
+    })
+}
+
+/// `None` if the endpoint does not answer with a list, as an object API does.
+fn try_list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Option<Output>> {
     let max_items = env::var("MICROCMS_CONTENT_ALL_MAX_ITEMS")
         .ok()
         .map(|s| s.trim().to_owned())
@@ -68,7 +75,7 @@ fn paginate(
     max: usize,
     verbose: bool,
     mut fetch: impl FnMut(&Value) -> Result<Output>,
-) -> Result<Output> {
+) -> Result<Option<Output>> {
     let limit = query["limit"].as_u64().unwrap_or(100);
     let start = query["offset"].as_u64().unwrap_or(0);
     query["limit"] = json!(limit);
@@ -78,16 +85,18 @@ fn paginate(
         let offset = start + merged.len() as u64;
         query["offset"] = json!(offset);
         let mut output = fetch(&query)?;
-        let count = output.data["totalCount"]
-            .as_u64()
-            .ok_or_else(|| api_error(BAD_SHAPE))?;
-        let page = output
+        let Some(count) = output.data["totalCount"].as_u64() else {
+            return Ok(None);
+        };
+        let Some(page) = output
             .data
             .get_mut("contents")
             .and_then(Value::as_array_mut)
-            .ok_or_else(|| api_error(BAD_SHAPE))?;
+        else {
+            return Ok(None);
+        };
         if total.is_some_and(|previous| previous != count) {
-            let err = api_error(
+            let err = Error::api(
                 "--all detected inconsistent `totalCount` between pages. Stop and rerun without --all.",
             );
             return Err(if verbose {
@@ -100,7 +109,7 @@ fn paginate(
         let empty = page.is_empty();
         merged.append(page);
         if merged.len() > max {
-            let err = api_error(format!(
+            let err = Error::api(format!(
                 "--all exceeded safety limit ({max} items). Narrow filters or disable --all."
             ));
             return Err(if verbose {
@@ -112,10 +121,10 @@ fn paginate(
         if empty || merged.len() as u64 >= count {
             let mut data = json!({"contents":null,"totalCount":count,"offset":start,"limit":limit});
             data["contents"] = Value::Array(merged);
-            return Ok(Output::with_id(data, output.request_id));
+            return Ok(Some(Output::with_id(data, output.request_id)));
         }
     }
-    let err = api_error(format!(
+    let err = Error::api(format!(
         "--all stopped after {MAX_PAGES} pages (safety cap). Narrow filters or lower result size."
     ));
     Err(if verbose {
@@ -213,18 +222,11 @@ pub(super) fn export(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
     let (targets, mut skipped) = targets(ctx, &mut requests)?;
     let mut exported = vec![];
     for name in targets {
-        let page = match list_all(ctx, &name, &json!({})) {
-            Ok(output) => requests.track(output),
-            Err(e)
-                if e.code == "API_ERROR"
-                    && e.message
-                        .contains("list response containing `contents` and `totalCount`") =>
-            {
-                skipped.push(json!({"endpoint":name,"reason":"non_list_endpoint"}));
-                continue;
-            }
-            Err(e) => return Err(e),
+        let Some(output) = try_list_all(ctx, &name, &json!({}))? else {
+            skipped.push(json!({"endpoint":name,"reason":"non_list_endpoint"}));
+            continue;
         };
+        let page = requests.track(output);
         let safe: String = name
             .chars()
             .map(|c| {
@@ -303,11 +305,11 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Out
     let published = requests.track(client::get_content(ctx, endpoint, id, &json!({}))?);
     let draft = requests.track(client::get_content(ctx, endpoint, id, &draft_query(ctx))?);
     let before = published.as_object().ok_or_else(|| {
-        api_error("content diff requires published response to be a JSON object.")
+        Error::api("content diff requires published response to be a JSON object.")
     })?;
     let after = draft
         .as_object()
-        .ok_or_else(|| api_error("content diff requires draft response to be a JSON object."))?;
+        .ok_or_else(|| Error::api("content diff requires draft response to be a JSON object."))?;
     let mut keys: IndexSet<_> = before
         .keys()
         .chain(after.keys())
@@ -366,6 +368,7 @@ pub(super) fn diff(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Out
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Kind;
     #[test]
     fn list_all_guards_total_and_limit() {
         let mut pages = [3, 2].into_iter();
@@ -376,15 +379,15 @@ mod tests {
             ))
         });
         let err = result.err().unwrap();
-        assert_eq!(err.code, "API_ERROR");
-        assert_eq!(err.details.unwrap()["previousTotalCount"], 3);
+        assert_eq!(err.kind(), Kind::Api);
+        assert_eq!(err.to_json(false)["details"]["previousTotalCount"], 3);
         let error = paginate("notes", json!({}), 1, false, |_| {
             Ok(Output::new(json!({"contents":[1,2],"totalCount":2})))
         })
         .err()
         .unwrap();
-        assert!(error.message.contains("safety limit"));
-        assert!(error.details.is_none());
+        assert!(error.message().contains("safety limit"));
+        assert!(error.to_json(true).get("details").is_none());
     }
     #[test]
     fn offset_and_early_empty_page() {
@@ -402,7 +405,8 @@ mod tests {
                 ))
             },
         )
-        .unwrap();
+        .unwrap()
+        .expect("a list");
         assert_eq!(
             output.data,
             json!({"contents":[3],"totalCount":3,"offset":2,"limit":2})

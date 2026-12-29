@@ -319,5 +319,5 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
     let b = snapshot::parse(read_json(right)?, right)?;
     let diff = compare(&a, &b, left, right)?;
     let changed = diff["hasDiff"] == true;
-    Ok(Output::new(diff).exit(i32::from(changed && ctx.has("exit-code"))))
+    Ok(Output::new(diff).fail_if(changed && ctx.has("exit-code")))
 }

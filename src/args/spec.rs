@@ -1,7 +1,8 @@
 //! Machine-readable view of the same clap definitions used to parse each invocation.
 use super::cli;
+use crate::Exit;
 use clap::{Arg, Command};
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use std::any::TypeId;
 
 pub(crate) fn spec() -> Value {
@@ -14,13 +15,17 @@ pub(crate) fn spec() -> Value {
         .filter(|a| a.is_global_set())
         .map(|arg| describe(&root, arg))
         .collect();
+    let exit_codes: Map<String, Value> = Exit::ALL
+        .into_iter()
+        .map(|exit| (exit.name().to_owned(), json!(exit.code())))
+        .collect();
     json!({
         "name": root.get_name(),
         "version": root.get_version(),
         "jsonContractVersion": 1,
         "globalOptions": globals,
         "commands": commands,
-        "exitCodes": {"SUCCESS":0, "UNKNOWN":1, "INVALID_INPUT":2, "AUTH":3, "PERMISSION":4, "NETWORK":5, "CONFLICT":6},
+        "exitCodes": exit_codes,
     })
 }
 

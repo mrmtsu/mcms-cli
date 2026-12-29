@@ -1,7 +1,7 @@
 mod commands;
 mod spec;
 
-use crate::{Ctx, Error, Output, Result, output};
+use crate::{Ctx, Error, Exit, Output, Result, output};
 use clap::{
     ArgMatches, Command,
     error::{ContextKind, ErrorKind},
@@ -57,7 +57,7 @@ fn invalid(error: clap::Error) -> Error {
     Error::invalid(message)
 }
 
-pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<i32>> {
+pub(crate) fn parse(ctx: &mut Ctx, argv: &[String]) -> Result<Option<Exit>> {
     // Errors and help can short-circuit clap before it returns ArgMatches.
     let options = argv.iter().take_while(|s| *s != "--");
     ctx.json = options.clone().any(|s| s == "--json");
@@ -196,6 +196,7 @@ fn selected_fields(fields: &str) -> Result<Vec<String>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::error::Kind;
 
     fn input(command: &str) -> Result<Ctx> {
         let mut ctx = Ctx::default();
@@ -269,7 +270,7 @@ mod tests {
             let Some(err) = input(line).err() else {
                 panic!("accepted {line}")
             };
-            assert_eq!(err.code, "INVALID_INPUT", "{line}");
+            assert_eq!(err.kind(), Kind::InvalidInput, "{line}");
         }
     }
 

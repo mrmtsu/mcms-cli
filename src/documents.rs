@@ -1,7 +1,7 @@
 //! Embedded title index from https://document.microcms.io/llms.txt.
 //! Fetch a single article only on request, independently of tenant credentials.
 
-use crate::{Ctx, Error, Result, integer};
+use crate::{Ctx, Error, Result, error::Access, integer};
 use reqwest::{StatusCode, blocking::Client, header, redirect};
 use serde_json::{Value, json};
 use std::{
@@ -58,19 +58,25 @@ impl Document {
             .redirect(redirect::Policy::none())
             .timeout(timeout)
             .build()
-            .map_err(|_| Error::network("Could not initialize the documentation client", true))?;
+            .map_err(|_| {
+                Error::network(
+                    "Could not initialize the documentation client",
+                    Access::Read,
+                )
+            })?;
         let response = client
             .get(self.url())
             .header(header::ACCEPT, "text/markdown")
             .send()
-            .map_err(|_| Error::network("Could not reach document.microcms.io", true))?;
+            .map_err(|_| Error::network("Could not reach document.microcms.io", Access::Read))?;
         let mime = response
             .headers()
             .get(header::CONTENT_TYPE)
             .and_then(|value| value.to_str().ok())
             .unwrap_or_default();
         validate_response(response.status(), mime)?;
-        read_markdown(response).map_err(|message| Error::http(200, message, json!({}), true))
+        read_markdown(response)
+            .map_err(|message| Error::http(200, message, json!({}), Access::Read))
     }
 }
 
@@ -121,7 +127,7 @@ fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
             401 | 403 | 404 => Error::invalid(format!(
                 "{message}. Check whether the page is still public at https://document.microcms.io/."
             )),
-            code => Error::http(code, message, json!({"status":code}), true),
+            code => Error::http(code, message, json!({"status":code}), Access::Read),
         });
     }
     if !content_type
@@ -133,7 +139,7 @@ fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
             200,
             "Expected Markdown from document.microcms.io",
             json!({}),
-            true,
+            Access::Read,
         ));
     }
     Ok(())
@@ -327,7 +333,7 @@ mod tests {
         assert!(
             validate_response(StatusCode::TOO_MANY_REQUESTS, markdown)
                 .unwrap_err()
-                .retryable
+                .retryable()
         );
     }
 
@@ -364,7 +370,8 @@ mod tests {
 
         assert!(
             load(root, page, Mode::Refresh, || Err(Error::network(
-                "failed", true
+                "failed",
+                Access::Read
             )))
             .is_err()
         );

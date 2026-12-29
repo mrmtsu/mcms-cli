@@ -1,4 +1,4 @@
-use crate::{Ctx, Error, Output};
+use crate::{Ctx, Error, Exit, Output};
 use indexmap::IndexSet;
 use serde::Serialize;
 use serde_json::Value;
@@ -37,12 +37,12 @@ struct Failure<'a> {
     meta: Meta<'a>,
 }
 
-pub fn success(ctx: &Ctx, out: &Output) -> i32 {
+pub fn success(ctx: &Ctx, out: &Output) -> Exit {
     let stdout = io::stdout();
     let mut writer = BufWriter::new(stdout.lock());
     match write_success(&mut writer, ctx, out, stdout.is_terminal()).and_then(|_| writer.flush()) {
-        Ok(()) => out.exit_code,
-        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => out.exit_code,
+        Ok(()) => out.exit,
+        Err(e) if e.kind() == io::ErrorKind::BrokenPipe => out.exit,
         Err(e) => failure(ctx, e.into()),
     }
 }
@@ -86,22 +86,21 @@ fn write_success(mut w: impl Write, ctx: &Ctx, out: &Output, terminal: bool) -> 
     writeln!(w)
 }
 
-pub fn failure(ctx: &Ctx, error: Error) -> i32 {
+pub fn failure(ctx: &Ctx, error: Error) -> Exit {
     let mut w = io::stderr().lock();
     let value = error.to_json(ctx.verbose);
     if ctx.json {
-        let request_id = error.details.as_ref().and_then(|d| d["requestId"].as_str());
         let _ = serde_json::to_writer(
             &mut w,
             &Failure {
                 ok: false,
                 error: &value,
-                meta: Meta::new(request_id),
+                meta: Meta::new(error.request_id()),
             },
         );
         let _ = writeln!(w);
     } else {
-        let _ = writeln!(w, "[{}] {}", error.code, error.message);
+        let _ = writeln!(w, "[{}] {}", error.kind(), error.message());
         if let Some(next) = value["nextAction"]["message"].as_str() {
             let _ = writeln!(w, "{next}");
         }
@@ -109,7 +108,7 @@ pub fn failure(ctx: &Ctx, error: Error) -> i32 {
             let _ = writeln!(w, "{d:#}");
         }
     }
-    error.exit_code
+    error.exit()
 }
 
 fn cell(s: &str) -> String {

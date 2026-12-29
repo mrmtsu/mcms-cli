@@ -83,10 +83,6 @@ impl Requests {
     }
 }
 
-fn api_error(message: impl Into<String>) -> Error {
-    Error::new("API_ERROR", message, 1)
-}
-
 fn write_record(ctx: &Ctx, endpoint: &Endpoint, id: Option<&ContentId>) -> Result<Output> {
     let action = if id.is_none() { "create" } else { "update" };
     let file = ctx.get("file").unwrap_or_default();
@@ -158,60 +154,6 @@ fn modify(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Output> {
     Ok(Output::new(confirm(&operation, data)))
 }
 
-fn recovery(outcome: &str, safe: bool, code: &str, message: impl AsRef<str>) -> Value {
-    json!({"outcome":outcome,"safeToRepeat":safe,"nextAction":{"code":code,"message":message.as_ref()}})
-}
-
-// A batch can be unsafe to repeat even if no write landed (for example, 409).
-fn aggregate_recovery(succeeded: usize, failures: &[Value]) -> Value {
-    if succeeded > 0 || failures.iter().any(|f| f["outcome"] == "partial") {
-        return recovery(
-            "partial",
-            false,
-            "verify-state",
-            "Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes.",
-        );
-    }
-    if failures.iter().any(|f| f["outcome"] == "unknown") {
-        return recovery(
-            "unknown",
-            false,
-            "verify-state",
-            "No operation is confirmed to have landed, but at least one outcome is unknown. Verify the current state before repeating the batch.",
-        );
-    }
-    if failures.iter().any(|f| f["safeToRepeat"] != true) {
-        if failures
-            .iter()
-            .any(|f| f["nextAction"]["code"] == "resolve-conflict")
-        {
-            return recovery(
-                "failed",
-                false,
-                "resolve-conflict",
-                "No operation landed, but at least one was rejected with a conflict. Re-read the current state and resolve the conflict before re-running the batch.",
-            );
-        }
-        return recovery(
-            "failed",
-            false,
-            "inspect-details",
-            "No operation landed, but repeating the batch unchanged is not safe. Inspect the per-operation errors before re-running.",
-        );
-    }
-    let outcome = if failures.iter().all(|f| f["outcome"] == "not-started") {
-        "not-started"
-    } else {
-        "failed"
-    };
-    recovery(
-        outcome,
-        true,
-        "inspect-details",
-        "No operation landed. Fix the cause shown in the per-operation errors, then re-run the batch.",
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -240,38 +182,5 @@ mod tests {
         assert_eq!(data["requiresConfirmation"], false);
         assert_eq!(data["riskLevel"], "low");
         assert_eq!(data.get("confirmationReason"), Some(&Value::Null));
-    }
-
-    #[test]
-    fn batch_recovery_precedence() {
-        let rows: Vec<Value> = serde_json::from_str(include_str!(
-            "../tests/fixtures/contracts/batch-recovery.json"
-        ))
-        .unwrap();
-        for row in rows {
-            let errors: Vec<Value> = row["failures"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|failure| {
-                    recovery(
-                        failure["outcome"].as_str().unwrap(),
-                        failure["safeToRepeat"].as_bool().unwrap(),
-                        failure["nextAction"].as_str().unwrap(),
-                        "",
-                    )
-                })
-                .collect();
-            let verdict = aggregate_recovery(row["succeeded"].as_u64().unwrap() as usize, &errors);
-            assert_eq!(verdict["outcome"], row["verdict"]["outcome"], "{row}");
-            assert_eq!(
-                verdict["safeToRepeat"], row["verdict"]["safeToRepeat"],
-                "{row}"
-            );
-            assert_eq!(
-                verdict["nextAction"]["code"], row["verdict"]["nextAction"],
-                "{row}"
-            );
-        }
     }
 }

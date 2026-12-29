@@ -1,5 +1,9 @@
 //! File-backed simulator. Failures are consumed in request order.
-use crate::{Error, Output, Result, error::merge, schema};
+use crate::{
+    Error, Output, Result,
+    error::{Access, merge},
+    schema,
+};
 use serde_json::{Value, json};
 use std::fs;
 
@@ -56,7 +60,11 @@ fn inject(
             .map(str::to_owned)
             .unwrap_or_else(|| format!("mock {op} failure")),
         f.get("details").unwrap_or(details).clone(),
-        op == "get",
+        if op == "get" {
+            Access::Read
+        } else {
+            Access::Write
+        },
     );
     let count = f["times"].as_u64().unwrap_or(1);
     if count > 1 {
@@ -106,7 +114,7 @@ pub fn run(
                     400,
                     "mock select payload must be an array",
                     details,
-                    false,
+                    Access::Write,
                 ));
             };
             if !schema::multiple(f) && a.len() > 1 {
@@ -114,7 +122,7 @@ pub fn run(
                     400,
                     "mock single select payload must contain at most one value",
                     details,
-                    false,
+                    Access::Write,
                 ));
             }
         }
@@ -135,14 +143,19 @@ pub fn run(
                     status as u16,
                     "mock schema error",
                     details,
-                    false,
+                    Access::Write,
                 ));
             }
             if schema.is_object() {
                 schema.clone()
             } else {
                 let Some(items) = records.as_object() else {
-                    return Err(Error::http(404, "mock api not found", details, true));
+                    return Err(Error::http(
+                        404,
+                        "mock api not found",
+                        details,
+                        Access::Read,
+                    ));
                 };
                 let fields: Vec<_> = items
                     .values()
@@ -189,12 +202,12 @@ pub fn run(
                 .filter(|s| !s.is_empty())
             {
                 store["drafts"][ep][id].get(key).ok_or_else(|| {
-                    Error::http(404, "mock draft content not found", details, true)
+                    Error::http(404, "mock draft content not found", details, Access::Read)
                 })?
             } else {
-                records
-                    .get(id)
-                    .ok_or_else(|| Error::http(404, "mock content not found", details, true))?
+                records.get(id).ok_or_else(|| {
+                    Error::http(404, "mock content not found", details, Access::Read)
+                })?
             };
             object(id, record)
         }
@@ -208,7 +221,12 @@ pub fn run(
         }
         _ => {
             if records.get(id).is_none() {
-                return Err(Error::http(404, "mock content not found", details, false));
+                return Err(Error::http(
+                    404,
+                    "mock content not found",
+                    details,
+                    Access::Write,
+                ));
             }
             let mut data = json!({"id":id});
             let target = &mut store["endpoints"][ep];

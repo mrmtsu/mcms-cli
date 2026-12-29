@@ -1,4 +1,5 @@
 use super::*;
+use crate::Exit;
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../../tests/fixtures/analysis/saved.json")).unwrap()
@@ -14,7 +15,7 @@ fn compare(before: &Value, after: &Value) -> Result<Value> {
     }
     ctx.options.insert("exit-code".into(), "true".into());
     let out = diff::run(&ctx)?;
-    assert_eq!(out.exit_code, i32::from(out.data["hasDiff"] == true));
+    assert_eq!(out.exit == Exit::Failure, out.data["hasDiff"] == true);
     Ok(out.data)
 }
 
@@ -26,8 +27,8 @@ fn duplicate_record_ids_must_not_hide_a_change() {
     let mut after = before.clone();
     after["contents"][3]["records"][0]["title"] = json!("changed");
     let error = compare(&before, &after).unwrap_err();
-    assert_eq!(error.exit_code, 2);
-    assert!(error.message.contains("duplicate record id"));
+    assert_eq!(error.exit(), Exit::InvalidInput);
+    assert!(error.message().contains("duplicate record id"));
 }
 
 #[test]
@@ -81,11 +82,11 @@ fn invalid_scope_is_never_treated_as_empty() {
         let mut item = s.clone();
         *item.pointer_mut(path).unwrap() = value;
         let error = snapshot::parse(item, "test.json").err().unwrap();
-        assert_eq!(error.exit_code, 2);
+        assert_eq!(error.exit(), Exit::InvalidInput);
         assert!(
-            error.message.contains(reason) && error.message.contains("test.json"),
+            error.message().contains(reason) && error.message().contains("test.json"),
             "{}",
-            error.message
+            error.message()
         );
     }
     let mut unknown = s;
@@ -97,7 +98,7 @@ fn invalid_scope_is_never_treated_as_empty() {
         snapshot::parse(unknown, "x")
             .err()
             .unwrap()
-            .message
+            .message()
             .contains("unknown but carries contents")
     );
 }
@@ -198,7 +199,7 @@ fn different_services_and_incomplete_scopes() {
     assert!(
         compare(&a, &b)
             .unwrap_err()
-            .message
+            .message()
             .contains("different services")
     );
     b["serviceDomain"] = Value::Null;
