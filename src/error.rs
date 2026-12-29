@@ -489,6 +489,16 @@ impl Error {
         self
     }
 
+    /// A command that only reads remote data stopped while saving its
+    /// result. Local files may be partly written.
+    pub fn local_save_stopped(mut self) -> Self {
+        self.recovery = Recovery::failed(
+            NextAction::Retry,
+            "Remote data is unchanged, but local files may be partly updated. Fix the cause, then run the same command again to finish.",
+        );
+        self
+    }
+
     /// Earlier operations of the same command already changed remote data.
     pub fn partial(mut self, message: impl Into<String>) -> Self {
         self.recovery = Recovery::partial(message);

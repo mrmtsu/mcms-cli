@@ -148,22 +148,32 @@ does the command's `Arguments::parse` convert the text to types.
   Creating an empty one would make existing records look new.
 - `--id` and `--ids` select files by exact content ID. A file name is not
   accepted as a selector, because `a.json` can itself be an ID, and the
-  record `a` must not be changed by a command that names `a.json`. An ID
-  that selects no file is an error, so a mistyped ID does not look like a
-  run with nothing to do.
+  record `a` must not be changed by a command that names `a.json`. A file
+  that waits to be created has no ID yet, so its name without `.json` stands
+  for one. Without an endpoint, an ID selects the file of that ID in every
+  endpoint folder. An ID that selects no file at all is an error, so a
+  mistyped ID does not look like a run with nothing to do.
 - A pull fetches and checks every endpoint before it writes the first file.
   A problem with a later endpoint therefore leaves the directory as it was.
   The price is memory: the records of all endpoints are held, in the form
-  they are saved in, until the checks are done.
+  they are saved in, until the checks are done. Fetching takes time, so the
+  local files are read and checked a second time just before the first
+  write. A file edited while another endpoint was fetched stops the pull.
 - Saving many files is not atomic, so a pull saves in an order that is safe
   to interrupt. Files of records that the old manifest lists are replaced
-  first. Until the new manifest follows, such a file differs from its entry
-  and the remote copy is newer than the entry says, so a push stops at the
-  conflict. The manifest comes next, and files of records that are new to it
-  come last: a file without an entry would look like a record to create,
-  while an entry without a file is ignored. A pull accepts a file that
-  already holds what it is about to write, so the same pull can be run again
-  to finish.
+  first. Until the new manifest follows, such a file differs from its entry.
+  If the record was updated in the service, its remote copy is also newer
+  than the entry says, and a push stops at the conflict. If only the saved
+  form changed (after a schema change), a push would send back the values
+  the service already has. The manifest comes next, and files of records
+  that are new to it come last: a file without an entry would look like a
+  record to create, while an entry without a file is ignored.
+- A save that stops reports which endpoints were saved and that the same
+  pull can be run again. For that, a pull accepts a file of a managed record
+  that already holds what it is about to write. If the record changes in the
+  service once more before the second run, the half-saved file matches
+  neither the manifest nor the new answer, and the pull reports it as a
+  local edit. A file that the manifest does not list is never replaced.
 
 ## Deliberately simple
 

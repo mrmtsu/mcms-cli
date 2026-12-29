@@ -612,6 +612,21 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     fs::create_dir(obstacle("p2")).unwrap();
     let output = s.invoke(&["pull", "posts", "--out", "managed"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
+    // The error says that files changed and that the pull can be repeated.
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    let error = &error["error"];
+    let message = error["message"].as_str().unwrap();
+    assert!(
+        message.starts_with("Pull stopped while saving posts: "),
+        "{message}"
+    );
+    assert_eq!(error["outcome"], "failed");
+    assert_eq!(error["safeToRepeat"], true);
+    assert_eq!(error["nextAction"]["code"], "retry");
+    assert_eq!(
+        error["details"],
+        json!({"savedEndpoints":[],"stoppedAt":"posts","unsavedEndpoints":[]})
+    );
     assert_eq!(
         s.read("managed/posts/records/p1.json")["title"],
         "changed remotely"
@@ -661,4 +676,226 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
         &["pull", "posts", "--out", "managed"],
         "overwrite local changes to posts/p1",
     );
+}
+
+#[test]
+fn a_save_that_stops_between_two_apis_names_what_was_saved() {
+    let s = Sandbox::two_apis();
+    s.run(&["pull", "--all", "--out", "managed"], 0);
+    s.edit_remote("notes", "a", "changed remotely");
+    s.edit_remote("posts", "p1", "changed remotely");
+    let obstacle = s.dir().join("managed/schema/posts.json");
+    fs::remove_file(&obstacle).unwrap();
+    fs::create_dir(&obstacle).unwrap();
+    let output = s.invoke(&["pull", "--all", "--out", "managed"]);
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(
+        error["error"]["details"],
+        json!({"savedEndpoints":["notes"],"stoppedAt":"posts","unsavedEndpoints":[]})
+    );
+    assert_eq!(error["error"]["safeToRepeat"], true);
+    assert_eq!(
+        s.read("managed/notes/records/a.json")["title"],
+        "changed remotely"
+    );
+    assert_eq!(s.read("managed/posts/records/p1.json")["title"], "first");
+    fs::remove_dir(&obstacle).unwrap();
+    s.run(&["pull", "--all", "--out", "managed"], 0);
+    for endpoint in ["notes", "posts"] {
+        let status = s.run(&["sync-status", endpoint, "--dir", "managed"], 0);
+        assert_eq!(status["endpoints"][0]["counts"]["in_sync"], 2, "{endpoint}");
+    }
+}
+
+#[test]
+fn a_pull_never_replaces_a_tombstone_or_a_file_that_the_manifest_does_not_list() {
+    let s = Sandbox::pulled();
+    let rejected = |args: &[&str], message: &str| {
+        let before = s.files("managed");
+        s.assert_rejected(args, message);
+        assert_eq!(s.files("managed"), before);
+    };
+    // A file that the manifest does not list is local work, even if it
+    // holds what the service has under that ID.
+    let mut store = s.read("store.json");
+    store["endpoints"]["notes"]["c"] =
+        json!({"title":"third","updatedAt":"2026-03-12T00:00:00.000Z"});
+    s.save("store.json", &store);
+    for title in ["a draft of my own", "third"] {
+        s.save("managed/notes/records/c.json", &json!({"title":title}));
+        for selection in [&["--id", "c"][..], &[]] {
+            let args = [&["pull", "notes", "--out", "managed"], selection].concat();
+            rejected(&args, "overwrite local changes to notes/c");
+        }
+    }
+    fs::remove_file(s.dir().join("managed/notes/records/c.json")).unwrap();
+    // A record that is marked for deletion is not brought back.
+    fs::create_dir_all(s.dir().join("managed/notes/deletions")).unwrap();
+    fs::rename(
+        s.dir().join("managed/notes/records/a.json"),
+        s.dir().join("managed/notes/deletions/a.json"),
+    )
+    .unwrap();
+    rejected(
+        &["pull", "notes", "--out", "managed"],
+        "overwrite local changes to notes/a",
+    );
+    rejected(
+        &["pull", "notes", "--out", "managed", "--id", "a"],
+        "overwrite local changes to notes/a",
+    );
+    // If the service no longer has that record, a full pull says so.
+    store["endpoints"]["notes"]
+        .as_object_mut()
+        .unwrap()
+        .shift_remove("a");
+    s.save("store.json", &store);
+    rejected(
+        &["pull", "notes", "--out", "managed"],
+        "missing from full pull: notes/a",
+    );
+}
+
+#[test]
+fn a_pull_of_one_id_renews_its_manifest_entry_and_keeps_the_others() {
+    let s = Sandbox::pulled();
+    let before = s.read("managed/notes/_manifest.json");
+    s.edit_remote("notes", "b", "changed remotely");
+    s.run(&["pull", "notes", "--out", "managed", "--id", "b"], 0);
+    let after = s.read("managed/notes/_manifest.json");
+    assert_eq!(after["totalCount"], 2);
+    assert_eq!(after["records"][0], before["records"][0]);
+    assert_eq!(
+        after["records"][1]["remoteUpdatedAt"],
+        "2026-12-01T00:00:00.000Z"
+    );
+    assert_ne!(
+        after["records"][1]["sha256"],
+        before["records"][1]["sha256"]
+    );
+    let status = s.run(&["sync-status", "notes", "--dir", "managed"], 0);
+    assert_eq!(status["endpoints"][0]["counts"]["in_sync"], 2);
+}
+
+#[test]
+fn an_id_has_to_match_in_one_of_the_selected_apis_only() {
+    let s = Sandbox::two_apis();
+    s.run(&["pull", "--all", "--out", "managed"], 0);
+    let records = |args: &[&str]| -> Vec<Value> {
+        let data = s.run(&[&["sync-status", "--dir", "managed"], args].concat(), 0);
+        data["endpoints"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|endpoint| json!(endpoint["records"].as_array().unwrap().len()))
+            .collect()
+    };
+    assert_eq!(records(&["--id", "p1"]), [0, 1]);
+    assert_eq!(records(&["--ids", "a,p1,p2"]), [1, 2]);
+    s.assert_rejected(
+        &["sync-status", "--dir", "managed", "--ids", "a,p1,p3"],
+        "content ID: p3.",
+    );
+    // An ID of another API does not count when the command names one.
+    s.assert_rejected(
+        &["sync-status", "notes", "--dir", "managed", "--id", "p1"],
+        "content ID: p1.",
+    );
+}
+
+/// Pulls every API from a loopback service with the list APIs `notes` and
+/// `posts`. `before_posts` runs when the records of `posts`, which are
+/// fetched last, have been requested and before they are sent.
+fn pull_from_loopback(
+    home: &Path,
+    title: &str,
+    before_posts: &(dyn Fn() + Sync),
+) -> std::process::Output {
+    use std::{
+        io::{BufRead, BufReader, Write},
+        net::TcpListener,
+        sync::atomic::{AtomicBool, Ordering},
+        thread,
+        time::Duration,
+    };
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let origin = format!("http://{}", listener.local_addr().unwrap());
+    listener.set_nonblocking(true).unwrap();
+    let finished = AtomicBool::new(false);
+    let list = |record: Value| json!({"contents":[record],"totalCount":1,"offset":0,"limit":100});
+    thread::scope(|scope| {
+        scope.spawn(|| {
+            while !finished.load(Ordering::Acquire) {
+                let Ok((mut stream, _)) = listener.accept() else {
+                    thread::sleep(Duration::from_millis(1));
+                    continue;
+                };
+                // macOS inherits O_NONBLOCK from the listening socket.
+                stream.set_nonblocking(false).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_secs(4)))
+                    .unwrap();
+                let mut lines = BufReader::new(stream.try_clone().unwrap()).lines();
+                let first = lines.next().unwrap().unwrap();
+                while lines.next().is_some_and(|line| !line.unwrap().is_empty()) {}
+                let target = first.split_whitespace().nth(1).unwrap();
+                let body = match target.split('?').next().unwrap() {
+                    "/api/v1/apis" => {
+                        json!({"contents":[{"endpoint":"notes"},{"endpoint":"posts"}]})
+                    }
+                    "/api/v1/apis/notes" | "/api/v1/apis/posts" => {
+                        json!({"apiType":"list","apiFields":[{"fieldId":"title","kind":"text"}]})
+                    }
+                    "/api/v1/notes" => list(json!({"id":"a","title":title,"updatedAt":title})),
+                    "/api/v1/posts" => {
+                        before_posts();
+                        list(json!({"id":"p1","title":"post","updatedAt":"same"}))
+                    }
+                    other => panic!("unexpected request: {other}"),
+                }
+                .to_string();
+                write!(
+                    stream,
+                    "HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\r\n{body}",
+                    body.len()
+                )
+                .unwrap();
+            }
+        });
+        let output = common::isolated(env!("CARGO_BIN_EXE_microcms"), home)
+            .env("MICROCMS_CONTENT_API_BASE_URL", &origin)
+            .env("MICROCMS_MANAGEMENT_API_BASE_URL", &origin)
+            .env("MICROCMS_SERVICE_DOMAIN", "mock")
+            .env("MICROCMS_API_KEY", "test-only-fake")
+            .args(["content", "pull", "--all", "--out", "managed", "--json"])
+            .output();
+        finished.store(true, Ordering::Release);
+        output.unwrap()
+    })
+}
+
+#[test]
+fn a_file_edited_while_another_api_is_fetched_is_not_replaced() {
+    let home = tempfile::tempdir().unwrap();
+    let pulled = pull_from_loopback(home.path(), "first", &|| {});
+    assert_eq!(pulled.status.code(), Some(0), "{pulled:?}");
+    let record = home.path().join("managed/notes/records/a.json");
+    let manifest = home.path().join("managed/notes/_manifest.json");
+    let before = fs::read(&manifest).unwrap();
+    // The record changes in the service. Its file passed the checks when
+    // `notes` was fetched, and it is edited while `posts` is still on the way.
+    let edited = r#"{"title":"edited during the pull"}"#;
+    let output = pull_from_loopback(home.path(), "second", &|| {
+        fs::write(&record, edited).unwrap()
+    });
+    assert_eq!(output.status.code(), Some(2), "{output:?}");
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    let message = error["error"]["message"].as_str().unwrap();
+    assert!(
+        message.contains("overwrite local changes to notes/a"),
+        "{message}"
+    );
+    assert_eq!(fs::read_to_string(&record).unwrap(), edited);
+    assert_eq!(fs::read(&manifest).unwrap(), before);
 }

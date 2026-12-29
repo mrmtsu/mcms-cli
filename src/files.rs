@@ -16,7 +16,9 @@ pub(crate) fn write(path: &Path, data: impl AsRef<[u8]>) -> Result<()> {
 pub(crate) fn write_json(path: &Path, value: &Value) -> Result<()> {
     replace(path, |file| {
         let mut writer = BufWriter::new(file);
-        serde_json::to_writer_pretty(&mut writer, value)?;
+        // A `Value` always serializes, so a failure here is a failed write
+        // (a full disk, for example) and is reported as one.
+        serde_json::to_writer_pretty(&mut writer, value).map_err(std::io::Error::from)?;
         writer.flush()?;
         Ok(())
     })
