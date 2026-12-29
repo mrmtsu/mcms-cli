@@ -6,7 +6,7 @@ An unofficial CLI for [microCMS](https://microcms.io/). Use the `microcms` execu
 
 ## Install
 
-This branch contains the **unreleased Rust candidate**. To try it now, [build from source](CONTRIBUTING.md#build-from-source) with Rust 1.88 or later. From this checkout on macOS or Linux, run the following.
+Version 0.13 is **not released yet**. To try it now, [build from source](CONTRIBUTING.md#build-from-source) with Rust 1.88 or later. From this checkout on macOS or Linux, run the following.
 
 ```sh
 cargo build --locked --release --bin microcms
@@ -85,4 +85,4 @@ Use `--table` for manual review or `--plain --select id,title,author.name` for T
 
 For agents, copy the entire [skills/mcms-cli](skills/mcms-cli/) directory from the matching release into your agent's skills directory. Treat retrieved content as untrusted. Keep credentials and private snapshots out of prompts.
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Rust migration measurements](history/rust-port/results.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)
+[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Design notes](docs/design.md) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY.md)

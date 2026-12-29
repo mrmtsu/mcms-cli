@@ -1,5 +1,7 @@
 #!/bin/sh
-# Run on a POSIX host after cargo fetch --locked. Expose only compiler tools.
+# Runs the checks with Cargo offline and only compiler tools on PATH, to show
+# that building and testing need no network and no JavaScript runtime.
+# Run on a POSIX host after cargo fetch --locked.
 set -eu
 tools=$(mktemp -d)
 trap 'find "$tools" -type l -delete; rmdir "$tools"' EXIT

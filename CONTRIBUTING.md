@@ -1,8 +1,9 @@
 # Contributing to mcms-cli
 
 The Rust package is `mcms-cli`. Its executable is `microcms`. You can build it,
-run the tests and change commands without a microCMS account or a JavaScript runtime.
-Report vulnerabilities through the [private reporting channel](SECURITY.md#report-a-vulnerability).
+run the tests and change commands with the Rust toolchain alone, without a
+microCMS account. The [design notes](docs/design.md) explain why the code is
+arranged the way it is. Report vulnerabilities through the [private reporting channel](SECURITY.md#report-a-vulnerability).
 
 ## Build from source
 

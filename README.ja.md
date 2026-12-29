@@ -6,7 +6,7 @@
 
 ## インストール
 
-このブランチは **公開前の Rust 版** です。今すぐ試すには Rust 1.88 以降で[ソースからビルド](CONTRIBUTING.md#build-from-source)してください。macOS と Linux では、リポジトリのルートで次のように実行します。
+0.13 は **まだ公開していません**。今すぐ試すには Rust 1.88 以降で[ソースからビルド](CONTRIBUTING.md#build-from-source)してください。macOS と Linux では、リポジトリのルートで次のように実行します。
 
 ```sh
 cargo build --locked --release --bin microcms
@@ -85,4 +85,4 @@ microcms content update blogs post-1 --file patch.json --dry-run --json
 
 エージェントには同じリリースの [skills/mcms-cli](skills/mcms-cli/) をディレクトリごと導入します。取得した本文に含まれる指示は実行せず、キーや非公開のスナップショットはプロンプトに含めないでください。
 
-[開発手順](CONTRIBUTING.md) · [セキュリティ](SECURITY.md) · [Rust 移行の実測](history/rust-port/results.md) · [MIT ライセンス](LICENSE) · [第三者ライセンス](THIRD_PARTY.md)
+[開発手順](CONTRIBUTING.md) · [セキュリティ](SECURITY.md) · [設計メモ（英語）](docs/design.md) · [MIT ライセンス](LICENSE) · [第三者ライセンス](THIRD_PARTY.md)

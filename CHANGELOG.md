@@ -4,11 +4,11 @@
 
 ## Unreleased · 0.13.0-rc.1
 
-The Rust candidate is a breaking change. Keep a copy of your previous executable and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).
+Version 0.13 replaces the npm package with a native executable and is a breaking change. Keep a copy of your previous executable and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).
 
 ### Before upgrading
 
-- Check which `microcms` your shell uses. Future binaries and the matching Agent Skill ship through GitHub Releases. The JavaScript launcher, registry publishing and runtime version matrix have been retired. Previously published packages are unchanged.
+- Check which `microcms` your shell uses. Binaries and the matching Agent Skill ship through GitHub Releases. The CLI is no longer published to npm. Packages published before 0.13 are unchanged.
 - Review `auth profile list` and `auth status`. There is no automatic credential migration. `--api-key` is rejected. Use stdin, a protected environment variable or `auth login --prompt`. Service/profile mismatches fail early. Removing a profile keeps its saved key. Creating a new profile with the same name does not reactivate it.
 - Run `--dry-run --json` first for **every** remote mutation. A bare mutation now previews the change. Set `--execute` only for an authorized write. The two flags conflict. Preview can perform reads. Local operations such as login, file exports and profile edits take effect directly.
 - For an existing managed workspace, keep the original directory, pull to a new empty directory, review and transfer your edits, then preview `content push --only-changed`. The service-bound `managed-json/v2` manifest hashes recursively sorted JSON and rejects v1. Do not copy old manifests. A pull protects locally edited records. `--force` only permits stale timestamps.
@@ -16,10 +16,10 @@ The Rust candidate is a breaking change. Keep a copy of your previous executable
 
 ### Operations and recovery
 
-- One command definition generates parsing, help, spec and shell completions. Use `completion generate` to inspect the script before installation. Static scripts leave endpoint lookup to `completion endpoints`. Back up custom completions before replacing them.
+- Shell completion scripts are static. Use `completion generate` to inspect a script before installation. Endpoint names are looked up only by an explicit `completion endpoints`. Back up custom completions before replacing them.
 - `spec` followed by a command name describes only that command, as in `spec content push --json` or `spec content.push --json`. A name that matches no command fails with the closest names under `error.details.candidates`.
 - The official documentation title index is bundled. Use `docs get --offline` for cached pages and `--refresh` to fetch again. The legacy source selector and external documentation helper have been removed.
 - Content IDs with whitespace before or after them are rejected as invalid input in arguments, input files and managed file names. Separate `--ids` values with commas only.
 - Updates validate supplied fields. Import rejects invalid explicit IDs. `--upsert` may create with a new ID if an update returns 404. Replaying the same file can create duplicates.
 - Inspect `outcome`, `safeToRepeat` and `nextAction` after errors. Reconcile timeouts and partial results using `error.details.importProgress`, `results` or `execution.results` before previewing remaining operations.
-- Schema HTML uses a Rust layout engine. Node positions and paths may change. Reference analysis, snapshots and TypeScript declaration generation remain available.
+- The layout of schema diagrams changed. Node positions and paths may differ from earlier output. Reference analysis, snapshots and TypeScript declaration generation remain available.
