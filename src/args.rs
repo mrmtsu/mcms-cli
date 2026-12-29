@@ -424,7 +424,7 @@ mod tests {
         let transport = invocation.transport;
         assert_eq!(
             (transport.timeout, transport.retry, transport.max_delay),
-            (123, 0, 3000)
+            (123, 0, 10000)
         );
         assert!(output.verbose && !output.json && !list.all);
         let (output, invocation) =

@@ -717,6 +717,8 @@ mod tests {
         assert_eq!(retry_delay(5, None, 0, 3000), 3000);
         assert_eq!(retry_delay(1, Some(1200), 99, 3000), 1200);
         assert_eq!(retry_delay(1, Some(60_000), 0, 3000), 3000);
+        // microCMS asks for 4 seconds after a 429.
+        assert_eq!(retry_delay(1, Some(4000), 0, 10_000), 4000);
         assert_eq!(retry_delay(0, None, 0, 3000), 250);
         assert_eq!(retry_delay(u64::MAX, None, 99, 3000), 3000);
     }

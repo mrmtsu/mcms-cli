@@ -36,7 +36,7 @@ $ microcms --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Remote changes are previews by default. Review --dry-run before using --execute.
@@ -70,7 +70,7 @@ $ microcms auth --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms auth login --help
@@ -92,7 +92,7 @@ $ microcms auth login --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -116,7 +116,7 @@ $ microcms auth status --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms auth profile --help
@@ -144,7 +144,7 @@ $ microcms auth profile --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms auth profile list --help
@@ -165,7 +165,7 @@ $ microcms auth profile list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms auth profile add --help
@@ -190,7 +190,7 @@ $ microcms auth profile add --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -217,7 +217,7 @@ $ microcms auth profile use --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms auth profile remove --help
@@ -241,7 +241,7 @@ $ microcms auth profile remove --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api --help
@@ -269,7 +269,7 @@ $ microcms api --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api list --help
@@ -290,7 +290,7 @@ $ microcms api list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api info --help
@@ -314,7 +314,7 @@ $ microcms api info --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api schema --help
@@ -340,7 +340,7 @@ $ microcms api schema --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api schema inspect --help
@@ -364,7 +364,7 @@ $ microcms api schema inspect --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api schema export --help
@@ -389,7 +389,7 @@ $ microcms api schema export --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms api create --help
@@ -417,7 +417,7 @@ $ microcms api create --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -465,7 +465,7 @@ $ microcms content --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content list --help
@@ -499,7 +499,7 @@ $ microcms content list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -528,7 +528,7 @@ $ microcms content get --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content diff --help
@@ -554,7 +554,7 @@ $ microcms content diff --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content create --help
@@ -581,7 +581,7 @@ $ microcms content create --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -612,7 +612,7 @@ $ microcms content update --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content delete --help
@@ -639,7 +639,7 @@ $ microcms content delete --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content export --help
@@ -666,7 +666,7 @@ $ microcms content export --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content import --help
@@ -696,7 +696,7 @@ $ microcms content import --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content bulk --help
@@ -724,7 +724,7 @@ $ microcms content bulk --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content meta --help
@@ -750,7 +750,7 @@ $ microcms content meta --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content meta list --help
@@ -776,7 +776,7 @@ $ microcms content meta list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content meta get --help
@@ -801,7 +801,7 @@ $ microcms content meta get --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content status --help
@@ -826,7 +826,7 @@ $ microcms content status --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content status set --help
@@ -854,7 +854,7 @@ $ microcms content status set --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content created-by --help
@@ -879,7 +879,7 @@ $ microcms content created-by --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content created-by set --help
@@ -907,7 +907,7 @@ $ microcms content created-by set --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content pull --help
@@ -936,7 +936,7 @@ $ microcms content pull --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content verify --help
@@ -965,7 +965,7 @@ $ microcms content verify --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content sync-status --help
@@ -993,7 +993,7 @@ $ microcms content sync-status --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content push --help
@@ -1025,7 +1025,7 @@ $ microcms content push --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1055,7 +1055,7 @@ $ microcms content doctor --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content snapshot --help
@@ -1084,7 +1084,7 @@ $ microcms content snapshot --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1113,7 +1113,7 @@ $ microcms content snapshot diff --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1143,7 +1143,7 @@ $ microcms content references --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content merge-plan --help
@@ -1173,7 +1173,7 @@ $ microcms content merge-plan --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms content graph --help
@@ -1196,7 +1196,7 @@ $ microcms content graph --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms media --help
@@ -1224,7 +1224,7 @@ $ microcms media --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms media list --help
@@ -1249,7 +1249,7 @@ $ microcms media list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms media unused --help
@@ -1272,7 +1272,7 @@ $ microcms media unused --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms media upload --help
@@ -1298,7 +1298,7 @@ $ microcms media upload --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms media delete --help
@@ -1322,7 +1322,7 @@ $ microcms media delete --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms member --help
@@ -1347,7 +1347,7 @@ $ microcms member --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms member get --help
@@ -1371,7 +1371,7 @@ $ microcms member get --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms schema --help
@@ -1399,7 +1399,7 @@ $ microcms schema --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms schema pull --help
@@ -1424,7 +1424,7 @@ $ microcms schema pull --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms schema diff --help
@@ -1449,7 +1449,7 @@ $ microcms schema diff --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms schema relations --help
@@ -1479,7 +1479,7 @@ $ microcms schema relations --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms schema diagram --help
@@ -1509,7 +1509,7 @@ $ microcms schema diagram --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms types --help
@@ -1535,7 +1535,7 @@ $ microcms types --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms types generate --help
@@ -1559,7 +1559,7 @@ $ microcms types generate --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms types sync --help
@@ -1583,7 +1583,7 @@ $ microcms types sync --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms validate --help
@@ -1609,7 +1609,7 @@ $ microcms validate --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms config --help
@@ -1634,7 +1634,7 @@ $ microcms config --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms config doctor --help
@@ -1655,7 +1655,7 @@ $ microcms config doctor --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms docs --help
@@ -1681,7 +1681,7 @@ $ microcms docs --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms docs list --help
@@ -1704,7 +1704,7 @@ $ microcms docs list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms docs get --help
@@ -1731,7 +1731,7 @@ $ microcms docs get --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1761,7 +1761,7 @@ $ microcms search --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1791,7 +1791,7 @@ $ microcms task --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms task list --help
@@ -1812,7 +1812,7 @@ $ microcms task list --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms task suggest --help
@@ -1837,7 +1837,7 @@ $ microcms task suggest --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms task guide --help
@@ -1861,7 +1861,7 @@ $ microcms task guide --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms spec --help
@@ -1885,7 +1885,7 @@ $ microcms spec --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1916,7 +1916,7 @@ $ microcms completion --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms completion generate --help
@@ -1940,7 +1940,7 @@ $ microcms completion generate --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 1>
 1> Example
@@ -1967,7 +1967,7 @@ $ microcms completion install --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms completion uninstall --help
@@ -1988,7 +1988,7 @@ $ microcms completion uninstall --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details
 
 $ microcms completion endpoints --help
@@ -2009,5 +2009,5 @@ $ microcms completion endpoints --help
 1>       --api-key-stdin            Read the API key from standard input
 1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 1>       --verbose                  Include diagnostic details

@@ -37,7 +37,7 @@ exit 2
 2>       --api-key-stdin            Read the API key from standard input
 2>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 2>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 2>       --verbose                  Include diagnostic details
 2>
 2> Remote changes are previews by default. Review --dry-run before using --execute.
@@ -95,7 +95,7 @@ exit 2
 2>       --api-key-stdin            Read the API key from standard input
 2>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
 2>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
-2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
 2>       --verbose                  Include diagnostic details
 2> Fix the input or options before re-running; repeating unchanged will fail the same way.
 
@@ -479,4 +479,4 @@ exit 0
 
 $ microcms content meta get --help --json
 exit 0
-1> {"ok":true,"data":{"help":"Get metadata by content ID\n\nUsage: microcms content meta get [OPTIONS] <endpoint> <id>\n\nArguments:\n  <endpoint>  API endpoint\n  <id>        Content ID\n\nOptions:\n  -h, --help  Print help\n\nGlobal options:\n      --json                     Emit a JSON envelope for success or failure\n      --plain                    Print tab-separated values (TSV)\n      --table                    Print a table\n      --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name\n      --profile <NAME>           Use this configuration profile\n      --service-domain <DOMAIN>  Use this microCMS service domain\n      --api-key-stdin            Read the API key from standard input\n      --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]\n      --retry <N>                Maximum retries for read requests (0-10) [default: 2]\n      --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]\n      --verbose                  Include diagnostic details\n"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+1> {"ok":true,"data":{"help":"Get metadata by content ID\n\nUsage: microcms content meta get [OPTIONS] <endpoint> <id>\n\nArguments:\n  <endpoint>  API endpoint\n  <id>        Content ID\n\nOptions:\n  -h, --help  Print help\n\nGlobal options:\n      --json                     Emit a JSON envelope for success or failure\n      --plain                    Print tab-separated values (TSV)\n      --table                    Print a table\n      --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name\n      --profile <NAME>           Use this configuration profile\n      --service-domain <DOMAIN>  Use this microCMS service domain\n      --api-key-stdin            Read the API key from standard input\n      --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]\n      --retry <N>                Maximum retries for read requests (0-10) [default: 2]\n      --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]\n      --verbose                  Include diagnostic details\n"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

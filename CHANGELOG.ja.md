@@ -24,4 +24,5 @@
 - `content verify`、`content sync-status`、`content push` の `--id` と `--ids` は、コンテンツ ID の完全一致でレコードを選びます。`post-1.json` のようなファイル名では、レコード `post-1` を選べなくなりました。管理ファイルのない ID を指定するとエラーになり、その ID は `error.details.unmatchedIds` に入ります。push が途中で止まった後は、残りの ID だけを指定してください。
 - 部分更新では指定したフィールドを検証します。インポートで明示した ID が不正なら処理を止めます。`--upsert` でも更新が 404 になると新しい ID で作成するため、再実行で重複することがあります。
 - 失敗時は `outcome`、`safeToRepeat`、`nextAction` を確認してください。タイムアウトや部分成功では `error.details` の `importProgress`、`results`、`execution.results` と現在の状態を照合し、未反映分だけ再プレビューします。
+- レート制限（429）を受けた読み取りは、microCMS が指定した時間を最大 10 秒まで待って再試行します。以前の上限は 3 秒で、待ち切れずに再試行を使い切ることがありました。上限は `--retry-max-delay` で変えられます。
 - スキーマ図の配置が変わりました。ノードや線の位置が以前の出力と異なる場合があります。参照調査、スナップショット、TypeScript 型生成は引き続き使えます。

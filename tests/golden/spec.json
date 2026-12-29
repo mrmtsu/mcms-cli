@@ -74,7 +74,7 @@
         "description": "Maximum retry delay in milliseconds (100-120000)",
         "type": "integer",
         "required": false,
-        "default": 3000
+        "default": 10000
       },
       {
         "name": "--verbose",

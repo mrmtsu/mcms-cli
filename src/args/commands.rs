@@ -53,7 +53,7 @@ pub(super) fn cli() -> Command {
             RETRY_MAX_DELAY,
             "Maximum retry delay in milliseconds (100-120000)",
         )
-        .default_value("3000"),
+        .default_value("10000"),
         flag("verbose", "Include diagnostic details"),
     ];
     let root = group("microcms", "Unofficial microCMS CLI")
