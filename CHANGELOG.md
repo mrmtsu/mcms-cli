@@ -2,13 +2,13 @@
 
 [日本語](CHANGELOG.ja.md) · [0.12.0 and earlier](https://github.com/mrmtsu/mcms-cli/blob/e731cb05217e9088a27fa0724c2b1ec0b4bb80d2/CHANGELOG.md#0120---2026-12-16)
 
-## Unreleased · 0.13.0-rc.1
+## 0.13.0
 
 Version 0.13 replaces the npm package with a native executable and is a breaking change. Keep your previous installation and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).
 
 ### Before upgrading
 
-- Check which `microcms` your shell uses. Binaries and the matching Agent Skill ship through GitHub Releases. The CLI is no longer published to npm. Packages published before 0.13 are unchanged.
+- Check which `microcms` your shell uses. Binaries and the matching Agent Skill ship through GitHub Releases. The CLI is no longer published to npm. Packages published before 0.13 are unchanged. If you stay on 0.12, install its Skill with `npx skills add mrmtsu/mcms-cli#v0.12.0 --skill mcms-cli`. The Skill on `main` describes 0.13, and most 0.12 commands reject its `--execute` flag.
 - Review `auth profile list` and `auth status`. There is no automatic credential migration. `--api-key` is rejected. Use stdin, a protected environment variable or `auth login --prompt`. Service/profile mismatches fail early. Removing a profile keeps its saved key. Creating a new profile with the same name does not reactivate it.
 - Run `--dry-run --json` first for **every** remote mutation. A bare mutation now previews the change. Set `--execute` only for an authorized write. The two flags conflict. Preview can perform reads. Local operations such as login, file exports and profile edits take effect directly.
 - For an existing managed workspace, keep the original directory, pull to a new empty directory, review and transfer your edits, then preview `content push --only-changed`. The service-bound `managed-json/v2` manifest hashes recursively sorted JSON and rejects v1. Do not copy old manifests. A pull protects locally edited records. `--force` only permits stale timestamps.

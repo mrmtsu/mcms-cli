@@ -6,20 +6,19 @@
 
 ## インストール
 
-0.13 は **まだ公開していません**。今すぐ試すには Rust 1.88 以降で[ソースからビルド](CONTRIBUTING.md#build-from-source)してください。macOS と Linux では、リポジトリのルートで次のように実行します。
+[mise](https://mise.jdx.dev/) があれば 1 行で導入できます。Node.js は不要です。
 
 ```sh
-cargo build --locked --release --bin microcms
-export PATH="$PWD/target/release:$PATH"
+mise use -g github:mrmtsu/mcms-cli
 microcms --version
 microcms --help
 ```
 
-ネイティブ版の公開後は、次の順に導入方法を選べます。
+更新には `mise upgrade --global github:mrmtsu/mcms-cli` を使います。[バージョン固定と削除](distribution/README.ja.md#mise)も参照してください。
 
-1. [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) から OS と CPU に合うアーカイブをダウンロードし、[来歴と SHA-256 を検証](distribution/README.ja.md#ダウンロードと検証)してから展開します。`microcms` または `microcms.exe` を PATH の通った場所に置きます。macOS と Linux は ARM64 と x86-64、Windows は x86-64 に対応します。
-2. 安定版の公開後は `mise use -g github:mrmtsu/mcms-cli` で導入し、`mise which microcms` で実体を確認できます。更新には `mise upgrade --global github:mrmtsu/mcms-cli` を使います。[バージョン固定と削除](distribution/README.ja.md#mise)も参照してください。
-3. [Homebrew の Formula](distribution/README.ja.md#homebrew) は検証済みアーカイブから生成します。別リポジトリの Tap は未公開です。
+mise を使わない場合は、[GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) から OS と CPU に合うアーカイブをダウンロードし、[来歴と SHA-256 を検証](distribution/README.ja.md#ダウンロードと検証)してから展開します。`microcms` または `microcms.exe` を PATH の通った場所に置きます。macOS と Linux は ARM64 と x86-64、Windows は x86-64 に対応します。[ソースからビルド](CONTRIBUTING.md#build-from-source)することもできます。[Homebrew の Tap](distribution/README.ja.md#homebrew) は未公開です。
+
+0.12 までは npm パッケージでした。0.13 以降は npm に公開しません。スクリプトが 0.13 で動くことを確認したら、`npm uninstall -g @mrmtsu/mcms-cli` で以前の版を削除してください。
 
 以前の実行ファイルがある場合は PATH の優先順位を確認してください。既存スクリプトや管理ディレクトリを使う前に[破壊的変更](CHANGELOG.ja.md)を確認してください。
 

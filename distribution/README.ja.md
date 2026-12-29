@@ -3,8 +3,7 @@
 [English](README.md) · [プロジェクトの README](../README.ja.md)
 
 正式な配布先は [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) です。
-以下のダウンロード手順はネイティブ版公開後に利用できます。対象タグの添付ファイルを
-確認してください。公開前は[手元でビルド](../CONTRIBUTING.md)できます。
+ネイティブ版のアーカイブは 0.13.0 から配布しています。
 実行に必要なファイルは `microcms`（Windows では `microcms.exe`）だけです。
 
 ## ダウンロードと検証

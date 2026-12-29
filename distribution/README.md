@@ -3,9 +3,8 @@
 [日本語](README.ja.md) · [Project README](../README.md)
 
 The primary distribution channel is [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases).
-The download instructions apply once a native release exists. Check the assets on the
-selected tag. Until then, [build locally](../CONTRIBUTING.md). Only `microcms`
-(`microcms.exe` on Windows) is required at runtime.
+Native archives are available from 0.13.0. Only `microcms` (`microcms.exe` on Windows)
+is required at runtime.
 
 ## Download and verify
 

@@ -6,20 +6,19 @@ An unofficial CLI for [microCMS](https://microcms.io/). Use the `microcms` execu
 
 ## Install
 
-Version 0.13 is **not released yet**. To try it now, [build from source](CONTRIBUTING.md#build-from-source) with Rust 1.88 or later. From this checkout on macOS or Linux, run the following.
+With [mise](https://mise.jdx.dev/), one command installs the CLI. Node.js is not required.
 
 ```sh
-cargo build --locked --release --bin microcms
-export PATH="$PWD/target/release:$PATH"
+mise use -g github:mrmtsu/mcms-cli
 microcms --version
 microcms --help
 ```
 
-For a published native version, use one of these channels in order of availability.
+Update with `mise upgrade --global github:mrmtsu/mcms-cli`. See [pinning and removal](distribution/README.md#mise).
 
-1. Download the matching archive from [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases). [Check its attestation and SHA-256](distribution/README.md#download-and-verify) before extracting. Put `microcms` or `microcms.exe` on `PATH`. Targets include macOS and Linux on ARM64 and x86-64, and Windows on x86-64.
-2. Once a stable native release exists, run `mise use -g github:mrmtsu/mcms-cli` and check `mise which microcms`. Use `mise upgrade --global github:mrmtsu/mcms-cli` to update. See [pinning and removal](distribution/README.md#mise).
-3. A [Homebrew formula](distribution/README.md#homebrew) is generated from verified archives. The separate tap is pending.
+To install without mise, download the archive for your OS and CPU from [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases). [Check its attestation and SHA-256](distribution/README.md#download-and-verify) before extracting, then put `microcms` or `microcms.exe` on `PATH`. Targets include macOS and Linux on ARM64 and x86-64, and Windows on x86-64. You can also [build from source](CONTRIBUTING.md#build-from-source). The [Homebrew tap](distribution/README.md#homebrew) is pending.
+
+Versions up to 0.12 were npm packages. npm does not receive 0.13 or later. Once your scripts work with 0.13, remove the old copy with `npm uninstall -g @mrmtsu/mcms-cli`.
 
 If you already have a copy, check which executable your shell resolves. Read the [breaking changes](CHANGELOG.md) before reusing scripts or editing a managed directory.
 
