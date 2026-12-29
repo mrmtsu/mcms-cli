@@ -6,7 +6,9 @@
 //! exhaustive `match` on one of the two, so a new row does not build until
 //! each of them has an answer for it.
 use super::define::{Arguments, Matches, NoArguments};
-use crate::{Result, analysis, auth, client, completion, content, discovery, documents, schema};
+use crate::{
+    Result, analysis, auth, completion, content, discovery, documents, media, member, schema,
+};
 use clap::Arg;
 use serde_json::{Value, json};
 
@@ -100,11 +102,11 @@ operations! {
     ContentReferences => "content references", "Find records and fields that reference a content ID", analysis::References;
     ContentMergePlan => "content merge-plan", "Preview reference changes if two content records were merged", analysis::MergePlan;
     ContentGraph => "content graph", "Explore references between content records", analysis::Graph;
-    MediaList => "media list", "List media files", client::MediaList;
+    MediaList => "media list", "List media files", media::List;
     MediaUnused => "media unused", "Find media unused by the scanned content", analysis::MediaUnused;
-    MediaUpload => "media upload", "Upload a file", client::MediaUpload;
-    MediaDelete => "media delete", "Delete a media file by URL", client::MediaDelete;
-    MemberGet => "member get", "Get a member by ID", client::MemberGet;
+    MediaUpload => "media upload", "Upload a file", media::Upload;
+    MediaDelete => "media delete", "Delete a media file by URL", media::Delete;
+    MemberGet => "member get", "Get a member by ID", member::Get;
     SchemaPull => "schema pull", "Fetch and save one or more API schemas", schema::Pull;
     SchemaDiff => "schema diff", "Compare a baseline bundle with current or saved schemas", schema::Diff;
     SchemaRelations => "schema relations", "List incoming and outgoing API references", schema::Relations;

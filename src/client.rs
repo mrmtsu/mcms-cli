@@ -1,18 +1,19 @@
-//! A single transport for both APIs. Retries are explicit and reads only.
-//! In particular a dropped POST response is never evidence that it is safe to replay.
+//! The only module that sends requests to microCMS. Retries are explicit and
+//! reads only: a dropped answer to a change is never evidence that it is safe
+//! to send the change again.
+//!
+//! No command lives here. Code outside this module can reach a request that
+//! changes remote data only through [`Reader::writer`], which needs the
+//! proof of `--execute`.
 use crate::{
-    Error, Output, Result, Written,
-    args::{
-        Arguments, Execute, Matches, Number, PAGE_SIZE, TransportOptions, WriteMode,
-        WriteOperation, flag, option, page_size, required,
-    },
+    Error, Output, Result,
+    args::{Execute, TransportOptions},
     auth::{ApiKey, Target},
     env,
     error::{Access, merge},
     mock,
     values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
 };
-use clap::{Arg, ValueHint};
 use reqwest::{
     Method, Url,
     blocking::{
@@ -502,7 +503,7 @@ impl Reader {
         self.get(Media, &["media"], q, None)
     }
 
-    fn get_member(&self, member: &str) -> Result<Output> {
+    pub fn get_member(&self, member: &str) -> Result<Output> {
         self.get(Management, &["members", member], &Value::Null, None)
     }
 }
@@ -630,7 +631,8 @@ impl Writer<'_> {
         )
     }
 
-    fn upload_media(&self, path: &str) -> Result<Output> {
+    /// Uploads the local file at `path`.
+    pub fn upload_media(&self, path: &str) -> Result<Output> {
         self.mutate(
             Management,
             Method::POST,
@@ -641,7 +643,7 @@ impl Writer<'_> {
         )
     }
 
-    fn delete_media(&self, url: &str) -> Result<Output> {
+    pub fn delete_media(&self, url: &str) -> Result<Output> {
         self.mutate(
             Media,
             Method::DELETE,
@@ -676,134 +678,6 @@ impl PreviewOrWrite {
             Self::Write(reader, proof) => Some(reader.writer(*proof)),
         }
     }
-}
-
-pub(crate) struct MemberGet {
-    pub member: String,
-}
-
-impl Arguments for MemberGet {
-    fn define() -> Vec<Arg> {
-        vec![required("member", "Member ID")]
-    }
-
-    fn parse(m: &Matches) -> Result<Self> {
-        Ok(Self {
-            member: m.required("member"),
-        })
-    }
-}
-
-pub(crate) fn member_get(reader: &Reader, args: &MemberGet) -> Result<Output> {
-    reader.get_member(&args.member)
-}
-
-pub(crate) struct MediaList {
-    pub limit: Number,
-    pub image_only: bool,
-    pub file_name: Option<String>,
-    pub token: Option<String>,
-}
-
-impl Arguments for MediaList {
-    fn define() -> Vec<Arg> {
-        vec![
-            page_size(),
-            flag("image-only", "Return images only"),
-            option("file-name", "NAME", "Filter by file name"),
-            option("token", "TOKEN", "Next page token"),
-        ]
-    }
-
-    fn parse(m: &Matches) -> Result<Self> {
-        Ok(Self {
-            limit: m.number(PAGE_SIZE),
-            image_only: m.flag("image-only"),
-            file_name: m.text("file-name"),
-            token: m.text("token"),
-        })
-    }
-}
-
-pub(crate) fn media_list(reader: &Reader, args: &MediaList) -> Result<Output> {
-    reader.list_media(
-        &json!({"limit":args.limit.get()?,"imageOnly":args.image_only.then_some(true),"fileName":args.file_name,"token":args.token}),
-    )
-}
-
-pub(crate) struct MediaUpload {
-    pub mode: WriteMode,
-    pub path: String,
-}
-
-impl Arguments for MediaUpload {
-    fn define() -> Vec<Arg> {
-        vec![required("path", "Local file").value_hint(ValueHint::FilePath)]
-    }
-
-    fn parse(m: &Matches) -> Result<Self> {
-        Ok(Self {
-            mode: m.write_mode(),
-            path: m.required("path"),
-        })
-    }
-}
-
-pub(crate) fn media_upload(access: &PreviewOrWrite, args: &MediaUpload) -> Result<Written> {
-    let p = &args.path;
-    if let Some(writer) = access.writer() {
-        return writer.upload_media(p).map(Written::Done);
-    }
-    let file = std::fs::metadata(p).map_err(|_| {
-        Error::invalid(format!("Could not read file: {p}")).details(json!({"path":p}))
-    })?;
-    if !file.is_file() {
-        return Err(Error::invalid(format!("Path is not a file: {p}")).details(json!({"path":p})));
-    }
-    let operation = WriteOperation::MediaUpload;
-    Ok(Written::Preview(Output::new(operation.describe(
-        json!({"dryRun":true,"operation":operation.name(),"path":p,"size":file.len()}),
-    ))))
-}
-
-pub(crate) struct MediaDelete {
-    pub mode: WriteMode,
-    pub url: String,
-}
-
-impl Arguments for MediaDelete {
-    fn define() -> Vec<Arg> {
-        vec![
-            option("url", "URL", "Media URL")
-                .required(true)
-                .value_hint(ValueHint::Url),
-        ]
-    }
-
-    fn parse(m: &Matches) -> Result<Self> {
-        Ok(Self {
-            mode: m.write_mode(),
-            url: m.required("url"),
-        })
-    }
-}
-
-pub(crate) fn media_delete(access: &PreviewOrWrite, args: &MediaDelete) -> Result<Written> {
-    let raw = &args.url;
-    let url = Url::parse(raw)
-        .ok()
-        .filter(|u| matches!(u.scheme(), "http" | "https"))
-        .ok_or_else(|| {
-            Error::invalid(format!("Invalid url: {raw}. Expected a valid http(s) URL."))
-        })?
-        .to_string();
-    if let Some(writer) = access.writer() {
-        return writer.delete_media(&url).map(Written::Done);
-    }
-    let operation = WriteOperation::MediaDelete;
-    Ok(Written::Preview(Output::new(operation.describe(
-        json!({"dryRun":true,"operation":operation.name(),"url":url}),
-    ))))
 }
 
 #[cfg(test)]

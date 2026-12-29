@@ -11,6 +11,8 @@ mod discovery;
 mod documents;
 mod error;
 mod files;
+mod media;
+mod member;
 mod mock;
 mod output;
 mod schema;
@@ -180,17 +182,17 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
             let source = analysis::Source::open(args.snapshot.as_deref(), online)?;
             analysis::graph(&source, &args)
         }
-        Command::MediaList(args) => client::media_list(&online()?, &args),
+        Command::MediaList(args) => media::list(&online()?, &args),
         Command::MediaUnused(args) => analysis::media_unused(&online()?, &args),
         Command::MediaUpload(args) => {
             let access = access(args.mode)?;
-            Ok(client::media_upload(&access, &args)?.finish(access.target()))
+            Ok(media::upload(&access, &args)?.finish(access.target()))
         }
         Command::MediaDelete(args) => {
             let access = access(args.mode)?;
-            Ok(client::media_delete(&access, &args)?.finish(access.target()))
+            Ok(media::delete(&access, &args)?.finish(access.target()))
         }
-        Command::MemberGet(args) => client::member_get(&online()?, &args),
+        Command::MemberGet(args) => member::get(&online()?, &args),
         Command::SchemaPull(args) => schema::pull(&online()?, &args),
         Command::SchemaDiff(args) => {
             let source = schema::Source::open(args.schema.as_deref(), online)?;

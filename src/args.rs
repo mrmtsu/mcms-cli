@@ -348,10 +348,10 @@ mod tests {
             }) | ContentCreatedBySet(content::CreatedBySet {
                 mode: WriteMode::Execute(_),
                 ..
-            }) | MediaUpload(crate::client::MediaUpload {
+            }) | MediaUpload(crate::media::Upload {
                 mode: WriteMode::Execute(_),
                 ..
-            }) | MediaDelete(crate::client::MediaDelete {
+            }) | MediaDelete(crate::media::Delete {
                 mode: WriteMode::Execute(_),
                 ..
             })
