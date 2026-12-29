@@ -453,8 +453,9 @@ impl Plan {
                     Some(value) => conflict = stale(entry, &value),
                     None => {
                         errors.push(json!(format!("Remote content not found: {id}")));
-                        if action == Action::Delete {
-                            valid = false
+                        match action {
+                            Action::Delete => valid = false,
+                            Action::Create | Action::Update => {}
                         }
                     }
                 }
@@ -511,17 +512,20 @@ fn reconcile(
             "Create response included an id with whitespace around it for endpoint: {endpoint}"
         ))
     })?;
-    if item.action == Action::Delete {
-        plan.manifest.records.shift_remove(id.as_str());
-        plan.manifest.save(&plan.paths, &now())?;
-        plan.paths.clear_tombstone(id)?;
-    } else {
-        let fresh = fetch_record(reader, endpoint, id, requests)?;
-        let normalized = layout::payload(&plan.schema, &fresh);
-        plan.paths
-            .save_record(id, &normalized, Some(&item.local.id))?;
-        plan.manifest.upsert(id, &normalized, &fresh);
-        plan.manifest.save(&plan.paths, &now())?;
+    match item.action {
+        Action::Delete => {
+            plan.manifest.records.shift_remove(id.as_str());
+            plan.manifest.save(&plan.paths, &now())?;
+            plan.paths.clear_tombstone(id)?;
+        }
+        Action::Create | Action::Update => {
+            let fresh = fetch_record(reader, endpoint, id, requests)?;
+            let normalized = layout::payload(&plan.schema, &fresh);
+            plan.paths
+                .save_record(id, &normalized, Some(&item.local.id))?;
+            plan.manifest.upsert(id, &normalized, &fresh);
+            plan.manifest.save(&plan.paths, &now())?;
+        }
     }
     Ok(
         json!({"endpoint":endpoint,"action":item.action.name(),"id":id,"source":item.local.file,"status":"succeeded"}),
@@ -537,23 +541,19 @@ fn execute_item(
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let local_id = &item.local.id;
+    let payload = || {
+        let raw = item.local.payload.as_ref().expect("verified local record");
+        schema::normalize_payload(raw, &plan.schema)
+    };
     let response = match item.action {
-        Action::Create | Action::Update => {
-            let raw = item.local.payload.as_ref().expect("verified local record");
-            let payload = schema::normalize_payload(raw, &plan.schema);
-            if item.action == Action::Create {
-                writer.create_content(endpoint, &payload)?
-            } else {
-                writer.update_content(endpoint, local_id, &payload)?
-            }
-        }
+        Action::Create => writer.create_content(endpoint, &payload())?,
+        Action::Update => writer.update_content(endpoint, local_id, &payload())?,
         Action::Delete => writer.delete_content(endpoint, local_id)?,
     };
     let data = requests.track(response);
-    let id = if item.action == Action::Create {
-        nonempty(&data["id"])
-    } else {
-        Some(local_id.as_str())
+    let id = match item.action {
+        Action::Create => nonempty(&data["id"]),
+        Action::Update | Action::Delete => Some(local_id.as_str()),
     };
     reconcile(reader, plan, item, id, requests).map_err(|e| {
         e.partial(item.action.recovery_message()).always(json!({"landedOperation":{"action":item.action.name(),"endpoint":plan.paths.endpoint,"id":id}}))
