@@ -4,7 +4,7 @@
 
 ## Unreleased · 0.13.0-rc.1
 
-Version 0.13 replaces the npm package with a native executable and is a breaking change. Keep a copy of your previous executable and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).
+Version 0.13 replaces the npm package with a native executable and is a breaking change. Keep your previous installation and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).
 
 ### Before upgrading
 
@@ -16,10 +16,10 @@ Version 0.13 replaces the npm package with a native executable and is a breaking
 
 ### Operations and recovery
 
-- Shell completion scripts are static. Use `completion generate` to inspect a script before installation. Endpoint names are looked up only by an explicit `completion endpoints`. Back up custom completions before replacing them.
+- Shell completion scripts are static: they do not look up endpoint names. Run `completion endpoints` when you need the names. Use `completion generate` to inspect a script before installation. Back up custom completions before replacing them.
 - `spec` followed by a command name describes only that command, as in `spec content push --json` or `spec content.push --json`. A name that matches no command fails with the closest names under `error.details.candidates`.
 - The official documentation title index is bundled. Use `docs get --offline` for cached pages and `--refresh` to fetch again. The legacy source selector and external documentation helper have been removed.
 - Content IDs with whitespace before or after them are rejected as invalid input in arguments, input files and managed file names. Separate `--ids` and `--exclude` values with commas only. If the service returns such an ID, `content pull` stops before it writes any file.
 - Updates validate supplied fields. Import rejects invalid explicit IDs. `--upsert` may create with a new ID if an update returns 404. Replaying the same file can create duplicates.
 - Inspect `outcome`, `safeToRepeat` and `nextAction` after errors. Reconcile timeouts and partial results using `error.details.importProgress`, `results` or `execution.results` before previewing remaining operations.
-- The layout of schema diagrams changed. Node positions and paths may differ from earlier output. Reference analysis, snapshots and TypeScript declaration generation remain available.
+- The layout of schema diagrams changed. Node and edge positions may differ from earlier output. Reference analysis, snapshots and TypeScript declaration generation remain available.
