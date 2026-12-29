@@ -18,6 +18,7 @@ The Rust candidate is a breaking change. Keep a copy of your previous executable
 
 - One command definition generates parsing, help, spec and shell completions. Use `completion generate` to inspect the script before installation. Static scripts leave endpoint lookup to `completion endpoints`. Back up custom completions before replacing them.
 - The official documentation title index is bundled. Use `docs get --offline` for cached pages and `--refresh` to fetch again. The legacy source selector and external documentation helper have been removed.
+- Content IDs with whitespace before or after them are rejected as invalid input in arguments, input files and managed file names. Separate `--ids` values with commas only.
 - Updates validate supplied fields. Import rejects invalid explicit IDs. `--upsert` may create with a new ID if an update returns 404. Replaying the same file can create duplicates.
 - Inspect `outcome`, `safeToRepeat` and `nextAction` after errors. Reconcile timeouts and partial results using `error.details.importProgress`, `results` or `execution.results` before previewing remaining operations.
 - Schema HTML uses a Rust layout engine. Node positions and paths may change. Reference analysis, snapshots and TypeScript declaration generation remain available.

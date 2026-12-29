@@ -1,57 +1,50 @@
 //! Pull and push the same managed-json layout. Planning gathers every endpoint
 //! before execution. --force may override stale timestamps only.
-use super::layout::{self, Layout, Local, Manifest};
-use super::{Requests, aggregate_recovery, api_error, list_all, nonempty, read, recovery};
-use crate::{Ctx, Error, Output, Result, client, now, schema};
-use indexmap::{IndexMap, IndexSet};
+use super::layout::{self, Layout, Local, ManagedName, Manifest};
+use super::{
+    Requests, aggregate_recovery, api_error, content_id, content_ids, list_all, nonempty, read,
+    recovery,
+};
+use crate::{
+    Ctx, Error, Output, Result, client, now, schema,
+    values::{ContentId, Endpoint},
+};
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs};
 
-fn csv(name: &str, value: &str) -> Result<Vec<String>> {
-    let items: Vec<_> = value
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .map(str::to_owned)
-        .collect::<IndexSet<_>>()
-        .into_iter()
-        .collect();
-    if items.is_empty() {
-        return Err(Error::invalid(format!("--{name} must not be empty.")));
-    }
-    Ok(items)
-}
-
-fn selectors(ctx: &Ctx) -> Result<Vec<String>> {
+fn selectors(ctx: &Ctx) -> Result<Vec<ContentId>> {
     if let Some(id) = ctx.get("id") {
         if ctx.has("ids") {
             return Err(Error::invalid("Do not pass --id together with --ids."));
         }
-        if id.trim().is_empty() {
-            return Err(Error::invalid("--id must not be empty."));
-        }
-        return Ok(vec![id.trim().to_owned()]);
+        return Ok(vec![content_id("--id <ID>", id)?]);
     }
-    match ctx.get("ids") {
-        Some(value) => csv("ids", value),
-        None => Ok(Vec::new()),
+    let Some(value) = ctx.get("ids") else {
+        return Ok(Vec::new());
+    };
+    let ids = content_ids("--ids <LIST>", value)?;
+    if ids.is_empty() {
+        return Err(Error::invalid("--ids must not be empty."));
     }
+    Ok(ids)
 }
 
-fn endpoints(ctx: &Ctx, endpoint: &str, dir: &str) -> Result<Vec<String>> {
-    if !ctx.args.is_empty() {
-        if endpoint.trim().is_empty() {
-            return Err(Error::invalid("Endpoint must not be empty."));
-        }
+fn endpoints(ctx: &Ctx, endpoint: Option<&Endpoint>, dir: &str) -> Result<Vec<Endpoint>> {
+    if let Some(endpoint) = endpoint {
         if ctx.has("endpoints") {
             return Err(Error::invalid(
                 "Do not pass [endpoint] together with --endpoints.",
             ));
         }
-        return Ok(vec![endpoint.into()]);
+        return Ok(vec![endpoint.clone()]);
     }
     if let Some(value) = ctx.get("endpoints") {
-        return csv("endpoints", value);
+        let names = Endpoint::list(value);
+        if names.is_empty() {
+            return Err(Error::invalid("--endpoints must not be empty."));
+        }
+        return Ok(names);
     }
     let mut names = Vec::new();
     if let Ok(entries) = fs::read_dir(dir) {
@@ -68,10 +61,19 @@ fn endpoints(ctx: &Ctx, endpoint: &str, dir: &str) -> Result<Vec<String>> {
         )));
     }
     names.sort();
-    Ok(names)
+    names
+        .iter()
+        .map(|name| Endpoint::parse(name).ok_or_else(|| missing_manifest(name)))
+        .collect()
 }
 
-fn fetch_schema(ctx: &Ctx, endpoint: &str, req: &mut Requests) -> Result<Value> {
+fn missing_manifest(name: &str) -> Error {
+    Error::invalid(format!(
+        "Missing managed manifest for {name}. Pull into a new directory before planning changes."
+    ))
+}
+
+fn fetch_schema(ctx: &Ctx, endpoint: &Endpoint, req: &mut Requests) -> Result<Value> {
     let info = req.track(client::get_api_info(ctx, endpoint)?);
     if read::object_api(&info) {
         return Err(Error::invalid(format!(
@@ -90,9 +92,14 @@ fn record(value: Value, endpoint: &str, id: &str) -> Result<Value> {
     Ok(value)
 }
 
-fn fetch_record(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Value> {
+fn fetch_record(
+    ctx: &Ctx,
+    endpoint: &Endpoint,
+    id: &ContentId,
+    req: &mut Requests,
+) -> Result<Value> {
     let value = req.track(client::get_content(ctx, endpoint, id, &json!({}))?);
-    if value["id"].as_str() != Some(id) {
+    if value["id"].as_str() != Some(id.as_str()) {
         return Err(api_error(format!(
             "Response id does not match {endpoint}/{id}. Local files were left unchanged."
         )));
@@ -100,7 +107,12 @@ fn fetch_record(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Resu
     Ok(value)
 }
 
-fn remote(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Option<Value>> {
+fn remote(
+    ctx: &Ctx,
+    endpoint: &Endpoint,
+    id: &ContentId,
+    req: &mut Requests,
+) -> Result<Option<Value>> {
     match fetch_record(ctx, endpoint, id, req) {
         Ok(value) => Ok(Some(value)),
         Err(e) if e.code == "NOT_FOUND" => Ok(None),
@@ -108,7 +120,7 @@ fn remote(ctx: &Ctx, endpoint: &str, id: &str, req: &mut Requests) -> Result<Opt
     }
 }
 
-pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+pub(super) fn pull(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
     let format = ctx.get("format").unwrap_or("managed-json");
     if !format.trim().eq_ignore_ascii_case("managed-json") {
         return Err(Error::invalid(format!(
@@ -124,11 +136,11 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
             "--all cannot be combined with --id or --ids.",
         ));
     }
-    if !full && endpoint.is_empty() {
+    if !full && endpoint.is_none() {
         return Err(Error::invalid("--id/--ids require an endpoint."));
     }
-    let targets = if !endpoint.is_empty() {
-        vec![endpoint.to_owned()]
+    let targets = if let Some(endpoint) = endpoint {
+        vec![endpoint.clone()]
     } else if ctx.has("all") {
         read::targets(ctx, &mut requests)?.0
     } else {
@@ -159,7 +171,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                 .collect::<Result<_>>()?
         };
         let count = records.len();
-        let mut incoming = IndexMap::with_capacity(count);
+        let mut incoming: IndexMap<ContentId, &Value> = IndexMap::with_capacity(count);
         let mut manifest = Manifest::new(&name, ctx.service_domain.as_deref().unwrap_or_default());
         for item in &records {
             let id = nonempty(&item["id"]).ok_or_else(|| {
@@ -167,10 +179,16 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                     "Content response did not include id for endpoint: {name}"
                 ))
             })?;
-            layout::check_name(id)?;
-            if incoming.insert(id, item).is_some() {
+            ManagedName::parse(id)?;
+            let id = ContentId::parse(id).ok_or_else(|| {
+                api_error(format!(
+                    "Content response included an id with whitespace around it for endpoint: {name}"
+                ))
+            })?;
+            if incoming.contains_key(&id) {
                 return Err(api_error(format!("Duplicate content id: {name}/{id}")));
             }
+            incoming.insert(id, item);
         }
         if full {
             // Removing a manifest entry while leaving its record on disk
@@ -189,7 +207,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
                 && !local.payload.as_ref().is_some_and(|payload| {
                     existing
                         .records
-                        .get(&local.id)
+                        .get(local.id.as_str())
                         .is_some_and(|entry| entry["sha256"] == layout::hash(payload))
                 })
             {
@@ -203,7 +221,7 @@ pub(super) fn pull(ctx: &Ctx, endpoint: &str) -> Result<Output> {
             manifest.records = existing.records
         }
         paths.save_schema(&info)?;
-        for (id, item) in incoming {
+        for (id, item) in &incoming {
             let normalized = layout::payload(&info, item);
             paths.save_record(id, &normalized, None)?;
             manifest.upsert(id, &normalized, item);
@@ -233,7 +251,7 @@ fn sync_status(
             "pending_delete"
         } else {
             match (
-                manifest.records.get(&local.id),
+                manifest.records.get(local.id.as_str()),
                 remote(ctx, endpoint, &local.id, req)?,
             ) {
                 (Some(entry), Some(value)) if stale(entry, &value) => "stale_remote",
@@ -309,7 +327,7 @@ impl Plan {
         let mut present = HashSet::new();
         for local in records {
             let id = &local.id;
-            let entry = self.manifest.records.get(id);
+            let entry = self.manifest.records.get(id.as_str());
             let (action, mut valid, mut errors, warnings) = if let Some(payload) = &local.payload {
                 // Local records precede tombstones. Even unchanged records count
                 // for duplicate-file checks when --only-changed is active.
@@ -407,8 +425,13 @@ fn reconcile(
             "Create response did not include an id for endpoint: {endpoint}"
         ))
     })?;
+    let id = &ContentId::parse(id).ok_or_else(|| {
+        api_error(format!(
+            "Create response included an id with whitespace around it for endpoint: {endpoint}"
+        ))
+    })?;
     if item.action == Action::Delete {
-        plan.manifest.records.shift_remove(id);
+        plan.manifest.records.shift_remove(id.as_str());
         plan.manifest.save(&plan.paths, &now())?;
         plan.paths.clear_tombstone(id)?;
     } else {
@@ -481,7 +504,7 @@ fn execute(ctx: &Ctx, plans: &mut [Plan], requests: &mut Requests) -> (Value, i3
     )
 }
 
-pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+pub(super) fn run(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
     let dir = ctx
         .get("dir")
         .filter(|s| !s.is_empty())
@@ -496,9 +519,7 @@ pub(super) fn run(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     for name in names {
         let paths = Layout::new(dir, &name)?;
         if !paths.manifest.is_file() {
-            return Err(Error::invalid(format!(
-                "Missing managed manifest for {name}. Pull into a new directory before planning changes."
-            )));
+            return Err(missing_manifest(&name));
         }
         let schema = fetch_schema(ctx, &name, &mut req)?;
         let (manifest, mut locals) =
@@ -580,16 +601,24 @@ mod tests {
     #[test]
     fn selectors_are_deduplicated_and_match_file_names() {
         let mut ctx = Ctx::default();
-        ctx.options
-            .insert("ids".into(), " n, , n, item.json".into());
+        ctx.options.insert("ids".into(), "n,,n,item.json".into());
         let ids = selectors(&ctx).unwrap();
-        assert_eq!(ids, ["n", "item.json"]);
+        assert_eq!(
+            ids.iter().map(ContentId::as_str).collect::<Vec<_>>(),
+            ["n", "item.json"]
+        );
         let local = Local {
-            id: "item".into(),
+            id: ContentId::parse("item").unwrap(),
             file: "records/item.json".into(),
             payload: None,
         };
         assert!(local.selected(&ids));
+        for padded in [" n", "n, item.json", "n ,m"] {
+            ctx.options.insert("ids".into(), padded.into());
+            assert!(selectors(&ctx).is_err(), "{padded:?}");
+        }
+        ctx.options.insert("ids".into(), " , ".into());
+        assert!(selectors(&ctx).unwrap_err().message.contains("--ids"));
         ctx.options.insert("id".into(), "n".into());
         assert!(selectors(&ctx).is_err());
     }

@@ -309,7 +309,7 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
         "html" => html::render(
             &model,
             bundle.service_domain.as_deref(),
-            &selection,
+            &selection.iter().map(|e| e.as_str()).collect::<Vec<_>>(),
             endpoint,
             direction,
         ),

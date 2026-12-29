@@ -191,7 +191,10 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
         .map(str::to_owned)
         .collect();
     if endpoints.is_empty() {
-        endpoints = schema::api_endpoints(&report.take(client::list_apis(ctx)?));
+        endpoints = schema::api_endpoints(&report.take(client::list_apis(ctx)?))
+            .iter()
+            .map(Endpoint::to_string)
+            .collect();
     }
     let known = media
         .iter()
@@ -203,7 +206,8 @@ pub(super) fn run(ctx: &Ctx) -> Result<Output> {
     let mut records = 0;
     for ep in &endpoints {
         match scan_endpoint(ep, &known, &mut found, |offset| {
-            client::list_content(ctx, ep, &json!({"limit":100,"offset":offset})).map(|o| o.data)
+            let name = endpoint(ep)?;
+            client::list_content(ctx, &name, &json!({"limit":100,"offset":offset})).map(|o| o.data)
         }) {
             Ok(n) => {
                 records += n;

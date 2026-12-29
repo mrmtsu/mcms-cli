@@ -2,7 +2,10 @@
 //! recursively by Rust string order and keeps integer precision.
 
 use super::{SYSTEM_FIELDS, nonempty, object_file};
-use crate::{Error, Result, read_json, schema};
+use crate::{
+    Error, Result, read_json, schema,
+    values::{ContentId, Endpoint, is_dot_segment},
+};
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -65,21 +68,31 @@ pub(super) fn payload(schema: &Value, record: &Value) -> Value {
 }
 
 pub(super) struct Layout {
-    pub endpoint: String,
+    pub endpoint: Endpoint,
     pub schema: PathBuf,
     pub manifest: PathBuf,
     records: PathBuf,
     deletions: PathBuf,
 }
 
-// Service-provided endpoint names and response IDs must be single path components.
-pub(super) fn check_name(name: &str) -> Result<()> {
-    if matches!(name, "" | "." | "..") || name.contains(['/', '\\', ':', '\0']) {
-        return Err(Error::invalid(format!(
-            "Unsafe managed path component: {name}"
-        )));
+/// A name that is safe to use as one path component. Endpoint names and content
+/// IDs come from the service and from file names, and an ID such as `a/b` is
+/// valid for the API. Managed paths are built from this type only.
+pub(super) struct ManagedName<'a>(&'a str);
+
+impl<'a> ManagedName<'a> {
+    pub fn parse(name: &'a str) -> Result<Self> {
+        if name.is_empty() || is_dot_segment(name) || name.contains(['/', '\\', ':', '\0']) {
+            return Err(Error::invalid(format!(
+                "Unsafe managed path component: {name}"
+            )));
+        }
+        Ok(Self(name))
     }
-    Ok(())
+
+    fn json(&self) -> String {
+        format!("{}.json", self.0)
+    }
 }
 
 fn ensure_not_symlink(path: &Path) -> Result<()> {
@@ -94,12 +107,13 @@ fn ensure_not_symlink(path: &Path) -> Result<()> {
 
 #[derive(Debug)]
 pub(super) struct Local {
-    pub id: String,
+    pub id: ContentId,
     pub file: String,
     pub payload: Option<Value>,
 }
 impl Local {
-    pub fn selected(&self, ids: &[String]) -> bool {
+    /// A selector matches the ID or the record's file name.
+    pub fn selected(&self, ids: &[ContentId]) -> bool {
         ids.is_empty()
             || ids
                 .iter()
@@ -113,7 +127,7 @@ pub(super) struct Manifest {
 }
 
 impl Manifest {
-    pub fn new(endpoint: &str, service: &str) -> Self {
+    pub fn new(endpoint: &Endpoint, service: &str) -> Self {
         Self {
             records: IndexMap::new(),
             headers: json!({"formatVersion":"managed-json/v2","serviceDomain":service,"endpoint":endpoint,"pulledAt":null,"schemaPath":format!("schema/{endpoint}.json")}),
@@ -163,7 +177,10 @@ impl Manifest {
         }
         for entry in records {
             let id = nonempty(&entry["id"]).ok_or_else(|| invalid("missing record id"))?;
-            check_name(id)?;
+            ManagedName::parse(id)?;
+            if ContentId::parse(id).is_none() {
+                return Err(invalid("a record id has whitespace around it"));
+            }
             if manifest.records.contains_key(id) {
                 return Err(invalid(&format!("duplicate record id: {id}")));
             }
@@ -188,8 +205,8 @@ impl Manifest {
         Ok(manifest)
     }
 
-    pub fn upsert(&mut self, id: &str, data: &Value, remote: &Value) {
-        self.records.insert(id.to_owned(),json!({"id":id,"file":format!("records/{id}.json"),"sha256":hash(data),
+    pub fn upsert(&mut self, id: &ContentId, data: &Value, remote: &Value) {
+        self.records.insert(id.to_string(),json!({"id":id,"file":format!("records/{id}.json"),"sha256":hash(data),
             "remoteUpdatedAt":nonempty(&remote["updatedAt"]),"remotePublishedAt":nonempty(&remote["publishedAt"])}));
     }
 
@@ -211,15 +228,15 @@ impl Manifest {
 }
 
 impl Layout {
-    pub fn new(root: &str, endpoint: &str) -> Result<Self> {
-        check_name(endpoint)?;
+    pub fn new(root: &str, endpoint: &Endpoint) -> Result<Self> {
+        let name = ManagedName::parse(endpoint)?;
         let root = Path::new(root);
         ensure_not_symlink(root)?;
-        let dir = root.join(endpoint);
+        let dir = root.join(name.0);
         let schema_dir = root.join("schema");
         let layout = Self {
-            endpoint: endpoint.to_owned(),
-            schema: schema_dir.join(format!("{endpoint}.json")),
+            endpoint: endpoint.clone(),
+            schema: schema_dir.join(name.json()),
             manifest: dir.join("_manifest.json"),
             records: dir.join("records"),
             deletions: dir.join("deletions"),
@@ -253,26 +270,31 @@ impl Layout {
         crate::files::write_json(&self.schema, data)
     }
 
-    pub fn save_record(&self, id: &str, data: &Value, source: Option<&str>) -> Result<()> {
-        check_name(id)?;
+    pub fn save_record(
+        &self,
+        id: &ContentId,
+        data: &Value,
+        source: Option<&ContentId>,
+    ) -> Result<()> {
+        let name = ManagedName::parse(id)?;
         self.prepare()?;
-        let path = self.records.join(format!("{id}.json"));
+        let path = self.records.join(name.json());
         if let Some(old) = source.filter(|s| *s != id) {
-            check_name(old)?;
+            let old = ManagedName::parse(old)?;
             ensure_not_symlink(&path)?;
             if path.try_exists()? {
                 return Err(Error::invalid(format!(
                     "Created id would overwrite a different local record: {id}"
                 )));
             }
-            fs::rename(self.records.join(format!("{old}.json")), &path)?;
+            fs::rename(self.records.join(old.json()), &path)?;
         }
         crate::files::write_json(&path, data)
     }
 
-    pub fn clear_tombstone(&self, id: &str) -> Result<()> {
-        check_name(id)?;
-        match fs::remove_file(self.deletions.join(format!("{id}.json"))) {
+    pub fn clear_tombstone(&self, id: &ContentId) -> Result<()> {
+        let name = ManagedName::parse(id)?;
+        match fs::remove_file(self.deletions.join(name.json())) {
             Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e.into()),
             _ => Ok(()),
         }
@@ -300,14 +322,19 @@ impl Layout {
             files.sort();
             for filename in files {
                 let id = filename.strip_suffix(".json").unwrap();
-                check_name(id)?;
+                ManagedName::parse(id)?;
+                let id = ContentId::parse(id).ok_or_else(|| {
+                    Error::invalid(format!(
+                        "Managed file name has whitespace around the content ID: {name}/{filename}"
+                    ))
+                })?;
                 let payload = if name == "records" {
                     Some(object_file(&dir.join(&filename).to_string_lossy())?)
                 } else {
                     None
                 };
                 records.push(Local {
-                    id: id.into(),
+                    id,
                     file: format!("{name}/{filename}"),
                     payload,
                 });
@@ -332,6 +359,15 @@ impl Layout {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn endpoint(name: &str) -> Endpoint {
+        Endpoint::parse(name).unwrap()
+    }
+
+    fn id(text: &str) -> ContentId {
+        ContentId::parse(text).unwrap()
+    }
+
     #[test]
     fn schema_aware_normalization() {
         let schema = json!({"apiFields":[
@@ -375,13 +411,18 @@ mod tests {
     #[test]
     fn layout_roundtrip_and_manifest_updates() {
         let root = tempfile::tempdir().unwrap();
-        let paths = Layout::new(root.path().to_str().unwrap(), "notes").unwrap();
-        let mut manifest = Manifest::new("notes", "mock");
+        let notes = endpoint("notes");
+        let paths = Layout::new(root.path().to_str().unwrap(), &notes).unwrap();
+        let mut manifest = Manifest::new(&notes, "mock");
         let data = json!({"title":"note-1"});
-        manifest.upsert("1", &data, &json!({"updatedAt":"2026-03-10T00:00:00.000Z"}));
-        paths.save_record("1", &data, None).unwrap();
+        manifest.upsert(
+            &id("1"),
+            &data,
+            &json!({"updatedAt":"2026-03-10T00:00:00.000Z"}),
+        );
+        paths.save_record(&id("1"), &data, None).unwrap();
         paths
-            .save_record("draft-local", &json!({"title":"draft-local"}), None)
+            .save_record(&id("draft-local"), &json!({"title":"draft-local"}), None)
             .unwrap();
         fs::write(paths.deletions.join("2.json"), b"{}").unwrap();
         manifest.save(&paths, "2026-03-12T00:00:00.000Z").unwrap();
@@ -389,13 +430,13 @@ mod tests {
         assert_eq!(records.len(), 3);
         assert_eq!(loaded.records.len(), 1);
         assert_eq!(
-            loaded.records[&records[0].id]["remoteUpdatedAt"],
+            loaded.records[records[0].id.as_str()]["remoteUpdatedAt"],
             "2026-03-10T00:00:00.000Z"
         );
-        assert!(!loaded.records.contains_key(&records[1].id));
+        assert!(!loaded.records.contains_key(records[1].id.as_str()));
         assert_eq!(records[2].file, "deletions/2.json");
         assert!(records[2].payload.is_none());
-        loaded.upsert("1", &json!({"title":"after"}), &json!({}));
+        loaded.upsert(&id("1"), &json!({"title":"after"}), &json!({}));
         assert_eq!(loaded.records.len(), 1);
         assert_ne!(
             loaded.records["1"]["sha256"],
@@ -413,23 +454,28 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let dir = root.path().to_str().unwrap();
         for bad in ["..", "../escaped", r"win\dir", "C:prefix"] {
-            assert!(Layout::new(dir, bad).is_err());
+            assert!(Layout::new(dir, &endpoint(bad)).is_err());
         }
-        let paths = Layout::new(dir, "notes").unwrap();
-        assert!(paths.save_record("../escaped", &json!({}), None).is_err());
+        let notes = endpoint("notes");
+        let paths = Layout::new(dir, &notes).unwrap();
+        assert!(
+            paths
+                .save_record(&id("../escaped"), &json!({}), None)
+                .is_err()
+        );
         paths
-            .save_record("local", &json!({"title":"a"}), None)
+            .save_record(&id("local"), &json!({"title":"a"}), None)
             .unwrap();
         paths
-            .save_record("other", &json!({"title":"b"}), None)
+            .save_record(&id("other"), &json!({"title":"b"}), None)
             .unwrap();
         assert!(
             paths
-                .save_record("other", &json!({}), Some("local"))
+                .save_record(&id("other"), &json!({}), Some(&id("local")))
                 .is_err()
         );
         assert!(paths.load("mock").is_err());
-        Manifest::new("notes", "mock").save(&paths, "now").unwrap();
+        Manifest::new(&notes, "mock").save(&paths, "now").unwrap();
         let records = paths.load("mock").unwrap().1;
         assert_eq!(records.len(), 2);
         assert_eq!(records[0].payload, Some(json!({"title":"a"})));
@@ -441,7 +487,7 @@ mod tests {
         {
             std::os::unix::fs::symlink(root.path().join("notes"), root.path().join("alias"))
                 .unwrap();
-            assert!(Layout::new(dir, "alias").is_err());
+            assert!(Layout::new(dir, &endpoint("alias")).is_err());
         }
     }
 }

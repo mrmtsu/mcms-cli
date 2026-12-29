@@ -20,11 +20,12 @@ fn fetch_names(
     field: Option<&str>,
     report: &mut Report,
 ) -> Result<HashMap<String, Value>> {
+    let name = endpoint(ep)?;
     let mut names = HashMap::new();
     let fields = field.map_or_else(|| "id".into(), |f| format!("id,{f}"));
     for chunk in ids.chunks(100) {
         let query = json!({"ids":chunk.join(","),"limit":100,"fields":fields});
-        let data = report.take(client::list_content(ctx, ep, &query)?);
+        let data = report.take(client::list_content(ctx, &name, &query)?);
         if !data.is_object() {
             continue;
         }
@@ -85,7 +86,8 @@ fn names(
     let field = if data.model.labels.contains_key(ep) {
         field
     } else {
-        let schema = client::get_api_info(ctx, ep)
+        let schema = endpoint(ep)
+            .and_then(|name| client::get_api_info(ctx, &name))
             .and_then(|output| Model::new(&[json!({"endpoint":ep,"api":report.take(output)})]));
         match schema {
             Ok(model) => model.label(ep),

@@ -13,6 +13,7 @@ mod files;
 mod mock;
 mod output;
 mod schema;
+mod values;
 
 pub use discovery::skill;
 use error::Error;

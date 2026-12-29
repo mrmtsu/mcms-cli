@@ -1,5 +1,8 @@
-use super::{Requests, SYSTEM_FIELDS, api_error};
-use crate::{Ctx, Error, Output, Result, client, integer, now, schema};
+use super::{Requests, SYSTEM_FIELDS, api_error, content_ids};
+use crate::{
+    Ctx, Error, Output, Result, client, integer, now, schema,
+    values::{ContentId, Endpoint},
+};
 use indexmap::IndexSet;
 use serde_json::{Value, json};
 use std::{env, path::Path};
@@ -11,7 +14,11 @@ pub(super) fn draft_query(ctx: &Ctx) -> Value {
     }
 }
 
-pub(super) fn list(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+pub(super) fn list(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
+    if let Some(ids) = ctx.get("ids") {
+        // The API receives the text as given, so only its IDs are checked here.
+        content_ids("--ids <LIST>", ids)?;
+    }
     let mut query = json!({});
     for (key, min, max) in [("limit", 1, 100), ("offset", 0, 100_000)] {
         if let Some(n) = integer(key, ctx.get(key), Some(min), Some(max))? {
@@ -42,7 +49,7 @@ pub(super) fn list(ctx: &Ctx, endpoint: &str) -> Result<Output> {
 const MAX_PAGES: usize = 10_000;
 const BAD_SHAPE: &str = "--all requires a list response containing `contents` and `totalCount`.";
 
-pub(crate) fn list_all(ctx: &Ctx, endpoint: &str, query: &Value) -> Result<Output> {
+pub(crate) fn list_all(ctx: &Ctx, endpoint: &Endpoint, query: &Value) -> Result<Output> {
     let max_items = env::var("MICROCMS_CONTENT_ALL_MAX_ITEMS")
         .ok()
         .map(|s| s.trim().to_owned())
@@ -138,7 +145,7 @@ pub(super) fn object_api(info: &Value) -> bool {
     false
 }
 
-pub(super) fn targets(ctx: &Ctx, requests: &mut Requests) -> Result<(Vec<String>, Vec<Value>)> {
+pub(super) fn targets(ctx: &Ctx, requests: &mut Requests) -> Result<(Vec<Endpoint>, Vec<Value>)> {
     let endpoints = schema::api_endpoints(&requests.track(client::list_apis(ctx)?));
     if endpoints.is_empty() && ctx.path == "content export" {
         return Err(Error::invalid(
@@ -171,7 +178,7 @@ fn export_page(path: &Path, format: &str, endpoint: &str, mut page: Value) -> Re
     Ok(count)
 }
 
-pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+pub(super) fn export(ctx: &Ctx, endpoint: Option<&Endpoint>) -> Result<Output> {
     let raw = ctx.get("format").unwrap_or("json");
     let format = raw.trim().to_lowercase();
     if !matches!(format.as_str(), "json" | "csv") {
@@ -183,14 +190,14 @@ pub(super) fn export(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     let path = Path::new(out);
     let mut requests = Requests::default();
     if !ctx.has("all") {
-        if endpoint.is_empty() {
+        let Some(endpoint) = endpoint else {
             return Err(Error::invalid("Endpoint is required unless --all is set."));
-        }
+        };
         let page = requests.track(list_all(ctx, endpoint, &json!({}))?);
         let count = export_page(path, &format, endpoint, page)?;
         return Ok(requests.done(json!({"operation":"content.export","endpoint":endpoint,"format":format,"out":out,"count":count})));
     }
-    if !endpoint.is_empty() {
+    if endpoint.is_some() {
         return Err(Error::invalid(
             "Do not pass <endpoint> together with --all.",
         ));
@@ -291,7 +298,7 @@ fn csv(rows: &[Value]) -> String {
     text
 }
 
-pub(super) fn diff(ctx: &Ctx, endpoint: &str, id: &str) -> Result<Output> {
+pub(super) fn diff(ctx: &Ctx, endpoint: &Endpoint, id: &ContentId) -> Result<Output> {
     let mut requests = Requests::default();
     let published = requests.track(client::get_content(ctx, endpoint, id, &json!({}))?);
     let draft = requests.track(client::get_content(ctx, endpoint, id, &draft_query(ctx))?);

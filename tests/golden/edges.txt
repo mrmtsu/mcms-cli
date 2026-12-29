@@ -145,7 +145,7 @@ exit 0
 
 $ microcms content merge-plan notes --from ' a' --to ' a' --json
 exit 2
-2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--from and --to must be different content ids.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--from <ID> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
 
 $ microcms content pull notes --out managed --ids ' , ' --json
 exit 2

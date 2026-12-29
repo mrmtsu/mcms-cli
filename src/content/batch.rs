@@ -2,7 +2,10 @@
 //! Partial results include the completed prefix, never a recommendation to replay it.
 
 use super::{Requests, aggregate_recovery, nonempty, recovery};
-use crate::{Ctx, Error, Output, Result, client, confirm, integer, read_json, schema};
+use crate::{
+    Ctx, Error, Output, Result, client, confirm, integer, read_json, schema,
+    values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
+};
 use serde_json::{Value, json};
 use std::{collections::HashMap, thread::sleep, time::Duration};
 
@@ -50,7 +53,7 @@ impl<'a> Batch<'a> {
         entry
     }
 
-    fn ensure_valid(&self, checks: &[Value], import: Option<&str>) -> Result<()> {
+    fn ensure_valid(&self, checks: &[Value], import: Option<&Endpoint>) -> Result<()> {
         let invalid: Vec<_> = checks.iter().filter(|c| c["valid"] != true).collect();
         let Some(first) = invalid.first() else {
             return Ok(());
@@ -86,7 +89,7 @@ impl<'a> Batch<'a> {
 }
 
 struct Item {
-    source: Option<String>,
+    source: Option<ContentId>,
     payload: Value,
 }
 
@@ -118,8 +121,13 @@ fn import_items(mut input: Value) -> Result<Vec<Item>> {
             })?;
             let source = match fields.shift_remove("id") {
                 None => None,
-                Some(Value::String(id)) if !matches!(id.trim(), "" | "." | "..") => {
-                    Some(id.trim().to_owned())
+                Some(Value::String(id)) if !id.trim().is_empty() && !is_dot_segment(id.trim()) => {
+                    Some(ContentId::parse(&id).ok_or_else(|| {
+                        Error::invalid(format!(
+                            "Invalid id in import item #{}. Remove the whitespace around the id or omit id for a new record.",
+                            index + 1
+                        ))
+                    })?)
                 }
                 Some(_) => return Err(Error::invalid(format!(
                     "Invalid id in import item #{}. Supply a nonempty string or omit id for a new record.",
@@ -131,7 +139,12 @@ fn import_items(mut input: Value) -> Result<Vec<Item>> {
         .collect()
 }
 
-fn upsert(ctx: &Ctx, endpoint: &str, id: Option<&str>, payload: &Value) -> Result<(Output, bool)> {
+fn upsert(
+    ctx: &Ctx,
+    endpoint: &Endpoint,
+    id: Option<&ContentId>,
+    payload: &Value,
+) -> Result<(Output, bool)> {
     if let Some(id) = id {
         match client::update_content(ctx, endpoint, id, payload) {
             Ok(output) => return Ok((output, true)),
@@ -158,7 +171,7 @@ fn progress_error(mut err: Error, results: Vec<Value>, total: usize) -> Error {
     err.always(json!({"importProgress":{"completed":completed,"total":total,"results":results}}))
 }
 
-pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+pub(super) fn import(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
     let mut batch = Batch::new(ctx)?;
     let items = import_items(read_json(batch.file)?)?;
     let total = items.len();
@@ -198,11 +211,16 @@ pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     for (i, item) in items.into_iter().enumerate() {
         let index = i + 1;
         let normalized = schema::normalize_payload(&item.payload, &info);
-        let source = item.source.as_deref();
-        let (output, updated) = match upsert(ctx, endpoint, source.filter(|_| by_id), &normalized) {
+        let (output, updated) = match upsert(
+            ctx,
+            endpoint,
+            item.source.as_ref().filter(|_| by_id),
+            &normalized,
+        ) {
             Ok(result) => result,
             Err(e) => return Err(progress_error(e, results, total)),
         };
+        let source = item.source.as_ref().map(ContentId::as_str);
         let response = batch.requests.track(output);
         let (action, verb, id) = if updated {
             updates += 1;
@@ -221,9 +239,10 @@ pub(super) fn import(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     Ok(batch.requests.done(confirm("content.import", data)))
 }
 
-#[derive(Debug, serde::Serialize, serde::Deserialize)]
+/// One entry of a bulk file as written. Its names are checked by `Change::new`.
+#[derive(serde::Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
-enum Operation {
+enum Entry {
     Create {
         endpoint: String,
         payload: Value,
@@ -244,8 +263,100 @@ enum Operation {
     },
 }
 
-impl Operation {
-    fn parts(&self) -> (&'static str, &str, Option<&str>) {
+/// A bulk entry whose endpoint, ID and status have been checked.
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "action", rename_all = "lowercase")]
+enum Change {
+    Create {
+        endpoint: Endpoint,
+        payload: Value,
+    },
+    Update {
+        endpoint: Endpoint,
+        id: ContentId,
+        payload: Value,
+    },
+    Delete {
+        endpoint: Endpoint,
+        id: ContentId,
+    },
+    Status {
+        endpoint: Endpoint,
+        id: ContentId,
+        status: PublishStatus,
+    },
+}
+
+impl Change {
+    /// Reports every problem of one entry under `path`, in field order.
+    fn new(entry: Entry, path: &str, issues: &mut Vec<Value>) -> Option<Self> {
+        let known = issues.len();
+        let mut issue = |field: &str, message: &str| {
+            issues.push(json!({"path":format!("{path}.{field}"),"message":message}))
+        };
+        let (name, id, payload, status) = match &entry {
+            Entry::Create { endpoint, payload } => (endpoint, None, Some(payload), None),
+            Entry::Update {
+                endpoint,
+                id,
+                payload,
+            } => (endpoint, Some(id), Some(payload), None),
+            Entry::Delete { endpoint, id } => (endpoint, Some(id), None, None),
+            Entry::Status {
+                endpoint,
+                id,
+                status,
+            } => (endpoint, Some(id), None, Some(status)),
+        };
+        let endpoint = Endpoint::parse(name).filter(|_| !is_dot_segment(name));
+        if endpoint.is_none() {
+            issue("endpoint", "Supply a valid identifier.");
+        }
+        let id = match id {
+            None => None,
+            Some(id) if id.trim().is_empty() || is_dot_segment(id) => {
+                issue("id", "Supply a valid identifier.");
+                None
+            }
+            Some(id) => {
+                let id = ContentId::parse(id);
+                if id.is_none() {
+                    issue("id", "Remove the whitespace around the identifier.");
+                }
+                id
+            }
+        };
+        if payload.is_some_and(|v| !v.is_object()) {
+            issue("payload", "Expected a JSON object.");
+        }
+        let status = status.and_then(|status| {
+            let status = PublishStatus::parse(status);
+            if status.is_none() {
+                issue("status", "Use PUBLISH or DRAFT.");
+            }
+            status
+        });
+        if issues.len() != known {
+            return None;
+        }
+        let endpoint = endpoint?;
+        Some(match entry {
+            Entry::Create { payload, .. } => Self::Create { endpoint, payload },
+            Entry::Update { payload, .. } => Self::Update {
+                endpoint,
+                id: id?,
+                payload,
+            },
+            Entry::Delete { .. } => Self::Delete { endpoint, id: id? },
+            Entry::Status { .. } => Self::Status {
+                endpoint,
+                id: id?,
+                status: status?,
+            },
+        })
+    }
+
+    fn parts(&self) -> (&'static str, &Endpoint, Option<&ContentId>) {
         match self {
             Self::Create { endpoint, .. } => ("create", endpoint, None),
             Self::Update { endpoint, id, .. } => ("update", endpoint, Some(id)),
@@ -257,34 +368,34 @@ impl Operation {
     fn payload(&self) -> Option<&Value> {
         match self {
             Self::Create { payload, .. } | Self::Update { payload, .. } => Some(payload),
-            _ => None,
+            Self::Delete { .. } | Self::Status { .. } => None,
         }
     }
 
     fn execute(&self, ctx: &Ctx, schemas: &mut HashMap<String, Value>) -> Result<Output> {
+        let mut normalized = |endpoint: &Endpoint, payload: &Value| {
+            let schema = schemas.entry(endpoint.to_string()).or_insert_with(|| {
+                client::get_api_info(ctx, endpoint)
+                    .map(|output| output.data)
+                    .unwrap_or_default()
+            });
+            schema::normalize_payload(payload, schema)
+        };
         match self {
-            Self::Create { endpoint, payload }
-            | Self::Update {
-                endpoint, payload, ..
-            } => {
-                let schema = schemas.entry(endpoint.clone()).or_insert_with(|| {
-                    client::get_api_info(ctx, endpoint)
-                        .map(|output| output.data)
-                        .unwrap_or_default()
-                });
-                let payload = schema::normalize_payload(payload, schema);
-                if let Self::Update { id, .. } = self {
-                    client::update_content(ctx, endpoint, id, &payload)
-                } else {
-                    client::create_content(ctx, endpoint, &payload)
-                }
+            Self::Create { endpoint, payload } => {
+                client::create_content(ctx, endpoint, &normalized(endpoint, payload))
             }
+            Self::Update {
+                endpoint,
+                id,
+                payload,
+            } => client::update_content(ctx, endpoint, id, &normalized(endpoint, payload)),
             Self::Delete { endpoint, id } => client::delete_content(ctx, endpoint, id),
             Self::Status {
                 endpoint,
                 id,
                 status,
-            } => client::patch_content_status(ctx, endpoint, id, status),
+            } => client::patch_content_status(ctx, endpoint, id, *status),
         }
     }
 }
@@ -295,45 +406,25 @@ struct BulkFile {
     operations: Vec<Value>,
 }
 
-fn operations(input: Value) -> Result<Vec<Operation>> {
+fn operations(input: Value) -> Result<Vec<Change>> {
     let file: BulkFile = serde_json::from_value(input)
         .map_err(|e| Error::invalid(format!("Invalid bulk file: {e}")))?;
     if file.operations.is_empty() {
         return Err(Error::invalid("Provide at least one operation."));
     }
     let mut issues = Vec::new();
-    let mut ops = Vec::with_capacity(file.operations.len());
+    let mut changes = Vec::with_capacity(file.operations.len());
     for (index, raw) in file.operations.into_iter().enumerate() {
         let path = format!("operations.{index}");
-        let op: Operation = match serde_json::from_value(raw) {
-            Ok(op) => op,
-            Err(e) => {
-                issues.push(json!({"path":path,"message":e.to_string()}));
-                continue;
-            }
-        };
-        let (_, endpoint, id) = op.parts();
-        for (field, value) in [("endpoint", Some(endpoint)), ("id", id)] {
-            if value.is_some_and(|s| s.trim().is_empty() || matches!(s, "." | "..")) {
-                issues.push(json!({"path":format!("{path}.{field}"),"message":"Supply a valid identifier."}));
-            }
+        match serde_json::from_value(raw) {
+            Ok(entry) => changes.extend(Change::new(entry, &path, &mut issues)),
+            Err(e) => issues.push(json!({"path":path,"message":e.to_string()})),
         }
-        if op.payload().is_some_and(|v| !v.is_object()) {
-            issues.push(
-                json!({"path":format!("{path}.payload"),"message":"Expected a JSON object."}),
-            );
-        }
-        if let Operation::Status { status, .. } = &op
-            && !matches!(status.as_str(), "DRAFT" | "PUBLISH")
-        {
-            issues.push(json!({"path":format!("{path}.status"),"message":"Use PUBLISH or DRAFT."}));
-        }
-        ops.push(op);
     }
     if !issues.is_empty() {
         return Err(Error::invalid("Invalid bulk operation file").always(json!({"issues":issues})));
     }
-    Ok(ops)
+    Ok(changes)
 }
 
 pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
@@ -350,16 +441,16 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
                 continue;
             };
             let (action, endpoint, id) = op.parts();
-            if !schemas.contains_key(endpoint) {
+            if !schemas.contains_key(endpoint.as_str()) {
                 schemas.insert(
-                    endpoint.to_owned(),
+                    endpoint.to_string(),
                     batch.requests.track(client::get_api_info(ctx, endpoint)?),
                 );
             }
             checks.push(batch.check(
                 json!({"index":i+1,"action":action,"endpoint":endpoint,"id":id}),
                 payload,
-                &schemas[endpoint],
+                &schemas[endpoint.as_str()],
             ));
         }
         batch.ensure_valid(&checks, None)?;
@@ -392,7 +483,7 @@ pub(super) fn bulk(ctx: &Ctx) -> Result<Output> {
             results.push(result);
             continue;
         }
-        let label = match id.filter(|v| !v.trim().is_empty()) {
+        let label = match id {
             Some(id) => format!("{action} {endpoint}/{id}"),
             None => format!("{action} {endpoint}"),
         };
@@ -496,7 +587,7 @@ mod tests {
     }
     #[test]
     fn import_envelopes_and_source_ids() {
-        let row = json!({"title":"note","id":"  1  "});
+        let row = json!({"title":"note","id":"1"});
         for input in [
             json!([row]),
             json!({"contents":[row]}),
@@ -509,6 +600,9 @@ mod tests {
             assert_eq!(items[0].payload, json!({"title":"note"}));
         }
         assert!(import_items(json!([{}, 1])).is_err());
+        for id in [json!(" 1"), json!("1 "), json!(""), json!(".."), json!(1)] {
+            assert!(import_items(json!([{"id":id}])).is_err(), "{id}");
+        }
     }
     #[test]
     fn progress_keeps_first_failure_uncertain_and_hides_cause() {

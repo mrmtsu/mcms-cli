@@ -1,6 +1,8 @@
 //! Published content analysis. Unreadable endpoints always retain their
 //! failure reason and never become empty result sets.
-use crate::{Ctx, Error, Output, Result, client, integer, now, read_json, schema};
+use crate::{
+    Ctx, Error, Output, Result, client, integer, now, read_json, schema, values::Endpoint,
+};
 use indexmap::{IndexMap, IndexSet};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -27,6 +29,12 @@ fn check_record_ids(endpoint: &str, records: &[Value]) -> std::result::Result<()
         }
     }
     Ok(())
+}
+
+/// Analysis keeps endpoint names as text because they are also read from
+/// snapshots. A request takes the checked type.
+fn endpoint(name: &str) -> Result<Endpoint> {
+    Endpoint::parse(name).ok_or_else(|| Error::invalid("Endpoint must not be empty."))
 }
 
 fn array(v: &Value) -> &[Value] {
@@ -91,7 +99,10 @@ impl Report {
         })?;
         let data = self.take(list);
         if doctor {
-            return Ok(schema::api_endpoints(&data));
+            return Ok(schema::api_endpoints(&data)
+                .iter()
+                .map(Endpoint::to_string)
+                .collect());
         }
         let endpoints: Vec<_> = schema::api_entries(&data)
             .iter()
@@ -138,12 +149,13 @@ impl Dataset {
     }
 
     fn fetch_records(ctx: &Ctx, ep: &str) -> Result<Output> {
+        let name = endpoint(ep)?;
         let mut report = Report::default();
         let mut records = Vec::new();
         let mut offset = 0;
         loop {
             let page =
-                client::list_content(ctx, ep, &json!({"limit":100,"offset":offset,"depth":1}))?;
+                client::list_content(ctx, &name, &json!({"limit":100,"offset":offset,"depth":1}))?;
             let mut data = report.take(page);
             if !data.is_object() {
                 return Err(Error::new("API_ERROR", "unexpected response shape", 1));
@@ -201,7 +213,7 @@ impl Dataset {
         // Snapshot capture reads each schema and its contents together.
         // Reverse lookups first narrow the set using all available schemas.
         for ep in &endpoints {
-            match client::get_api_info(ctx, ep) {
+            match endpoint(ep).and_then(|name| client::get_api_info(ctx, &name)) {
                 Ok(output) => {
                     apis.push(json!({"endpoint":ep,"api":report.take(output)}));
                     if capture {
@@ -255,6 +267,14 @@ fn unknown_warning(item: &Unknown, graph: bool) -> String {
 fn scan(ctx: &Ctx) -> Result<Output> {
     let graph = ctx.path == "content graph";
     let target = ctx.args.first().map(String::as_str);
+    if ctx.path == "content references" {
+        crate::content::content_id("<id>", &ctx.args[1])?;
+    }
+    for (name, option) in [("--from <ID>", "from"), ("--to <ID>", "to")] {
+        if let Some(id) = ctx.get(option) {
+            crate::content::content_id(name, id)?;
+        }
+    }
     if ctx.path == "content merge-plan" && ctx.get("from") == ctx.get("to") {
         return Err(Error::invalid(
             "--from and --to must be different content ids.",

@@ -1,6 +1,11 @@
 //! A single transport for both APIs. Retries are explicit and reads only.
 //! In particular a dropped POST response is never evidence that it is safe to replay.
-use crate::{Ctx, Error, Output, Result, confirm, env, error::merge, integer, mock};
+use crate::{
+    Ctx, Error, Output, Result, confirm, env,
+    error::merge,
+    integer, mock,
+    values::{ContentId, Endpoint, PublishStatus, is_dot_segment},
+};
 use reqwest::{
     Method, Url,
     blocking::{
@@ -83,7 +88,7 @@ fn url(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Url> {
     url.set_fragment(None);
     url.set_query(None);
     let version = if matches!(api, Media) { "v2" } else { "v1" };
-    if parts.iter().any(|p| matches!(*p, "." | "..")) {
+    if parts.iter().any(|p| is_dot_segment(p)) {
         return Err(Error::invalid("Invalid API path segment"));
     }
     let path = parts
@@ -335,50 +340,79 @@ fn redact(v: &mut Value, key: &str) {
 fn get(ctx: &Ctx, api: Api, parts: &[&str], query: &Value) -> Result<Output> {
     request(ctx, api, Method::GET, parts, query, &Value::Null)
 }
-pub fn list_content(ctx: &Ctx, ep: &str, q: &Value) -> Result<Output> {
-    get(ctx, Content, &[ep], q)
+pub fn list_content(ctx: &Ctx, ep: &Endpoint, q: &Value) -> Result<Output> {
+    get(ctx, Content, &[ep.as_str()], q)
 }
-pub fn get_content(ctx: &Ctx, ep: &str, id: &str, q: &Value) -> Result<Output> {
-    get(ctx, Content, &[ep, id], q)
+pub fn get_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId, q: &Value) -> Result<Output> {
+    get(ctx, Content, &[ep.as_str(), id.as_str()], q)
 }
-pub fn list_content_meta(ctx: &Ctx, ep: &str, q: &Value) -> Result<Output> {
-    get(ctx, Management, &["contents", ep], q)
+pub fn list_content_meta(ctx: &Ctx, ep: &Endpoint, q: &Value) -> Result<Output> {
+    get(ctx, Management, &["contents", ep.as_str()], q)
 }
-pub fn get_content_meta(ctx: &Ctx, ep: &str, id: &str) -> Result<Output> {
-    get(ctx, Management, &["contents", ep, id], &Value::Null)
+pub fn get_content_meta(ctx: &Ctx, ep: &Endpoint, id: &ContentId) -> Result<Output> {
+    get(
+        ctx,
+        Management,
+        &["contents", ep.as_str(), id.as_str()],
+        &Value::Null,
+    )
 }
-pub fn patch_content_status(ctx: &Ctx, ep: &str, id: &str, status: &str) -> Result<Output> {
+pub fn patch_content_status(
+    ctx: &Ctx,
+    ep: &Endpoint,
+    id: &ContentId,
+    status: PublishStatus,
+) -> Result<Output> {
     request(
         ctx,
         Management,
         Method::PATCH,
-        &["contents", ep, id, "status"],
+        &["contents", ep.as_str(), id.as_str(), "status"],
         &Value::Null,
         &json!({"status":[status]}),
     )
 }
-pub fn patch_content_created_by(ctx: &Ctx, ep: &str, id: &str, member: &str) -> Result<Output> {
+pub fn patch_content_created_by(
+    ctx: &Ctx,
+    ep: &Endpoint,
+    id: &ContentId,
+    member: &str,
+) -> Result<Output> {
     request(
         ctx,
         Management,
         Method::PATCH,
-        &["contents", ep, id, "createdBy"],
+        &["contents", ep.as_str(), id.as_str(), "createdBy"],
         &Value::Null,
         &json!({"createdBy":member}),
     )
 }
-pub fn create_content(ctx: &Ctx, ep: &str, data: &Value) -> Result<Output> {
-    request(ctx, Content, Method::POST, &[ep], &Value::Null, data)
+pub fn create_content(ctx: &Ctx, ep: &Endpoint, data: &Value) -> Result<Output> {
+    request(
+        ctx,
+        Content,
+        Method::POST,
+        &[ep.as_str()],
+        &Value::Null,
+        data,
+    )
 }
-pub fn update_content(ctx: &Ctx, ep: &str, id: &str, data: &Value) -> Result<Output> {
-    request(ctx, Content, Method::PATCH, &[ep, id], &Value::Null, data)
+pub fn update_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId, data: &Value) -> Result<Output> {
+    request(
+        ctx,
+        Content,
+        Method::PATCH,
+        &[ep.as_str(), id.as_str()],
+        &Value::Null,
+        data,
+    )
 }
-pub fn delete_content(ctx: &Ctx, ep: &str, id: &str) -> Result<Output> {
+pub fn delete_content(ctx: &Ctx, ep: &Endpoint, id: &ContentId) -> Result<Output> {
     let mut out = request(
         ctx,
         Content,
         Method::DELETE,
-        &[ep, id],
+        &[ep.as_str(), id.as_str()],
         &Value::Null,
         &Value::Null,
     )?;
@@ -390,8 +424,8 @@ pub fn delete_content(ctx: &Ctx, ep: &str, id: &str) -> Result<Output> {
 pub fn list_apis(ctx: &Ctx) -> Result<Output> {
     get(ctx, Management, &["apis"], &Value::Null)
 }
-pub fn get_api_info(ctx: &Ctx, ep: &str) -> Result<Output> {
-    get(ctx, Management, &["apis", ep], &Value::Null)
+pub fn get_api_info(ctx: &Ctx, ep: &Endpoint) -> Result<Output> {
+    get(ctx, Management, &["apis", ep.as_str()], &Value::Null)
 }
 pub fn create_api(ctx: &Ctx, data: &Value, charge: bool) -> Result<Output> {
     request(

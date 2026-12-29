@@ -141,14 +141,15 @@ struct Data {
 
 fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data> {
     let mut data = Data::default();
-    match client::get_api_info(ctx,ep) {
+    let name = &endpoint(ep)?;
+    match client::get_api_info(ctx, name) {
         Ok(output)=>data.fields=schema::fields(&report.take(output)).to_vec(),
         Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message)),
     }
     let fields = projection(&data.fields, rules);
     let mut last_error = None;
     for query in [json!({"fields":fields,"limit":100}), json!({"limit":100})] {
-        match list_all(ctx, ep, &query) {
+        match list_all(ctx, name, &query) {
             Ok(output) => {
                 let mut result = report.take(output);
                 data.total = result["totalCount"].as_u64().unwrap_or_default() as usize;
@@ -160,7 +161,7 @@ fn fetch(ctx: &Ctx, ep: &str, rules: &Value, report: &mut Report) -> Result<Data
             Err(err) => last_error = Some(err),
         }
     }
-    let single = report.take(client::list_content(ctx, ep, &json!({}))?);
+    let single = report.take(client::list_content(ctx, name, &json!({}))?);
     if !single.is_object() {
         return Err(last_error.unwrap_or_else(|| {
             Error::new(
@@ -186,6 +187,7 @@ fn content_ids(items: &[Value]) -> HashSet<String> {
 }
 
 fn fetch_ids(ctx: &Ctx, target: &str) -> Option<HashSet<String>> {
+    let target = &Endpoint::parse(target)?;
     for query in [json!({"fields":"id","limit":100}), json!({"limit":100})] {
         if let Ok(output) = list_all(ctx, target, &query) {
             return Some(content_ids(array(&output.data["contents"])));

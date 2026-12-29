@@ -25,12 +25,12 @@ exit 0
 1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
 
 $ microcms content push notes --dir managed --ids 'a, new' --json
-exit 0
-1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--ids <LIST> must not contain whitespace around an ID. Separate IDs with commas only.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
 
 $ microcms content push notes --dir managed --id ' a ' --json
-exit 0
-1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":1,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":0,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--id <ID> must not start or end with whitespace.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
 
 $ microcms content push notes --dir managed --ids ' , ' --json
 exit 2
@@ -106,8 +106,8 @@ exit 2
 2> }
 
 $ microcms content push notes --dir managed --json
-exit 0
-1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":3,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":2,"delete":0,"conflicts":0,"failed":0},"records":[{"id":" padded ","file":"records/ padded .json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"records/b.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Managed file name has whitespace around the content ID: records/ padded .json","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
 
 $ microcms content push missing --dir managed --json
 exit 2

@@ -9,9 +9,9 @@ mod html;
 mod types;
 mod validation;
 
-use crate::{Ctx, Error, Output, Result, client, confirm, now, read_json};
+use crate::{Ctx, Error, Output, Result, client, confirm, now, read_json, values::Endpoint};
 use fields::{array, string};
-use indexmap::{IndexMap, IndexSet};
+use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::path::Path;
 
@@ -21,17 +21,18 @@ pub use validation::validate_payload;
 pub(crate) use validation::{failure_summary, validate_fields};
 
 pub fn run(ctx: &Ctx) -> Result<Output> {
-    let endpoint = ctx.args.first().map(String::as_str).unwrap_or_default();
+    let endpoint =
+        || Endpoint::parse(&ctx.args[0]).expect("the parser requires a non-blank endpoint");
     match ctx.path.as_str() {
         "api create" => create_api(ctx),
         "api list" => client::list_apis(ctx),
-        "api info" | "api schema inspect" => client::get_api_info(ctx, endpoint),
-        "api schema export" => export_api(ctx, endpoint),
+        "api info" | "api schema inspect" => client::get_api_info(ctx, &endpoint()),
+        "api schema export" => export_api(ctx, &endpoint()),
         "schema pull" => pull(ctx),
         "schema diff" => compare(ctx),
         "schema relations" | "schema diagram" => diagram::run(ctx),
         "types generate" | "types sync" => types::run(ctx),
-        "validate" => validate(ctx, endpoint),
+        "validate" => validate(ctx, &endpoint()),
         _ => Err(Error::invalid("Unknown schema command")),
     }
 }
@@ -64,7 +65,7 @@ fn create_api(ctx: &Ctx) -> Result<Output> {
     client::create_api(ctx, &payload, allow)
 }
 
-fn export_api(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+fn export_api(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
     let response = client::get_api_info(ctx, endpoint)?;
     let default = format!("{endpoint}-api-schema.json");
     let out = ctx.get("out").unwrap_or(&default);
@@ -78,7 +79,7 @@ fn export_api(ctx: &Ctx, endpoint: &str) -> Result<Output> {
     ))
 }
 
-fn validate(ctx: &Ctx, endpoint: &str) -> Result<Output> {
+fn validate(ctx: &Ctx, endpoint: &Endpoint) -> Result<Output> {
     let payload = read_json(ctx.get("file").unwrap_or_default())?;
     if !payload.is_object() {
         return Err(Error::invalid("Payload must be a JSON object"));
@@ -129,10 +130,10 @@ pub fn api_entries(data: &Value) -> Vec<Value> {
     entries.into_iter().map(|(_, v)| v).collect()
 }
 
-pub fn api_endpoints(data: &Value) -> Vec<String> {
+pub fn api_endpoints(data: &Value) -> Vec<Endpoint> {
     api_entries(data)
         .iter()
-        .filter_map(|item| string(&item["endpoint"]).map(str::to_owned))
+        .filter_map(|item| Endpoint::parse(string(&item["endpoint"])?))
         .collect()
 }
 
@@ -164,15 +165,8 @@ fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
     schemas
 }
 
-fn selected(ctx: &Ctx) -> Vec<&str> {
-    ctx.get("endpoints")
-        .unwrap_or_default()
-        .split(',')
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .collect::<IndexSet<_>>()
-        .into_iter()
-        .collect()
+fn selected(ctx: &Ctx) -> Vec<Endpoint> {
+    Endpoint::list(ctx.get("endpoints").unwrap_or_default())
 }
 
 struct Bundle {
@@ -186,7 +180,7 @@ impl Bundle {
         json!({"version":"schema/v1","pulledAt":now(),"serviceDomain":self.service_domain,"apis":self.apis})
     }
 
-    fn parse(input: &Value, selection: &[&str]) -> Result<Self> {
+    fn parse(input: &Value, selection: &[Endpoint]) -> Result<Self> {
         let invalid = || Error::invalid("Expected a non-empty microcms bundle from schema pull.");
         let domain = &input["serviceDomain"];
         if !domain.is_null() && !domain.is_string() {
@@ -225,7 +219,7 @@ impl Bundle {
             selection
                 .iter()
                 .map(|id| {
-                    entries.swap_remove(*id).ok_or_else(|| {
+                    entries.swap_remove(id.as_str()).ok_or_else(|| {
                         Error::invalid(format!("Endpoint missing from bundle: {id}"))
                     })
                 })
@@ -238,17 +232,17 @@ impl Bundle {
         })
     }
 
-    fn load(ctx: &Ctx, selection: &[&str]) -> Result<Self> {
+    fn load(ctx: &Ctx, selection: &[Endpoint]) -> Result<Self> {
         if let Some(file) = ctx.get("schema").filter(|s| !s.is_empty()) {
             return Self::parse(&read_json(file)?, selection);
         }
         Self::fetch(ctx, selection)
     }
 
-    fn fetch(ctx: &Ctx, selection: &[&str]) -> Result<Self> {
+    fn fetch(ctx: &Ctx, selection: &[Endpoint]) -> Result<Self> {
         let types = ctx.path.starts_with("types ");
         let mut request_id = None;
-        let mut apis: Vec<_> = if selection.is_empty() {
+        let mut apis: Vec<(Endpoint, Value)> = if selection.is_empty() {
             let list = client::list_apis(ctx).map_err(|mut err| {
                 if !types {
                     err.message = format!("Could not list APIs to discover endpoints: {} This command reads schemas through the Management API. Use an API key with Management API access, or pass --endpoints.",err.message);
@@ -257,8 +251,14 @@ impl Bundle {
             })?;
             request_id = list.request_id;
             api_entries(&list.data)
+                .into_iter()
+                .filter_map(|entry| Some((Endpoint::parse(entry["endpoint"].as_str()?)?, entry)))
+                .collect()
         } else {
-            selection.iter().map(|id| json!({"endpoint":id})).collect()
+            selection
+                .iter()
+                .map(|id| (id.clone(), json!({"endpoint":id})))
+                .collect()
         };
         if apis.is_empty() {
             let tip = if ctx.path == "types generate" {
@@ -270,8 +270,7 @@ impl Bundle {
                 "No endpoints were found. Specify --endpoints or {tip}."
             )));
         }
-        for entry in &mut apis {
-            let endpoint = entry["endpoint"].as_str().unwrap();
+        for (endpoint, entry) in &mut apis {
             let info = client::get_api_info(ctx, endpoint).map_err(|mut err| {
                 if !types {
                     err.message = format!("Could not fetch the schema for \"{endpoint}\": {} This command needs the schema of every included endpoint. Use an API key with Management API access.", err.message);
@@ -285,7 +284,7 @@ impl Bundle {
             request_id = info.request_id.or(request_id);
         }
         Ok(Self {
-            apis,
+            apis: apis.into_iter().map(|(_, entry)| entry).collect(),
             service_domain: ctx.service_domain.clone(),
             request_id,
         })
@@ -366,7 +365,8 @@ mod tests {
     fn bundle_requires_unambiguous_endpoint_metadata() {
         let entry = json!({"endpoint":"posts","api":{"apiFields":[]}});
         assert!(Bundle::parse(&json!({"apis":[entry,entry]}), &[]).is_err());
-        assert!(Bundle::parse(&json!({"apis":[entry]}), &["missing"]).is_err());
+        let missing = Endpoint::list("missing");
+        assert!(Bundle::parse(&json!({"apis":[entry]}), &missing).is_err());
         assert!(
             Bundle::parse(
                 &json!({"apis":[{"endpoint":"posts","api":{"apiFields":[{}]}}]}),
