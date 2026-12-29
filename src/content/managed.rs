@@ -18,7 +18,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs};
 
-/// `--id` or `--ids` as given. The option parser rejects the pair.
+/// `--id` or `--ids` as given. clap rejects the pair.
 pub(crate) struct Records {
     id: Option<ContentId>,
     ids: Option<Vec<ContentId>>,
@@ -53,7 +53,7 @@ impl Records {
 /// The managed files that `verify`, `sync-status` and `push` work on.
 pub(crate) struct Selection {
     endpoint: Option<Endpoint>,
-    /// The names in `--endpoints`. The option parser rejects it next to `[endpoint]`.
+    /// The names in `--endpoints`. clap rejects it next to `[endpoint]`.
     endpoints: Option<Vec<Endpoint>>,
     dir: String,
     records: Records,
@@ -195,7 +195,7 @@ impl Arguments for Pull {
         let scope = match (m.optional_endpoint(), m.flag("all")) {
             (Some(endpoint), _) => Scope::One(endpoint),
             (None, true) => Scope::All,
-            (None, false) => unreachable!("the option parser requires an endpoint or --all"),
+            (None, false) => unreachable!("clap requires an endpoint or --all"),
         };
         Ok(Self {
             scope,

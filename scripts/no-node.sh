@@ -1,6 +1,7 @@
 #!/bin/sh
 # Runs the checks with Cargo offline and only compiler tools on PATH, to show
-# that building and testing need no network and no JavaScript runtime.
+# that building and testing need no network and no JavaScript runtime
+# (versions up to 0.12 needed Node.js).
 # Run on a POSIX host after cargo fetch --locked.
 set -eu
 tools=$(mktemp -d)

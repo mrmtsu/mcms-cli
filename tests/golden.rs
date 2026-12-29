@@ -1,12 +1,13 @@
-//! Byte-exact records of the public contract: help, the machine-readable spec,
-//! shell completions, and representative failures and previews.
+//! Byte-exact records of what a user or a script can observe: help, the
+//! machine-readable description of the commands (`microcms spec`), shell
+//! completions, and representative failures and previews.
 //!
 //! The expected output lives in `tests/golden/`, outside the implementation, so
-//! a change to anything a user or script can observe shows up as a file diff.
-//! After an intended change, regenerate the files and review that diff:
+//! a change to any of it shows up as a file diff. After an intended change,
+//! regenerate the files and review that diff:
 //!
 //! ```sh
-//! UPDATE_GOLDEN=1 cargo test --test golden
+//! UPDATE_GOLDEN=1 cargo test --locked --test golden
 //! ```
 mod common;
 
@@ -215,7 +216,7 @@ fn check(name: &str, actual: &str) {
         .unwrap_or_else(|| expected.lines().count().min(actual.lines().count()));
     panic!(
         "{name} differs from the recorded output at line {}.\n expected: {}\n   actual: {}\n\
-         If the change is intended, run `UPDATE_GOLDEN=1 cargo test --test golden` and review the diff.",
+         If the change is intended, run `UPDATE_GOLDEN=1 cargo test --locked --test golden` and review the diff.",
         line + 1,
         expected.lines().nth(line).unwrap_or("(end of file)"),
         actual.lines().nth(line).unwrap_or("(end of file)"),
@@ -241,7 +242,7 @@ fn spec() -> Value {
 }
 
 #[test]
-fn spec_is_unchanged() {
+fn spec_matches_the_recorded_output() {
     let raw = stdout(&["spec", "--json"]);
     let envelope: Value = serde_json::from_str(&raw).unwrap();
     // The pretty-printed file is reviewable. This equality ties it to the raw bytes.
@@ -254,7 +255,7 @@ fn spec_is_unchanged() {
 }
 
 #[test]
-fn help_is_unchanged_for_every_command_and_group() {
+fn help_for_every_command_and_group_matches_the_recorded_output() {
     let spec = spec();
     let mut paths = vec![String::new()];
     for command in spec["data"]["commands"].as_array().unwrap() {
@@ -285,7 +286,7 @@ fn help_is_unchanged_for_every_command_and_group() {
 }
 
 #[test]
-fn completions_are_unchanged() {
+fn completions_match_the_recorded_output() {
     let mut text = String::from(
         "# SHA-256 of `microcms completion generate <shell>`. To inspect a change,\n\
          # compare the scripts generated before and after it.\n",
@@ -298,7 +299,7 @@ fn completions_are_unchanged() {
 }
 
 #[test]
-fn argument_errors_are_unchanged() {
+fn argument_errors_match_the_recorded_output() {
     let bare = |args| case(Env::Bare, args);
     let cases = [
         bare(&[]),
@@ -390,7 +391,7 @@ fn argument_errors_are_unchanged() {
 }
 
 #[test]
-fn credential_and_target_errors_are_unchanged() {
+fn credential_and_target_errors_match_the_recorded_output() {
     let bare = |args| case(Env::Bare, args);
     let keyless = |args| case(Env::Keyless, args);
     let files = |args| Case {
@@ -562,7 +563,7 @@ fn credential_and_target_errors_are_unchanged() {
 }
 
 #[test]
-fn transport_errors_are_unchanged() {
+fn transport_errors_match_the_recorded_output() {
     let down = |args| case(Env::Unreachable, args);
     let files = |args| Case {
         env: Env::Unreachable,
@@ -625,7 +626,7 @@ fn transport_errors_are_unchanged() {
 }
 
 #[test]
-fn input_errors_and_previews_are_unchanged() {
+fn input_errors_and_previews_match_the_recorded_output() {
     const FILES: &[(&str, &str)] = &[
         ("item.json", ITEM),
         ("items.json", ITEMS),
@@ -1025,7 +1026,7 @@ fn input_errors_and_previews_are_unchanged() {
 }
 
 #[test]
-fn managed_content_results_are_unchanged() {
+fn managed_content_results_match_the_recorded_output() {
     const PULL: &[&[&str]] = &[&["content", "pull", "notes", "--out", "managed"]];
     const EDIT: &[(&str, &str)] = &[
         ("managed/notes/records/a.json", r#"{"title":"local edit"}"#),
@@ -1222,7 +1223,7 @@ fn managed_content_results_are_unchanged() {
 }
 
 #[test]
-fn partial_results_are_unchanged() {
+fn partial_results_match_the_recorded_output() {
     const FILES: &[(&str, &str)] = &[("items.json", ITEMS), ("bulk.json", BULK)];
     const THREE: &[(&str, &str)] = &[(
         "three.json",
@@ -1353,7 +1354,7 @@ fn partial_results_are_unchanged() {
 }
 
 #[test]
-fn edge_cases_are_unchanged() {
+fn edge_cases_match_the_recorded_output() {
     const FILES: &[(&str, &str)] = &[("item.json", ITEM), ("items.json", ITEMS)];
     let bare = |args| (json!({}), case(Env::Bare, args));
     let stored = |args| (json!({}), with(FILES, args));
@@ -1364,7 +1365,7 @@ fn edge_cases_are_unchanged() {
         )
     };
     let runs = [
-        // A leading plus sign passes the option parser and is rejected later.
+        // A leading plus sign passes clap and is rejected when the command uses the number.
         stored(&["content", "list", "notes", "--limit", "+5", "--json"]),
         stored(&["content", "list", "notes", "--offset", "+5", "--json"]),
         stored(&["content", "list", "notes", "--depth", "+1", "--json"]),

@@ -62,7 +62,8 @@ pub(crate) struct Create {
     pub mode: WriteMode,
     file: String,
     name: Option<String>,
-    /// Replaces the endpoint in the file. The payload check judges it.
+    /// Replaces the endpoint name in the file. It stays text here: the check
+    /// of the whole schema reports a bad name together with other problems.
     endpoint: Option<String>,
     api_type: Option<ApiType>,
     allow_additional_charge: bool,
@@ -97,7 +98,7 @@ impl Arguments for Create {
     }
 }
 
-pub(crate) fn create(access: &PreviewOrWrite, args: &Create) -> Result<Written> {
+pub(crate) fn create(remote: &PreviewOrWrite, args: &Create) -> Result<Written> {
     let operation = WriteOperation::ApiCreate;
     let file = &args.file;
     let payload = create::payload(
@@ -107,7 +108,7 @@ pub(crate) fn create(access: &PreviewOrWrite, args: &Create) -> Result<Written> 
         args.api_type,
     )?;
     let allow = args.allow_additional_charge;
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer.create_api(&payload, allow).map(Written::Done);
     }
     let data = json!({
@@ -264,7 +265,8 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    /// A saved file needs no connection, so `connect` runs only without one.
+    /// Reads from the saved file if one is given. `connect` runs only
+    /// otherwise, so working from a file needs no API key.
     pub fn open(file: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match file {
             Some(file) => Ok(Self::File(file.to_owned())),

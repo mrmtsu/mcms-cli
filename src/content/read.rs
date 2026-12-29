@@ -330,7 +330,7 @@ impl Arguments for Export {
             (false, Some(endpoint)) => Scope::One(endpoint),
             (true, None) => Scope::All,
             (true, Some(_)) | (false, None) => {
-                unreachable!("the option parser requires either an endpoint or --all")
+                unreachable!("clap requires either an endpoint or --all")
             }
         };
         Ok(Self {

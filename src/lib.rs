@@ -104,7 +104,7 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
     let resolve = |key: KeyUse| auth::resolve(&connection, transport, output, key);
     let online = || resolve(KeyUse::Request).map(|resolved| resolved.reader);
     // A preview that sends no request must not read a stored key.
-    let access = |mode: WriteMode| match mode {
+    let preview_or_write = |mode: WriteMode| match mode {
         WriteMode::Preview => auth::target(&connection).map(PreviewOrWrite::Preview),
         WriteMode::Execute(proof) => online().map(|reader| PreviewOrWrite::Write(reader, proof)),
     };
@@ -123,8 +123,8 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         }
         Command::ApiSchemaExport(args) => schema::export_api(&online()?, &args),
         Command::ApiCreate(args) => {
-            let access = access(args.mode)?;
-            Ok(schema::create(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(schema::create(&remote, &args)?.finish(remote.target()))
         }
         Command::ContentList(args) => content::list(&online()?, output, &args),
         Command::ContentGet(args) => content::get(&online()?, &args),
@@ -138,8 +138,8 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
             Ok(content::update(&reader, &args)?.finish(reader.target()))
         }
         Command::ContentDelete(args) => {
-            let access = access(args.mode)?;
-            Ok(content::delete(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(content::delete(&remote, &args)?.finish(remote.target()))
         }
         Command::ContentExport(args) => content::export(&online()?, output, &args),
         Command::ContentImport(args) => {
@@ -153,12 +153,12 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         Command::ContentMetaList(args) => content::meta_list(&online()?, &args),
         Command::ContentMetaGet(args) => online()?.get_content_meta(&args.endpoint, &args.id),
         Command::ContentStatusSet(args) => {
-            let access = access(args.mode)?;
-            Ok(content::set_status(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(content::set_status(&remote, &args)?.finish(remote.target()))
         }
         Command::ContentCreatedBySet(args) => {
-            let access = access(args.mode)?;
-            Ok(content::set_created_by(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(content::set_created_by(&remote, &args)?.finish(remote.target()))
         }
         Command::ContentPull(args) => content::pull(&online()?, output, &args),
         Command::ContentVerify(args) => content::verify(&online()?, &args),
@@ -185,12 +185,12 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
         Command::MediaList(args) => media::list(&online()?, &args),
         Command::MediaUnused(args) => analysis::media_unused(&online()?, &args),
         Command::MediaUpload(args) => {
-            let access = access(args.mode)?;
-            Ok(media::upload(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(media::upload(&remote, &args)?.finish(remote.target()))
         }
         Command::MediaDelete(args) => {
-            let access = access(args.mode)?;
-            Ok(media::delete(&access, &args)?.finish(access.target()))
+            let remote = preview_or_write(args.mode)?;
+            Ok(media::delete(&remote, &args)?.finish(remote.target()))
         }
         Command::MemberGet(args) => member::get(&online()?, &args),
         Command::SchemaPull(args) => schema::pull(&online()?, &args),

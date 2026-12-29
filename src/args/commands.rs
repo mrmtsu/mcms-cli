@@ -1,4 +1,4 @@
-//! The clap command tree, built from the table of operations. It drives
+//! The clap command tree, built from the table of commands. It drives
 //! parsing, help, shell completion and `microcms spec`.
 use super::{
     define::{Range, flag, number, option},

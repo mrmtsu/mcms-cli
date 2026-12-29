@@ -1,4 +1,6 @@
-//! Content commands. Reads needed for validation never authorize writes.
+//! Commands that read and change content records. A preview may read from
+//! the service to check its input. Such a read never leads to a change:
+//! only `--execute` does.
 mod batch;
 mod layout;
 mod managed;
@@ -227,9 +229,9 @@ impl Arguments for Delete {
     }
 }
 
-pub(crate) fn delete(access: &PreviewOrWrite, args: &Delete) -> Result<Written> {
+pub(crate) fn delete(remote: &PreviewOrWrite, args: &Delete) -> Result<Written> {
     let operation = WriteOperation::ContentDelete;
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer
             .delete_content(&args.endpoint, &args.id)
             .map(Written::Done);
@@ -266,9 +268,9 @@ impl Arguments for StatusSet {
     }
 }
 
-pub(crate) fn set_status(access: &PreviewOrWrite, args: &StatusSet) -> Result<Written> {
+pub(crate) fn set_status(remote: &PreviewOrWrite, args: &StatusSet) -> Result<Written> {
     let operation = WriteOperation::ContentStatusSet;
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer
             .patch_content_status(&args.endpoint, &args.id, args.status)
             .map(Written::Done);
@@ -304,9 +306,9 @@ impl Arguments for CreatedBySet {
     }
 }
 
-pub(crate) fn set_created_by(access: &PreviewOrWrite, args: &CreatedBySet) -> Result<Written> {
+pub(crate) fn set_created_by(remote: &PreviewOrWrite, args: &CreatedBySet) -> Result<Written> {
     let operation = WriteOperation::ContentCreatedBySet;
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer
             .patch_content_created_by(&args.endpoint, &args.id, &args.member)
             .map(Written::Done);

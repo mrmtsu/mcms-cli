@@ -36,9 +36,9 @@ impl Arguments for NoArguments {
     }
 }
 
-/// Proof that the command line said `--execute`. Only the argument parser
-/// can create one, and a connection that changes remote data cannot be
-/// opened without it.
+/// Proof that the command line said `--execute`. Only `Matches::write_mode`
+/// creates one, and a `Writer`, which sends changes to remote data, cannot be
+/// made without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Execute(());
 
@@ -70,9 +70,9 @@ pub(crate) struct Range {
 
 /// An integer option as it was typed.
 ///
-/// The option parser has already checked the bounds. `get` also rejects a
-/// sign (`+5`), and a command calls it at the point where it uses the number,
-/// so the first problem reported for a command line stays the same.
+/// clap has already checked the bounds. `get` also rejects a sign (`+5`). A
+/// command calls `get` where it uses the number, not while its arguments are
+/// read, so it reports its problems in the order in which it meets them.
 pub(crate) struct Number {
     range: Range,
     text: Option<String>,
@@ -298,7 +298,7 @@ impl<'a> Matches<'a> {
             .collect()
     }
 
-    /// A value that the option parser requires or fills with a default.
+    /// A value that clap requires or fills with a default.
     pub fn required(&self, id: &'static str) -> String {
         self.text(id).expect("required argument")
     }
@@ -312,7 +312,7 @@ impl<'a> Matches<'a> {
             .expect("flags default to false")
     }
 
-    /// A value that the option parser converted, such as a shell name.
+    /// A value that clap converted, such as a shell name.
     pub fn typed<T: Clone + Send + Sync + 'static>(&self, id: &'static str) -> Option<T> {
         self.mark(id);
         self.matches
@@ -333,7 +333,7 @@ impl<'a> Matches<'a> {
         let found = T::CHOICES
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(&text));
-        Some(found.expect("the option parser limits the choices").1)
+        Some(found.expect("clap limits the choices").1)
     }
 
     pub fn endpoint(&self) -> Endpoint {

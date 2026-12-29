@@ -1,4 +1,5 @@
-//! File-backed simulator. Failures are consumed in request order.
+//! The file-backed test store (`MICROCMS_CONTENT_MOCK_FILE`). It answers
+//! requests from a JSON file. Failures are consumed in request order.
 use crate::{
     Error, Output, Result,
     error::{Access, merge},

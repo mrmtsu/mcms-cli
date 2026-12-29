@@ -43,7 +43,8 @@ pub(crate) enum Source {
 }
 
 impl Source {
-    /// A snapshot needs no connection, so `connect` runs only without one.
+    /// Reads from the snapshot file if one is given. `connect` runs only
+    /// otherwise, so working from a snapshot needs no API key.
     pub fn open(snapshot: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match snapshot {
             Some(path) => Ok(Self::Snapshot(path.to_owned())),

@@ -63,9 +63,9 @@ impl Arguments for Upload {
     }
 }
 
-pub(crate) fn upload(access: &PreviewOrWrite, args: &Upload) -> Result<Written> {
+pub(crate) fn upload(remote: &PreviewOrWrite, args: &Upload) -> Result<Written> {
     let p = &args.path;
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer.upload_media(p).map(Written::Done);
     }
     let file = std::fs::metadata(p).map_err(|_| {
@@ -102,7 +102,7 @@ impl Arguments for Delete {
     }
 }
 
-pub(crate) fn delete(access: &PreviewOrWrite, args: &Delete) -> Result<Written> {
+pub(crate) fn delete(remote: &PreviewOrWrite, args: &Delete) -> Result<Written> {
     let raw = &args.url;
     let url = Url::parse(raw)
         .ok()
@@ -111,7 +111,7 @@ pub(crate) fn delete(access: &PreviewOrWrite, args: &Delete) -> Result<Written> 
             Error::invalid(format!("Invalid url: {raw}. Expected a valid http(s) URL."))
         })?
         .to_string();
-    if let Some(writer) = access.writer() {
+    if let Some(writer) = remote.writer() {
         return writer.delete_media(&url).map(Written::Done);
     }
     let operation = WriteOperation::MediaDelete;

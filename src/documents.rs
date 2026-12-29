@@ -304,7 +304,7 @@ impl Arguments for Get {
             (false, false) => Mode::PreferCache,
             (true, false) => Mode::Offline,
             (false, true) => Mode::Refresh,
-            (true, true) => unreachable!("the option parser rejects the pair"),
+            (true, true) => unreachable!("clap rejects the pair"),
         };
         Ok(Self {
             id: m.required("id"),

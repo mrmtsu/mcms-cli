@@ -43,25 +43,33 @@ The optional [pre-push hook](.githooks/pre-push) runs the full check script.
 Enable it with `git config --local core.hooksPath .githooks` only if this
 clone has no other hooks you need.
 
-## Change a command
+## Add or change a command
 
-1. Add a row to the [table of commands](src/args/operation.rs) and write its
-   arguments as a struct that implements `Arguments`, next to the handler. The
-   struct lists the clap arguments and reads them back into typed fields. Help,
-   shell completion and the [machine-readable spec](src/args/spec.rs) are built
-   from the table. The build then fails at each `match` that needs an answer
-   for the new command, including [dispatch](src/lib.rs).
-2. For a remote mutation, also add a variant to `WriteOperation` in the same
-   file and answer its risk level and confirmation reason. The command then
-   gets `--dry-run` and `--execute`. Preview by default and require `--execute`
-   to send a change. Say in `writes_local_files` whether it changes local files.
+1. To add a command, add a row to the [table of commands](src/args/operation.rs)
+   and write its arguments as a struct that implements `Arguments`, next to
+   the handler. `define` lists the clap arguments and `parse` reads them into
+   typed fields. Help, shell completion and the [machine-readable spec](src/args/spec.rs)
+   are built from the table. The build then fails at each `match` that needs
+   an answer for the new command, including [dispatch](src/lib.rs). To change
+   a command, edit its struct and its handler. Its row changes only with its
+   path or summary.
+2. If the command changes remote data, add a variant to `WriteOperation` in
+   the same file. Return it from `Operation::write`, name the command in
+   `WriteOperation::command` and fill in `risk` and `confirmation`. Repeat
+   those two values in [write-policies.json](tests/fixtures/contracts/write-policies.json),
+   which a test compares with the code. The command then gets `--dry-run` and
+   `--execute`: it previews by default and sends the change only with
+   `--execute`. Say in `writes_local_files` whether a command changes files on
+   the computer.
 3. Test the exit status and both output streams. With `--json`, successes write
    `ok`, `data` and `meta` to stdout. Failures write `ok`, `error` and `meta` to
    stderr. A diff with `--exit-code` can report changes with status 1 and
    `ok: true`. Keep [error recovery](src/error.rs) consistent with the operation.
-4. Review [task guides](assets/tasks.json), the [Skill template](assets/skill.md)
-   and its [reference files](skills/mcms-cli/references/). Regenerate the
-   [Agent Skill](skills/mcms-cli/SKILL.md) and review the diff.
+4. Review the [task guides](assets/tasks.json) and the Agent Skill, the
+   instructions that ship with each release for AI agents that use the CLI.
+   The Skill is generated from a [template](assets/skill.md) and has
+   [reference files](skills/mcms-cli/references/). Regenerate
+   [SKILL.md](skills/mcms-cli/SKILL.md) and review the diff.
 
 ```sh
 cargo run --locked --bin generate-skill
@@ -88,7 +96,8 @@ home alone still allows access to system credentials.
   errors and previews with [recorded transcripts](tests/golden/). When a change
   is meant to alter that output, run `UPDATE_GOLDEN=1 cargo test --locked --test golden`
   and review the transcript diff like code.
-- The [contract tests](tests/contracts.rs) read the recovery and risk tables in
+- The [contract tests](tests/contracts.rs) compare the recovery advice of
+  errors and the risk level of each remote change with the tables in
   [tests/fixtures/contracts](tests/fixtures/contracts/). Edit a table only when
   the behavior it describes is meant to change.
 

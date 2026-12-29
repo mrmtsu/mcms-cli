@@ -340,7 +340,7 @@ impl View {
             (false, false) => Direction::Both,
             (true, false) => Direction::Incoming,
             (false, true) => Direction::Outgoing,
-            (true, true) => unreachable!("the option parser rejects the pair"),
+            (true, true) => unreachable!("clap rejects the pair"),
         };
         Ok(Self {
             schema: m.text("schema"),
