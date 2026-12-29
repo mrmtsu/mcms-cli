@@ -120,12 +120,11 @@ pub(super) struct Local {
     pub payload: Option<Value>,
 }
 impl Local {
-    /// A selector matches the ID or the record's file name.
+    /// Whether `ids` selects this file. No ID selects every file. An ID
+    /// selects the file of exactly that content ID, so `a.json` is the record
+    /// `a.json` and never the file name of the record `a`.
     pub fn selected(&self, ids: &[ContentId]) -> bool {
-        ids.is_empty()
-            || ids
-                .iter()
-                .any(|s| s == &self.id || s.strip_suffix(".json") == Some(&self.id))
+        ids.is_empty() || ids.contains(&self.id)
     }
 }
 

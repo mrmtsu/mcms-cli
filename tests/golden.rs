@@ -1084,6 +1084,13 @@ fn managed_content_results_match_the_recorded_output() {
         managed(
             EDIT,
             &[
+                "content", "push", "notes", "--dir", "managed", "--ids", "a,new", "--json",
+            ],
+        ),
+        // A file name is not an ID.
+        managed(
+            EDIT,
+            &[
                 "content",
                 "push",
                 "notes",

@@ -8,11 +8,17 @@ struct Sandbox(tempfile::TempDir);
 
 impl Sandbox {
     fn pulled() -> Self {
-        let fixture: Value =
+        let this = Self::with_store(|_| {});
+        this.run(&["pull", "notes", "--out", "managed", "--all"], 0);
+        this
+    }
+    /// A service that has not been pulled yet. `change` edits the fixture.
+    fn with_store(change: impl FnOnce(&mut Value)) -> Self {
+        let mut fixture: Value =
             serde_json::from_str(include_str!("fixtures/content-managed.json")).unwrap();
+        change(&mut fixture);
         let this = Self(tempfile::tempdir().unwrap());
         this.save("store.json", &fixture);
-        this.run(&["pull", "notes", "--out", "managed", "--all"], 0);
         this
     }
     fn dir(&self) -> &Path {
@@ -386,5 +392,109 @@ fn pull_protects_edits_and_a_lost_manifest_never_turns_an_update_into_a_create()
     s.assert_rejected(
         &["push", "notes", "--dir", "managed", "--execute", "--force"],
         "manifest",
+    );
+}
+
+#[test]
+fn an_id_selects_one_record_and_never_a_file_of_another_name() {
+    let s = Sandbox::with_store(|store| {
+        store["endpoints"]["notes"]["a.json"] =
+            json!({"title":"named like a file","updatedAt":"2026-03-12T00:00:00.000Z"});
+    });
+    s.run(&["pull", "notes", "--out", "managed"], 0);
+    // The record `a` is saved as a.json, and the record `a.json` as a.json.json.
+    for id in ["a", "a.json", "b"] {
+        let file = format!("managed/notes/records/{id}.json");
+        s.save(&file, &json!({"title":format!("edited {id}")}));
+    }
+    let selected = |command: &str, option: &str, value: &str| -> Vec<String> {
+        let data = s.run(&[command, "notes", "--dir", "managed", option, value], 0);
+        data["endpoints"][0]["records"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|record| record["id"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    for command in ["push", "verify", "sync-status"] {
+        assert_eq!(selected(command, "--id", "a.json"), ["a.json"], "{command}");
+        assert_eq!(selected(command, "--id", "a"), ["a"], "{command}");
+        assert_eq!(
+            selected(command, "--ids", "a.json"),
+            ["a.json"],
+            "{command}"
+        );
+        assert_eq!(selected(command, "--ids", "b,a"), ["a", "b"], "{command}");
+    }
+    let pushed = s.run(
+        &[
+            "push",
+            "notes",
+            "--dir",
+            "managed",
+            "--id",
+            "a.json",
+            "--execute",
+        ],
+        0,
+    );
+    assert_eq!(pushed["totalRecords"], 1);
+    assert_eq!(pushed["execution"]["succeeded"], 1);
+    let notes = s.read("store.json")["endpoints"]["notes"].clone();
+    assert_eq!(notes["a.json"]["title"], "edited a.json");
+    assert_eq!(notes["a"]["title"], "旧版のデータ");
+    assert_eq!(notes["b"]["title"], "second");
+    // The same holds for a deletion: only the named record is removed.
+    fs::create_dir_all(s.dir().join("managed/notes/deletions")).unwrap();
+    for id in ["a", "a.json"] {
+        fs::rename(
+            s.dir().join(format!("managed/notes/records/{id}.json")),
+            s.dir().join(format!("managed/notes/deletions/{id}.json")),
+        )
+        .unwrap();
+    }
+    let deleted = s.run(
+        &[
+            "push",
+            "notes",
+            "--dir",
+            "managed",
+            "--id",
+            "a.json",
+            "--execute",
+        ],
+        0,
+    );
+    assert_eq!(deleted["endpoints"][0]["counts"]["delete"], 1);
+    assert_eq!(deleted["execution"]["succeeded"], 1);
+    let notes = s.read("store.json")["endpoints"]["notes"].clone();
+    assert!(notes.get("a.json").is_none());
+    assert_eq!(notes["a"]["title"], "旧版のデータ");
+    assert_eq!(notes["b"]["title"], "second");
+}
+
+#[test]
+fn an_id_that_matches_no_managed_file_stops_the_command() {
+    let s = Sandbox::pulled();
+    s.save("managed/notes/records/b.json", &json!({"title":"edited"}));
+    // `b.json` is the name of the file. The ID of the record is `b`.
+    let store = s.read("store.json");
+    for [option, value] in [["--id", "b.json"], ["--ids", "b,b.json"], ["--id", "B"]] {
+        let missing = "No managed file has the content ID";
+        for command in ["push", "verify", "sync-status"] {
+            s.assert_rejected(
+                &[command, "notes", "--dir", "managed", option, value],
+                missing,
+            );
+        }
+        let execute = ["--dir", "managed", option, value, "--execute", "--force"];
+        s.assert_rejected(&[&["push"], &execute[..]].concat(), missing);
+    }
+    assert_eq!(s.read("store.json"), store);
+    let output = s.invoke(&["push", "notes", "--dir", "managed", "--ids", "b,c,b.json"]);
+    let error: Value = serde_json::from_slice(&output.stderr).unwrap();
+    assert_eq!(
+        error["error"]["details"]["unmatchedIds"],
+        json!(["c", "b.json"])
     );
 }

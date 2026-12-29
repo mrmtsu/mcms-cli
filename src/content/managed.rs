@@ -603,6 +603,9 @@ fn execute_plans(
 /// Visits each selected endpoint with its manifest, schema and selected
 /// local files, in order. A problem with a later endpoint is found only
 /// after the earlier ones were visited.
+///
+/// An ID of `--id` or `--ids` that selects no file in any of the endpoints is
+/// an error. A mistyped ID would otherwise look like a run with nothing to do.
 fn each_endpoint(
     reader: &Reader,
     selection: &Selection,
@@ -611,6 +614,7 @@ fn each_endpoint(
 ) -> Result<()> {
     let names = selection.endpoints()?;
     let ids = selection.records.selectors()?;
+    let mut unmatched: Vec<&ContentId> = ids.iter().collect();
     for name in names {
         let paths = Layout::new(&selection.dir, &name)?;
         if !paths.manifest.is_file() {
@@ -619,6 +623,7 @@ fn each_endpoint(
         let schema = fetch_schema(reader, &name, req)?;
         let (manifest, mut locals) = paths.load(reader.service_domain().unwrap_or_default())?;
         locals.retain(|l| l.selected(&ids));
+        unmatched.retain(|id| locals.iter().all(|l| &l.id != *id));
         let plan = Plan {
             paths,
             manifest,
@@ -626,6 +631,17 @@ fn each_endpoint(
             items: vec![],
         };
         visit(plan, locals, req)?;
+    }
+    if !unmatched.is_empty() {
+        return Err(Error::invalid(format!(
+            "No managed file has the content ID: {}. --id and --ids take exact content IDs, not file names.",
+            unmatched
+                .iter()
+                .map(|id| id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+        .always(json!({"unmatchedIds":unmatched})));
     }
     Ok(())
 }
@@ -851,18 +867,24 @@ mod tests {
     }
 
     #[test]
-    fn selectors_are_deduplicated_and_match_file_names() {
+    fn selectors_are_deduplicated_and_match_exact_ids_only() {
         let ids = selectors(&["--ids", "n,,n,item.json"]).unwrap();
         assert_eq!(
             ids.iter().map(ContentId::as_str).collect::<Vec<_>>(),
             ["n", "item.json"]
         );
-        let local = Local {
-            id: ContentId::parse("item").unwrap(),
-            file: "records/item.json".into(),
+        let local = |id: &str| Local {
+            id: ContentId::parse(id).unwrap(),
+            file: format!("records/{id}.json"),
             payload: None,
         };
-        assert!(local.selected(&ids));
+        // `item.json` names the record with that ID, not the file of `item`.
+        assert!(local("n").selected(&ids));
+        assert!(local("item.json").selected(&ids));
+        for other in ["item", "N", "n.json", "item.json.json"] {
+            assert!(!local(other).selected(&ids), "{other}");
+        }
+        assert!(local("item").selected(&[]));
         for padded in [" n", "n, item.json", "n ,m"] {
             assert!(selectors(&["--ids", padded]).is_err(), "{padded:?}");
         }

@@ -146,6 +146,11 @@ does the command's `Arguments::parse` convert the text to types.
   previous content. Symbolic links in an output path are refused.
 - A missing manifest in a directory that already holds records is an error.
   Creating an empty one would make existing records look new.
+- `--id` and `--ids` select files by exact content ID. A file name is not
+  accepted as a selector, because `a.json` can itself be an ID, and the
+  record `a` must not be changed by a command that names `a.json`. An ID
+  that selects no file is an error, so a mistyped ID does not look like a
+  run with nothing to do.
 
 ## Deliberately simple
 
