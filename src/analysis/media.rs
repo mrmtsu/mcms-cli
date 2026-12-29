@@ -227,9 +227,11 @@ pub(crate) fn media_unused(reader: &Reader, args: &MediaUnused) -> Result<Output
     let mut records = 0;
     for ep in &endpoints {
         match scan_endpoint(ep, &known, &mut found, |offset| {
-            let name = endpoint(ep)?;
             reader
-                .list_content(&name, &json!({"limit":100,"offset":offset}))
+                .list_content(
+                    &Endpoint::existing(ep),
+                    &json!({"limit":100,"offset":offset}),
+                )
                 .map(|o| o.data)
         }) {
             Ok(n) => {

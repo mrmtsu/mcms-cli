@@ -147,7 +147,7 @@ fn fetch(
     report: &mut Report,
 ) -> Result<Data> {
     let mut data = Data::default();
-    let name = &endpoint(ep)?;
+    let name = &Endpoint::existing(ep);
     match reader.get_api_info(name) {
         Ok(output)=>data.fields=schema::fields(&report.take(output)).to_vec(),
         Err(e)=>report.warnings.push(format!("Could not fetch the schema for \"{ep}\" ({}); schema-derived checks were skipped for it. Rules checks still ran.",e.message())),
@@ -189,7 +189,7 @@ fn content_ids(items: &[Value]) -> HashSet<String> {
 }
 
 fn fetch_ids(reader: &Reader, verbose: bool, target: &str) -> Option<HashSet<String>> {
-    let target = &Endpoint::parse(target)?;
+    let target = &Endpoint::existing(target);
     for query in [json!({"fields":"id","limit":100}), json!({"limit":100})] {
         if let Ok(output) = list_all(reader, target, &query, verbose) {
             return Some(content_ids(array(&output.data["contents"])));

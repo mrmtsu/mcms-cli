@@ -1,5 +1,8 @@
 //! Published content analysis. Unreadable endpoints always retain their
 //! failure reason and never become empty result sets.
+//!
+//! Endpoint names stay text here, because they are also read from snapshot
+//! files and schemas. A request converts the name it uses.
 use crate::{
     Error, Output, Result,
     args::{
@@ -65,12 +68,6 @@ fn check_record_ids(endpoint: &str, records: &[Value]) -> std::result::Result<()
         }
     }
     Ok(())
-}
-
-/// Analysis keeps endpoint names as text because they are also read from
-/// snapshots. A request takes the checked type.
-fn endpoint(name: &str) -> Result<Endpoint> {
-    Endpoint::parse(name).ok_or_else(|| Error::invalid("Endpoint must not be empty."))
 }
 
 fn array(v: &Value) -> &[Value] {
@@ -181,7 +178,7 @@ impl Dataset {
     }
 
     fn fetch_records(reader: &Reader, ep: &str) -> Result<Output> {
-        let name = endpoint(ep)?;
+        let name = Endpoint::existing(ep);
         let mut report = Report::default();
         let mut records = Vec::new();
         let mut offset = 0;
@@ -248,7 +245,7 @@ impl Dataset {
         // Snapshot capture reads each schema and its contents together.
         // Reverse lookups first narrow the set using all available schemas.
         for ep in &endpoints {
-            match endpoint(ep).and_then(|name| reader.get_api_info(&name)) {
+            match reader.get_api_info(&Endpoint::existing(ep)) {
                 Ok(output) => {
                     apis.push(json!({"endpoint":ep,"api":report.take(output)}));
                     if capture {

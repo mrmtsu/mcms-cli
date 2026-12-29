@@ -20,7 +20,7 @@ fn fetch_names(
     field: Option<&str>,
     report: &mut Report,
 ) -> Result<HashMap<String, Value>> {
-    let name = endpoint(ep)?;
+    let name = Endpoint::existing(ep);
     let mut names = HashMap::new();
     let fields = field.map_or_else(|| "id".into(), |f| format!("id,{f}"));
     for chunk in ids.chunks(100) {
@@ -96,8 +96,8 @@ fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
     let field = if data.model.labels.contains_key(ep) {
         field
     } else {
-        let schema = endpoint(ep)
-            .and_then(|name| reader.get_api_info(&name))
+        let schema = reader
+            .get_api_info(&Endpoint::existing(ep))
             .and_then(|output| Model::new(&[json!({"endpoint":ep,"api":report.take(output)})]));
         match schema {
             Ok(model) => model.label(ep),

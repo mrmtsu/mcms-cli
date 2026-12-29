@@ -107,10 +107,7 @@ impl Selection {
             )));
         }
         names.sort();
-        names
-            .iter()
-            .map(|name| Endpoint::parse(name).ok_or_else(|| missing_manifest(name)))
-            .collect()
+        Ok(names.iter().map(|name| Endpoint::existing(name)).collect())
     }
 }
 

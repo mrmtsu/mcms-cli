@@ -3,6 +3,9 @@
 //! Each type is created by one `parse` function at the place where text enters
 //! the program (the command line or an input file). Later code receives the
 //! type, so it cannot swap an endpoint for an ID or forget a check.
+//!
+//! One kind of name is taken as it is: an endpoint that the service, a
+//! snapshot or a managed directory already uses ([`Endpoint::existing`]).
 use crate::args::Choice;
 use indexmap::IndexSet;
 use serde::Serialize;
@@ -23,7 +26,7 @@ pub(crate) fn list(text: &str) -> impl Iterator<Item = &str> {
         .into_iter()
 }
 
-/// The name of an API, e.g. `posts`. Never blank.
+/// The name of an API, e.g. `posts`. One that a person typed is never blank.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
 pub(crate) struct Endpoint(String);
@@ -31,6 +34,12 @@ pub(crate) struct Endpoint(String);
 impl Endpoint {
     pub fn parse(text: &str) -> Option<Self> {
         (!text.trim().is_empty()).then(|| Self(text.to_owned()))
+    }
+
+    /// A name that the service, a snapshot or a managed directory already
+    /// uses. It is not judged here: if no such API exists, the service says so.
+    pub fn existing(name: &str) -> Self {
+        Self(name.to_owned())
     }
 
     /// A comma-separated list as accepted by `--endpoints`.

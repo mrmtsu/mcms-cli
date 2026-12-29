@@ -224,7 +224,7 @@ pub fn api_entries(data: &Value) -> Vec<Value> {
 pub fn api_endpoints(data: &Value) -> Vec<Endpoint> {
     api_entries(data)
         .iter()
-        .filter_map(|item| Endpoint::parse(string(&item["endpoint"])?))
+        .filter_map(|item| string(&item["endpoint"]).map(Endpoint::existing))
         .collect()
 }
 
@@ -371,7 +371,7 @@ impl Bundle {
             request_id = list.request_id;
             api_entries(&list.data)
                 .into_iter()
-                .filter_map(|entry| Some((Endpoint::parse(entry["endpoint"].as_str()?)?, entry)))
+                .filter_map(|entry| Some((Endpoint::existing(entry["endpoint"].as_str()?), entry)))
                 .collect()
         } else {
             selection
