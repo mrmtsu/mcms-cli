@@ -203,86 +203,60 @@ mod tests {
 
     #[test]
     fn confirmation_policies_cover_mutations_and_default() {
-        for (operation, risk, reason) in [
-            ("api.create", "high", Some("Creates an API")),
-            ("content.create", "low", None),
-            ("content.update", "medium", None),
-            ("content.delete", "high", Some("Deletes content")),
-            ("content.import", "high", Some("Writes many records")),
-            (
-                "content.bulk",
-                "high",
-                Some("Runs multiple write operations"),
-            ),
-            (
-                "content.status.set",
-                "medium",
-                Some("Changes published/draft"),
-            ),
-            ("content.created-by.set", "medium", Some("Changes creator")),
-            ("media.upload", "low", None),
-            ("media.delete", "high", Some("Deletes media assets")),
-            ("unknown.operation", "low", None),
-        ] {
+        let policies: Value = serde_json::from_str(include_str!(
+            "../tests/fixtures/contracts/write-policies.json"
+        ))
+        .unwrap();
+        for (operation, policy) in policies.as_object().unwrap() {
             let data = confirm(operation, json!({}));
-            assert_eq!(data["requiresConfirmation"], reason.is_some());
-            assert_eq!(data["riskLevel"], risk);
-            if let Some(prefix) = reason {
-                assert!(
-                    data["confirmationReason"]
-                        .as_str()
-                        .unwrap()
-                        .starts_with(prefix)
-                );
-            } else {
-                assert_eq!(data.get("confirmationReason"), Some(&Value::Null));
-            }
+            assert_eq!(data["requiresExecute"], true, "{operation}");
+            assert_eq!(data["riskLevel"], policy["riskLevel"], "{operation}");
+            assert_eq!(
+                data["requiresConfirmation"], policy["requiresConfirmation"],
+                "{operation}"
+            );
+            assert_eq!(
+                data["confirmationReason"],
+                policy.get("reason").cloned().unwrap_or(Value::Null),
+                "{operation}"
+            );
         }
+        let data = confirm("unknown.operation", json!({}));
+        assert_eq!(data["requiresConfirmation"], false);
+        assert_eq!(data["riskLevel"], "low");
+        assert_eq!(data.get("confirmationReason"), Some(&Value::Null));
     }
 
     #[test]
     fn batch_recovery_precedence() {
-        let conflict = recovery("failed", false, "resolve-conflict", "");
-        let timeout = recovery("unknown", false, "verify-state", "");
-        let partial = recovery("partial", false, "verify-state", "");
-        let validation = recovery("not-started", true, "fix-input", "");
-        let denied = recovery("failed", true, "fix-permissions", "");
-        for (succeeded, errors, outcome, safe, action) in [
-            (1, vec![timeout.clone()], "partial", false, "verify-state"),
-            (
-                0,
-                vec![partial, timeout.clone()],
-                "partial",
-                false,
-                "verify-state",
-            ),
-            (
-                0,
-                vec![timeout, conflict.clone()],
-                "unknown",
-                false,
-                "verify-state",
-            ),
-            (
-                0,
-                vec![conflict.clone(), conflict],
-                "failed",
-                false,
-                "resolve-conflict",
-            ),
-            (
-                0,
-                vec![denied, validation.clone()],
-                "failed",
-                true,
-                "inspect-details",
-            ),
-            (0, vec![validation], "not-started", true, "inspect-details"),
-        ] {
-            let verdict = aggregate_recovery(succeeded, &errors);
-            assert_eq!(verdict["outcome"], outcome);
-            assert_eq!(verdict["safeToRepeat"], safe);
-            assert_eq!(verdict["nextAction"]["code"], action);
+        let rows: Vec<Value> = serde_json::from_str(include_str!(
+            "../tests/fixtures/contracts/batch-recovery.json"
+        ))
+        .unwrap();
+        for row in rows {
+            let errors: Vec<Value> = row["failures"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|failure| {
+                    recovery(
+                        failure["outcome"].as_str().unwrap(),
+                        failure["safeToRepeat"].as_bool().unwrap(),
+                        failure["nextAction"].as_str().unwrap(),
+                        "",
+                    )
+                })
+                .collect();
+            let verdict = aggregate_recovery(row["succeeded"].as_u64().unwrap() as usize, &errors);
+            assert_eq!(verdict["outcome"], row["verdict"]["outcome"], "{row}");
+            assert_eq!(
+                verdict["safeToRepeat"], row["verdict"]["safeToRepeat"],
+                "{row}"
+            );
+            assert_eq!(
+                verdict["nextAction"]["code"], row["verdict"]["nextAction"],
+                "{row}"
+            );
         }
     }
 }

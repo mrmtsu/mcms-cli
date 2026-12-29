@@ -1,0 +1,110 @@
+# Batches that stop or continue after a failed operation
+
+$ microcms content bulk --file bulk.json --execute --json
+exit 1
+2> {"ok":false,"error":{"code":"BULK_FAILED","message":"1 of 3 operations failed. Inspect the results before resuming.","retryable":false,"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."},"details":{"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":true,"validatePayload":false,"strictWarnings":false,"succeeded":1,"failed":1,"skipped":1,"recovery":{"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."}},"results":[{"index":1,"action":"create","endpoint":"notes","id":"mock-created-1","status":"succeeded","data":{"id":"mock-created-1","title":"first"}},{"index":2,"action":"delete","endpoint":"notes","id":"absent","status":"failed","error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}}},{"index":3,"action":"status","endpoint":"notes","id":"a","status":"skipped"}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk.json --execute
+exit 1
+2> [1/3] Succeeded: create notes
+2> [2/3] Failed: delete notes/absent (NOT_FOUND)
+2> Stopped at the first error.
+2> [BULK_FAILED] 1 of 3 operations failed. Inspect the results before resuming.
+2> Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes.
+2> {
+2>   "operation": "content.bulk",
+2>   "file": "bulk.json",
+2>   "total": 3,
+2>   "intervalMs": 0,
+2>   "stopOnError": true,
+2>   "validatePayload": false,
+2>   "strictWarnings": false,
+2>   "succeeded": 1,
+2>   "failed": 1,
+2>   "skipped": 1,
+2>   "recovery": {
+2>     "outcome": "partial",
+2>     "safeToRepeat": false,
+2>     "nextAction": {
+2>       "code": "verify-state",
+2>       "message": "Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."
+2>     }
+2>   },
+2>   "results": [
+2>     {
+2>       "index": 1,
+2>       "action": "create",
+2>       "endpoint": "notes",
+2>       "id": "mock-created-1",
+2>       "status": "succeeded",
+2>       "data": {
+2>         "id": "mock-created-1",
+2>         "title": "first"
+2>       }
+2>     },
+2>     {
+2>       "index": 2,
+2>       "action": "delete",
+2>       "endpoint": "notes",
+2>       "id": "absent",
+2>       "status": "failed",
+2>       "error": {
+2>         "code": "NOT_FOUND",
+2>         "message": "mock content not found",
+2>         "retryable": false,
+2>         "outcome": "failed",
+2>         "safeToRepeat": true,
+2>         "nextAction": {
+2>           "code": "fix-input",
+2>           "message": "Check the endpoint and content id. The target was not found, so nothing changed."
+2>         }
+2>       }
+2>     },
+2>     {
+2>       "index": 3,
+2>       "action": "status",
+2>       "endpoint": "notes",
+2>       "id": "a",
+2>       "status": "skipped"
+2>     }
+2>   ],
+2>   "requiresExecute": true,
+2>   "requiresConfirmation": true,
+2>   "riskLevel": "high",
+2>   "confirmationReason": "Runs multiple write operations and may leave partial state when failures occur."
+2> }
+
+$ microcms content bulk --file bulk.json --continue-on-error --execute --json
+exit 1
+2> {"ok":false,"error":{"code":"BULK_FAILED","message":"1 of 3 operations failed. Inspect the results before resuming.","retryable":false,"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."},"details":{"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":false,"validatePayload":false,"strictWarnings":false,"succeeded":2,"failed":1,"skipped":0,"recovery":{"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."}},"results":[{"index":1,"action":"create","endpoint":"notes","id":"mock-created-1","status":"succeeded","data":{"id":"mock-created-1","title":"first"}},{"index":2,"action":"delete","endpoint":"notes","id":"absent","status":"failed","error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."}}},{"index":3,"action":"status","endpoint":"notes","id":"a","status":"succeeded","data":{"id":"a","status":["DRAFT"]}}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content bulk --file bulk.json --continue-on-error --execute --json --verbose
+exit 1
+2> {"ok":false,"error":{"code":"BULK_FAILED","message":"1 of 3 operations failed. Inspect the results before resuming.","retryable":false,"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."},"details":{"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":false,"validatePayload":false,"strictWarnings":false,"succeeded":2,"failed":1,"skipped":0,"recovery":{"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Some operations landed and others did not. Inspect results, verify the current state, and run only the missing operations; repeating the whole batch may duplicate changes."}},"results":[{"index":1,"action":"create","endpoint":"notes","id":"mock-created-1","status":"succeeded","data":{"id":"mock-created-1","title":"first"}},{"index":2,"action":"delete","endpoint":"notes","id":"absent","status":"failed","error":{"code":"NOT_FOUND","message":"mock content not found","retryable":false,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Check the endpoint and content id. The target was not found, so nothing changed."},"details":{"endpoint":"notes","contentId":"absent"}}},{"index":3,"action":"status","endpoint":"notes","id":"a","status":"succeeded","data":{"id":"a","status":["DRAFT"]}}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"create","status":409}]}
+$ microcms content bulk --file bulk.json --execute --json
+exit 1
+2> {"ok":false,"error":{"code":"BULK_FAILED","message":"1 of 3 operations failed. Inspect the results before resuming.","retryable":false,"outcome":"failed","safeToRepeat":false,"nextAction":{"code":"resolve-conflict","message":"No operation landed, but at least one was rejected with a conflict. Re-read the current state and resolve the conflict before re-running the batch."},"details":{"operation":"content.bulk","file":"bulk.json","total":3,"intervalMs":0,"stopOnError":true,"validatePayload":false,"strictWarnings":false,"succeeded":0,"failed":1,"skipped":2,"recovery":{"outcome":"failed","safeToRepeat":false,"nextAction":{"code":"resolve-conflict","message":"No operation landed, but at least one was rejected with a conflict. Re-read the current state and resolve the conflict before re-running the batch."}},"results":[{"index":1,"action":"create","endpoint":"notes","id":null,"status":"failed","error":{"code":"CONFLICT","message":"mock create failure","retryable":false,"outcome":"failed","safeToRepeat":false,"nextAction":{"code":"resolve-conflict","message":"Re-read the current state and resolve the conflict; retry only when repeating the write is safe."}}},{"index":2,"action":"delete","endpoint":"notes","id":"absent","status":"skipped"},{"index":3,"action":"status","endpoint":"notes","id":"a","status":"skipped"}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Runs multiple write operations and may leave partial state when failures occur."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"create","skip":1,"status":503,"details":{"private":"hidden"}}]}
+$ microcms content import notes --file three.json --execute --json
+exit 5
+2> {"ok":false,"error":{"code":"API_ERROR","message":"mock create failure","retryable":true,"outcome":"partial","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"Import stopped after 1 of 3 records. Inspect details.importProgress, verify which records landed, and resume only with the missing ones; re-running the whole file may duplicate records."},"details":{"importProgress":{"completed":1,"total":3,"results":[{"index":1,"action":"create","id":"mock-created-1","sourceId":null}]}}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# store: {"failures":[{"operation":"create","status":503}]}
+$ microcms content import notes --file three.json --execute
+exit 5
+2> [API_ERROR] mock create failure
+2> The outcome is unknown: the change may already have landed. Verify the current state before repeating the write.
+2> {
+2>   "importProgress": {
+2>     "completed": 0,
+2>     "total": 3,
+2>     "results": []
+2>   }
+2> }
+
+$ microcms content import notes --file items.json --upsert --execute --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.import","endpoint":"notes","file":"items.json","total":2,"upsert":true,"intervalMs":0,"strictWarnings":false,"created":1,"updated":1,"results":[{"index":1,"action":"create","id":"mock-created-1","sourceId":null},{"index":2,"action":"update","id":"a","sourceId":"a"}],"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Writes many records and may overwrite existing content when --upsert is used."},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}

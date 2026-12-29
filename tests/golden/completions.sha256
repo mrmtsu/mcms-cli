@@ -1,0 +1,7 @@
+# SHA-256 of `microcms completion generate <shell>`. To inspect a change,
+# compare the scripts generated before and after it.
+b298f516f9c626e28dc9c79c07ff8e3ac7dc65b38ce64944a946e3119f270607  bash
+14ac9f69fd0623b73fb841e2189751b3c34100100a1c9053aae71e7a239c4b30  zsh
+cf519b4c0d510f30f7bdea875ea4bd600b8c5a475235c67fbc274f0d43536d55  fish
+12c8fb53597a22fcdb60d57e559f93bb1734e6791bda15abf6c8db2b5ed9adbd  powershell
+54ab5ebcdeb9cae2e3b68b4a8850856d3aab4d5698bbfd5b3ce55553756ffa71  elvish

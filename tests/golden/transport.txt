@@ -1,0 +1,90 @@
+# With credentials, while both APIs refuse connections
+
+$ microcms content get notes ..
+exit 2
+2> [INVALID_INPUT] Invalid API path segment
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get notes . --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid API path segment","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get .. a --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid API path segment","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms member get .. --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid API path segment","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes .. --json
+exit 0
+1> {"ok":true,"data":{"dryRun":true,"operation":"content.delete","endpoint":"notes","id":"..","requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Deletes content and recovery depends on backups or export data.","serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes .. --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid API path segment","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get notes a --retry 0
+exit 5
+2> [NETWORK_ERROR] Could not complete the API request. Check connectivity and the service domain.
+2> The read did not complete. Retry it.
+
+$ microcms content get notes a --retry 0 --json
+exit 5
+2> {"ok":false,"error":{"code":"NETWORK_ERROR","message":"Could not complete the API request. Check connectivity and the service domain.","retryable":true,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"retry","message":"The read did not complete. Retry it."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get notes a --retry 1 --retry-max-delay 100 --verbose
+exit 5
+2> [retry] NETWORK_ERROR on attempt 1/2, retrying attempt 2 in 100ms
+2> [NETWORK_ERROR] Could not complete the API request. Check connectivity and the service domain.
+2> The read did not complete. Retry it.
+2> {
+2>   "retry": {
+2>     "attempts": 2,
+2>     "retriesUsed": 1,
+2>     "maxAttempts": 2,
+2>     "policy": {
+2>       "allowed": true,
+2>       "reason": "safe_method"
+2>     }
+2>   }
+2> }
+
+$ microcms content get notes a --retry 0 --json --verbose
+exit 5
+2> {"ok":false,"error":{"code":"NETWORK_ERROR","message":"Could not complete the API request. Check connectivity and the service domain.","retryable":true,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"retry","message":"The read did not complete. Retry it."},"details":{"retry":{"attempts":1,"retriesUsed":0,"maxAttempts":1,"policy":{"allowed":true,"reason":"safe_method"}}}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes a --execute --json
+exit 5
+2> {"ok":false,"error":{"code":"NETWORK_ERROR","message":"Could not complete the API request. Check connectivity and the service domain.","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content delete notes a --execute --verbose
+exit 5
+2> [retry] skipped for DELETE. Verify the remote state before repeating a write.
+2> [NETWORK_ERROR] Could not complete the API request. Check connectivity and the service domain.
+2> The outcome is unknown: the change may already have landed. Verify the current state before repeating the write.
+2> {
+2>   "retry": {
+2>     "attempts": 1,
+2>     "retriesUsed": 0,
+2>     "maxAttempts": 1,
+2>     "policy": {
+2>       "allowed": false,
+2>       "reason": "unsafe_method"
+2>     }
+2>   }
+2> }
+
+$ microcms content create notes --file item.json --execute --json
+exit 5
+2> {"ok":false,"error":{"code":"NETWORK_ERROR","message":"Could not complete the API request. Check connectivity and the service domain.","retryable":true,"outcome":"unknown","safeToRepeat":false,"nextAction":{"code":"verify-state","message":"The outcome is unknown: the change may already have landed. Verify the current state before repeating the write."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms api list --retry 0 --json
+exit 5
+2> {"ok":false,"error":{"code":"NETWORK_ERROR","message":"Could not complete the API request. Check connectivity and the service domain.","retryable":true,"outcome":"failed","safeToRepeat":true,"nextAction":{"code":"retry","message":"The read did not complete. Retry it."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms media list --retry 0
+exit 5
+2> [NETWORK_ERROR] Could not complete the API request. Check connectivity and the service domain.
+2> The read did not complete. Retry it.

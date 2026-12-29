@@ -79,6 +79,13 @@ home alone still allows access to system credentials.
   success and a dropped response after the server receives the request.
 - Use [discovery tests](tests/discovery.rs) for help, spec and cached documents.
   Use `docs get --offline` with a fixture cache to avoid external requests.
+- The [golden tests](tests/golden.rs) compare help, the spec, completion scripts,
+  errors and previews with [recorded transcripts](tests/golden/). When a change
+  is meant to alter that output, run `UPDATE_GOLDEN=1 cargo test --locked --test golden`
+  and review the transcript diff like code.
+- The [contract tests](tests/contracts.rs) read the recovery and risk tables in
+  [tests/fixtures/contracts](tests/fixtures/contracts/). Edit a table only when
+  the behavior it describes is meant to change.
 
 To refresh the bundled title index, save the [official table of contents](https://document.microcms.io/llms.txt)
 to a temporary file. Run `cargo run --locked --example docs-index -- PATH_TO_FILE`

@@ -186,24 +186,20 @@ mod tests {
     use super::*;
     #[test]
     fn recovery_contract_is_sensitive_to_method_and_status() {
-        for (status, read, exit, outcome, safe, action) in [
-            (400, false, 1, "failed", true, "fix-input"),
-            (401, false, 3, "failed", true, "fix-credentials"),
-            (403, false, 4, "failed", true, "fix-permissions"),
-            (404, false, 2, "failed", true, "fix-input"),
-            (409, false, 6, "failed", false, "resolve-conflict"),
-            (425, false, 5, "failed", true, "retry"),
-            (429, false, 5, "failed", true, "retry"),
-            (500, true, 5, "failed", true, "retry"),
-            (500, false, 5, "unknown", false, "verify-state"),
-            (307, false, 1, "unknown", false, "verify-state"),
-        ] {
+        let rows: Vec<Value> = serde_json::from_str(include_str!(
+            "../tests/fixtures/contracts/http-recovery.json"
+        ))
+        .unwrap();
+        for row in rows {
+            let status = row["status"].as_u64().unwrap() as u16;
+            let read = row["read"].as_bool().unwrap();
             let err = Error::http(status, "fixture", json!({"status":status}), read);
-            assert_eq!(err.exit_code, exit);
+            assert_eq!(err.exit_code, row["exitCode"], "{row}");
+            assert_eq!(err.code, row["code"], "{row}");
             let v = err.to_json(false);
-            assert_eq!(v["outcome"], outcome);
-            assert_eq!(v["safeToRepeat"], safe);
-            assert_eq!(v["nextAction"]["code"], action);
+            assert_eq!(v["outcome"], row["outcome"], "{row}");
+            assert_eq!(v["safeToRepeat"], row["safeToRepeat"], "{row}");
+            assert_eq!(v["nextAction"]["code"], row["nextAction"], "{row}");
             assert_eq!(v.get("details").is_some(), err.code == "API_ERROR");
             assert_eq!(err.to_json(true)["details"]["status"], status);
         }

@@ -1,0 +1,455 @@
+# Argument errors, with no credentials configured
+
+$ microcms
+exit 2
+2> [INVALID_INPUT] Unofficial microCMS CLI
+2>
+2> Usage: microcms [OPTIONS] <COMMAND>
+2>
+2> Commands:
+2>   auth        Manage credentials and profiles
+2>   api         Inspect or create APIs
+2>   content     Read, edit, synchronize and analyze content
+2>   media       Inspect, upload and remove media
+2>   member      Inspect service members
+2>   schema      Export and compare schemas
+2>   types       Generate TypeScript declarations for microCMS content
+2>   validate    Check a payload against an endpoint schema before writing
+2>   config      Inspect configuration
+2>   docs        Browse official microCMS documentation
+2>   search      Search CLI commands and official documentation titles
+2>   task        Discover guided workflows
+2>   spec        Describe commands, options and exit codes for automation
+2>   completion  Generate or install shell completions
+2>   help        Print this message or the help of the given subcommand(s)
+2>
+2> Options:
+2>   -h, --help     Print help
+2>   -V, --version  Print version
+2>
+2> Global options:
+2>       --json                     Emit a JSON envelope for success or failure
+2>       --plain                    Print tab-separated values (TSV)
+2>       --table                    Print a table
+2>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+2>       --profile <NAME>           Use this configuration profile
+2>       --service-domain <DOMAIN>  Use this microCMS service domain
+2>       --api-key-stdin            Read the API key from standard input
+2>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+2>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+2>       --verbose                  Include diagnostic details
+2>
+2> Remote changes are previews by default. Review --dry-run before using --execute.
+2>
+2> Examples
+2>   microcms auth status
+2>   microcms content list posts --limit 5 --json
+2>   microcms content create posts --file post.json --dry-run --json
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"'microcms' requires a subcommand but one was not provided\n  [subcommands: auth, api, content, media, member, schema, types, validate, config, docs, search, task, spec, completion, help]\n\nUsage: microcms [OPTIONS] <COMMAND>\n\nFor more information, try '--help'.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content
+exit 2
+2> [INVALID_INPUT] Read, edit, synchronize and analyze content
+2>
+2> Usage: microcms content [OPTIONS] <COMMAND>
+2>
+2> Commands:
+2>   list         List content
+2>   get          Get content by ID
+2>   diff         Compare published and draft content
+2>   create       Create content from JSON
+2>   update       Update content by ID
+2>   delete       Delete content by ID
+2>   export       Export JSON or CSV
+2>   import       Import content from JSON
+2>   bulk         Run a batch of content operations
+2>   meta         Inspect content metadata
+2>   status       Manage publishing status
+2>   created-by   Manage content authorship
+2>   pull         Download content into managed JSON files
+2>   verify       Validate managed JSON files
+2>   sync-status  Compare local files and remote content
+2>   push         Verify and apply managed JSON changes
+2>   doctor       Check content against schemas and optional rules
+2>   snapshot     Save published records and schemas for offline analysis
+2>   references   Find records and fields that reference a content ID
+2>   merge-plan   Preview reference changes if two content records were merged
+2>   graph        Explore references between content records
+2>   help         Print this message or the help of the given subcommand(s)
+2>
+2> Options:
+2>   -h, --help  Print help
+2>
+2> Global options:
+2>       --json                     Emit a JSON envelope for success or failure
+2>       --plain                    Print tab-separated values (TSV)
+2>       --table                    Print a table
+2>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+2>       --profile <NAME>           Use this configuration profile
+2>       --service-domain <DOMAIN>  Use this microCMS service domain
+2>       --api-key-stdin            Read the API key from standard input
+2>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+2>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+2>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+2>       --verbose                  Include diagnostic details
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <endpoint>
+2>   <id>
+2>
+2> Usage: microcms content get <endpoint> <id>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"the following required arguments were not provided:\n  <endpoint>\n  <id>\n\nUsage: microcms content get --json <endpoint> <id>\n\nFor more information, try '--help'.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content get posts
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <id>
+2>
+2> Usage: microcms content get <endpoint> <id>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get posts 1 extra
+exit 2
+2> [INVALID_INPUT] Unexpected argument.
+2>
+2> Usage: microcms content get [OPTIONS] <endpoint> <id>
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms contnt list
+exit 2
+2> [INVALID_INPUT] Unrecognized subcommand. Did you mean content?
+2>
+2> Usage: microcms [OPTIONS] <COMMAND>
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content list posts --limt 3
+exit 2
+2> [INVALID_INPUT] Unexpected argument. Did you mean --limit?
+2>
+2> Usage: microcms content list --limit <N> <endpoint>
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content list posts --limt 3 --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unexpected argument. Did you mean --limit?\n\nUsage: microcms content list --limit <N> <endpoint>\nRun with --help for available commands and options.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list posts --limit 0
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --limit <N>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content list posts --limit many --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid or missing value for --limit <N>.\nRun with --help for available commands and options.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content list posts --depth 4
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --depth <N>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content list posts --orders --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid or missing value for --orders <FIELDS>.\nRun with --help for available commands and options.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content status set posts 1 --status ARCHIVED
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --status <STATUS>. Choose from DRAFT, PUBLISH.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get posts ''
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for <id>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get posts ' '
+exit 2
+2> [INVALID_INPUT] <id> cannot be blank.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content get '' 1 --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid or missing value for <endpoint>.\nRun with --help for available commands and options.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content created-by set posts 1 --member ' '
+exit 2
+2> [INVALID_INPUT] --member <ID> cannot be blank.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms spec --json --table
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"the argument '--json' cannot be used with '--table'\n\nUsage: microcms spec --json\n\nFor more information, try '--help'.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms --json content list posts --plain
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--json conflicts with --plain.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms --json config doctor --select title
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--json conflicts with --select <FIELDS>.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms --plain content --table get posts 1
+exit 2
+2> [INVALID_INPUT] --plain conflicts with --table.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content snapshot --full diff a b
+exit 2
+2> [INVALID_INPUT] --full cannot be used with diff.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content snapshot
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   --out <FILE>
+2>
+2> Usage: microcms content snapshot --out <FILE>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content push --dir . --execute --dry-run
+exit 2
+2> [INVALID_INPUT] the argument '--execute' cannot be used with '--dry-run'
+2>
+2> Usage: microcms content push --dir <DIR> --execute [endpoint]
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content pull --out local
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <endpoint>
+2>
+2> Usage: microcms content pull --out <DIR> <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content pull posts --out local --all --id 1
+exit 2
+2> [INVALID_INPUT] the argument '--all' cannot be used with '--id <ID>'
+2>
+2> Usage: microcms content pull --out <DIR> --all <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content export --out posts.json
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <endpoint>
+2>
+2> Usage: microcms content export --out <FILE> <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content export posts --all --out exports
+exit 2
+2> [INVALID_INPUT] the argument '[endpoint]' cannot be used with '--all'
+2>
+2> Usage: microcms content export --out <FILE> <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content verify --dir managed --id 1 --ids 2
+exit 2
+2> [INVALID_INPUT] the argument '--id <ID>' cannot be used with '--ids <LIST>'
+2>
+2> Usage: microcms content verify --dir <DIR> --id <ID> [endpoint]
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms content diff posts 1
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   --draft-key <KEY>
+2>
+2> Usage: microcms content diff --draft-key <KEY> <endpoint> <id>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms auth login --api-key SECRET
+exit 2
+2> [INVALID_INPUT] Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms auth login --api-key=SECRET --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Use --api-key-stdin or auth login --prompt. API keys in arguments are unsupported.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms --api-key-stdin=SECRET spec
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --api-key-stdin.
+2>
+2> Usage: microcms --api-key-stdin <COMMAND>
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms auth login --prompt --api-key-stdin
+exit 2
+2> [INVALID_INPUT] the argument '--prompt' cannot be used with '--api-key-stdin'
+2>
+2> Usage: microcms auth login --prompt
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms auth profile add stage
+exit 2
+2> [INVALID_INPUT] auth profile add requires --service-domain.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms auth profile add stage --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"auth profile add requires --service-domain.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms spec --select a..b
+exit 2
+2> [INVALID_INPUT] Use comma-separated field paths with --select, e.g. id,title,author.name.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms spec --timeout 0
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --timeout <N>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms spec --retry 11
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --retry <N>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms spec --retry-max-delay 99
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --retry-max-delay <N>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms docs get manual/getting-started --offline --refresh
+exit 2
+2> [INVALID_INPUT] the argument '--offline' cannot be used with '--refresh'
+2>
+2> Usage: microcms docs get --offline <id>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms docs list --category wrong
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --category <CATEGORY>. Choose from content-api, image-api, management-api, manual, mcp-server, tutorial.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms completion generate unsupported
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for <shell>. Choose from bash, elvish, fish, powershell, zsh.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms completion install tcsh
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for [shell]. Did you mean zsh? Choose from bash, zsh, fish.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms schema relations --incoming
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <endpoint>
+2>
+2> Usage: microcms schema relations --incoming <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms schema relations posts --incoming --outgoing
+exit 2
+2> [INVALID_INPUT] the argument '--incoming' cannot be used with '--outgoing'
+2>
+2> Usage: microcms schema relations --incoming <endpoint>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms api create --file api.json --type table
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --type <TYPE>. Choose from list, object.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms media delete
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   --url <URL>
+2>
+2> Usage: microcms media delete --url <URL>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms media delete --url ''
+exit 2
+2> [INVALID_INPUT] Invalid or missing value for --url <URL>.
+2> Run with --help for available commands and options.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms task guide
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <id>
+2>
+2> Usage: microcms task guide <id>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms search
+exit 2
+2> [INVALID_INPUT] the following required arguments were not provided:
+2>   <query>
+2>
+2> Usage: microcms search <query>
+2>
+2> For more information, try '--help'.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+
+$ microcms --version
+exit 0
+1> <VERSION>
+
+$ microcms --version --json
+exit 0
+1> {"ok":true,"data":{"name":"microcms","version":"<VERSION>"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content meta get --help --json
+exit 0
+1> {"ok":true,"data":{"help":"Get metadata by content ID\n\nUsage: microcms content meta get [OPTIONS] <endpoint> <id>\n\nArguments:\n  <endpoint>  API endpoint\n  <id>        Content ID\n\nOptions:\n  -h, --help  Print help\n\nGlobal options:\n      --json                     Emit a JSON envelope for success or failure\n      --plain                    Print tab-separated values (TSV)\n      --table                    Print a table\n      --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name\n      --profile <NAME>           Use this configuration profile\n      --service-domain <DOMAIN>  Use this microCMS service domain\n      --api-key-stdin            Read the API key from standard input\n      --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]\n      --retry <N>                Maximum retries for read requests (0-10) [default: 2]\n      --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]\n      --verbose                  Include diagnostic details\n"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

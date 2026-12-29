@@ -1,0 +1,2010 @@
+# Help for the root, every group and every command
+
+$ microcms --help
+1> Unofficial microCMS CLI
+1>
+1> Usage: microcms [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   auth        Manage credentials and profiles
+1>   api         Inspect or create APIs
+1>   content     Read, edit, synchronize and analyze content
+1>   media       Inspect, upload and remove media
+1>   member      Inspect service members
+1>   schema      Export and compare schemas
+1>   types       Generate TypeScript declarations for microCMS content
+1>   validate    Check a payload against an endpoint schema before writing
+1>   config      Inspect configuration
+1>   docs        Browse official microCMS documentation
+1>   search      Search CLI commands and official documentation titles
+1>   task        Discover guided workflows
+1>   spec        Describe commands, options and exit codes for automation
+1>   completion  Generate or install shell completions
+1>   help        Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help     Print help
+1>   -V, --version  Print version
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Remote changes are previews by default. Review --dry-run before using --execute.
+1>
+1> Examples
+1>   microcms auth status
+1>   microcms content list posts --limit 5 --json
+1>   microcms content create posts --file post.json --dry-run --json
+
+$ microcms auth --help
+1> Manage credentials and profiles
+1>
+1> Usage: microcms auth [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   login    Save an API key in the system credential store
+1>   status   Show the active profile and credential sources
+1>   profile  Manage local profiles
+1>   help     Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms auth login --help
+1> Save an API key in the system credential store
+1>
+1> Usage: microcms auth login [OPTIONS]
+1>
+1> Options:
+1>       --prompt  Read the API key interactively without echo
+1>   -h, --help    Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms auth login --service-domain example --prompt
+
+$ microcms auth status --help
+1> Show the active profile and credential sources
+1>
+1> Usage: microcms auth status [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms auth profile --help
+1> Manage local profiles
+1>
+1> Usage: microcms auth profile [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list    List configured profiles
+1>   add     Create a profile with --service-domain
+1>   use     Set the default profile
+1>   remove  Remove a profile from the configuration
+1>   help    Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms auth profile list --help
+1> List configured profiles
+1>
+1> Usage: microcms auth profile list [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms auth profile add --help
+1> Create a profile with --service-domain
+1>
+1> Usage: microcms auth profile add [OPTIONS] <name>
+1>
+1> Arguments:
+1>   <name>  Profile name
+1>
+1> Options:
+1>       --set-default  Use this profile by default
+1>   -h, --help         Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms auth profile add staging --service-domain example
+
+$ microcms auth profile use --help
+1> Set the default profile
+1>
+1> Usage: microcms auth profile use [OPTIONS] <name>
+1>
+1> Arguments:
+1>   <name>  Profile name
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms auth profile remove --help
+1> Remove a profile from the configuration
+1>
+1> Usage: microcms auth profile remove [OPTIONS] <name>
+1>
+1> Arguments:
+1>   <name>  Profile name
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api --help
+1> Inspect or create APIs
+1>
+1> Usage: microcms api [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list    List APIs
+1>   info    Inspect one API
+1>   schema  Inspect or export an API schema
+1>   create  Create an API from a schema file
+1>   help    Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api list --help
+1> List APIs
+1>
+1> Usage: microcms api list [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api info --help
+1> Inspect one API
+1>
+1> Usage: microcms api info [OPTIONS] <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api schema --help
+1> Inspect or export an API schema
+1>
+1> Usage: microcms api schema [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   inspect  Inspect one API and its schema
+1>   export   Export a single schema for API import
+1>   help     Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api schema inspect --help
+1> Inspect one API and its schema
+1>
+1> Usage: microcms api schema inspect [OPTIONS] <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api schema export --help
+1> Export a single schema for API import
+1>
+1> Usage: microcms api schema export [OPTIONS] <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --out <FILE>  Write the result to this file
+1>   -h, --help        Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms api create --help
+1> Create an API from a schema file
+1>
+1> Usage: microcms api create [OPTIONS] --file <FILE>
+1>
+1> Options:
+1>       --dry-run                  Preview without writing to microCMS (default)
+1>       --execute                  Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>              Read the JSON input from this file
+1>       --name <NAME>              Override the API name
+1>       --endpoint <ENDPOINT>      Override the API endpoint
+1>       --type <TYPE>              Override the API type [possible values: list, object]
+1>       --allow-additional-charge  Allow creation even if it incurs additional charges
+1>   -h, --help                     Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms api create --file schema.json --dry-run --json
+
+$ microcms content --help
+1> Read, edit, synchronize and analyze content
+1>
+1> Usage: microcms content [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list         List content
+1>   get          Get content by ID
+1>   diff         Compare published and draft content
+1>   create       Create content from JSON
+1>   update       Update content by ID
+1>   delete       Delete content by ID
+1>   export       Export JSON or CSV
+1>   import       Import content from JSON
+1>   bulk         Run a batch of content operations
+1>   meta         Inspect content metadata
+1>   status       Manage publishing status
+1>   created-by   Manage content authorship
+1>   pull         Download content into managed JSON files
+1>   verify       Validate managed JSON files
+1>   sync-status  Compare local files and remote content
+1>   push         Verify and apply managed JSON changes
+1>   doctor       Check content against schemas and optional rules
+1>   snapshot     Save published records and schemas for offline analysis
+1>   references   Find records and fields that reference a content ID
+1>   merge-plan   Preview reference changes if two content records were merged
+1>   graph        Explore references between content records
+1>   help         Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content list --help
+1> List content
+1>
+1> Usage: microcms content list [OPTIONS] <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --limit <N>             Results per page (1-100)
+1>       --offset <N>            Number of records to skip (0-100000)
+1>       --orders <FIELDS>       Comma-separated sort fields, e.g. --orders=-createdAt
+1>       --q <TEXT>              Full-text query
+1>       --filters <EXPRESSION>  Filter expression
+1>       --fields <FIELDS>       Comma-separated fields to request
+1>       --ids <LIST>            Comma-separated content IDs
+1>       --depth <N>             Reference depth (0-3)
+1>       --draft-key <KEY>       Draft preview key
+1>       --all                   Fetch all pages
+1>   -h, --help                  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms content list posts --orders=-createdAt --limit 10 --json
+
+$ microcms content get --help
+1> Get content by ID
+1>
+1> Usage: microcms content get [OPTIONS] <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --draft-key <KEY>  Draft preview key
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content diff --help
+1> Compare published and draft content
+1>
+1> Usage: microcms content diff [OPTIONS] --draft-key <KEY> <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --draft-key <KEY>  Draft preview key
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content create --help
+1> Create content from JSON
+1>
+1> Usage: microcms content create [OPTIONS] --file <FILE> <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --dry-run      Preview without writing to microCMS (default)
+1>       --execute      Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>  Read the JSON input from this file
+1>   -h, --help         Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms content create posts --file post.json --dry-run --json
+
+$ microcms content update --help
+1> Update content by ID
+1>
+1> Usage: microcms content update [OPTIONS] --file <FILE> <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --dry-run      Preview without writing to microCMS (default)
+1>       --execute      Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>  Read the JSON input from this file
+1>   -h, --help         Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content delete --help
+1> Delete content by ID
+1>
+1> Usage: microcms content delete [OPTIONS] <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --dry-run  Preview without writing to microCMS (default)
+1>       --execute  Apply the change to microCMS after reviewing the preview
+1>   -h, --help     Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content export --help
+1> Export JSON or CSV
+1>
+1> Usage: microcms content export [OPTIONS] --out <FILE> [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --all              Export all list APIs
+1>       --out <FILE>       Write the result to this file
+1>       --format <FORMAT>  Export format [default: json] [possible values: json, csv]
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content import --help
+1> Import content from JSON
+1>
+1> Usage: microcms content import [OPTIONS] --file <FILE> <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --dry-run          Preview without writing to microCMS (default)
+1>       --execute          Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>      Read the JSON input from this file
+1>       --upsert           Update by ID or create with a new ID if missing. Replays can duplicate records
+1>       --interval <N>     Delay between writes in milliseconds (0-60000)
+1>       --strict-warnings  Treat validation warnings as errors
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content bulk --help
+1> Run a batch of content operations
+1>
+1> Usage: microcms content bulk [OPTIONS] --file <FILE>
+1>
+1> Options:
+1>       --dry-run            Preview without writing to microCMS (default)
+1>       --execute            Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>        Read the JSON input from this file
+1>       --interval <N>       Delay between writes in milliseconds (0-60000)
+1>       --continue-on-error  Continue after a failed operation (default is to stop)
+1>       --validate-payload   Validate payloads against their schemas
+1>       --strict-warnings    Treat validation warnings as errors
+1>   -h, --help               Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content meta --help
+1> Inspect content metadata
+1>
+1> Usage: microcms content meta [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list  List content metadata
+1>   get   Get metadata by content ID
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content meta list --help
+1> List content metadata
+1>
+1> Usage: microcms content meta list [OPTIONS] <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --limit <N>   Results per page (1-100)
+1>       --offset <N>  Number of records to skip (0-100000)
+1>   -h, --help        Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content meta get --help
+1> Get metadata by content ID
+1>
+1> Usage: microcms content meta get [OPTIONS] <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content status --help
+1> Manage publishing status
+1>
+1> Usage: microcms content status [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   set   Change the publishing status
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content status set --help
+1> Change the publishing status
+1>
+1> Usage: microcms content status set [OPTIONS] --status <STATUS> <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --dry-run          Preview without writing to microCMS (default)
+1>       --execute          Apply the change to microCMS after reviewing the preview
+1>       --status <STATUS>  New publishing status [possible values: DRAFT, PUBLISH]
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content created-by --help
+1> Manage content authorship
+1>
+1> Usage: microcms content created-by [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   set   Set the creator of a content record
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content created-by set --help
+1> Set the creator of a content record
+1>
+1> Usage: microcms content created-by set [OPTIONS] --member <ID> <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --dry-run      Preview without writing to microCMS (default)
+1>       --execute      Apply the change to microCMS after reviewing the preview
+1>       --member <ID>  Member ID
+1>   -h, --help         Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content pull --help
+1> Download content into managed JSON files
+1>
+1> Usage: microcms content pull [OPTIONS] --out <DIR> [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --out <DIR>        Managed content directory
+1>       --all              Pull all records or all list APIs if no endpoint is given
+1>       --id <ID>          Select one content ID
+1>       --ids <LIST>       Comma-separated content IDs
+1>       --format <FORMAT>  File format [default: managed-json] [possible values: managed-json]
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content verify --help
+1> Validate managed JSON files
+1>
+1> Usage: microcms content verify [OPTIONS] --dir <DIR> [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --dir <DIR>         Managed content directory
+1>       --id <ID>           Select one content ID
+1>       --ids <LIST>        Comma-separated content IDs
+1>       --only-changed      Include only changed files
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content sync-status --help
+1> Compare local files and remote content
+1>
+1> Usage: microcms content sync-status [OPTIONS] --dir <DIR> [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --dir <DIR>         Managed content directory
+1>       --id <ID>           Select one content ID
+1>       --ids <LIST>        Comma-separated content IDs
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content push --help
+1> Verify and apply managed JSON changes
+1>
+1> Usage: microcms content push [OPTIONS] --dir <DIR> [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --dry-run           Preview without writing to microCMS (default)
+1>       --execute           Apply the change to microCMS after reviewing the preview
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --dir <DIR>         Managed content directory
+1>       --id <ID>           Select one content ID
+1>       --ids <LIST>        Comma-separated content IDs
+1>       --only-changed      Include only changed files
+1>       --force             Allow stale timestamps after reviewing conflicts
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms content push posts --dir content --only-changed --dry-run --json
+
+$ microcms content doctor --help
+1> Check content against schemas and optional rules
+1>
+1> Usage: microcms content doctor [OPTIONS] [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --rules <FILE>      JSON rules file
+1>       --max-examples <N>  Maximum examples per issue (0-50) [default: 5]
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content snapshot --help
+1> Save published records and schemas for offline analysis
+1>
+1> Usage: microcms content snapshot [OPTIONS] --out <FILE>
+1>        microcms content snapshot [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   diff  Compare two saved snapshots offline
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>       --out <FILE>        Write the result to this file
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --full              Include all field values, including body text
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms content snapshot --out before.json --json
+
+$ microcms content snapshot diff --help
+1> Compare two saved snapshots offline
+1>
+1> Usage: microcms content snapshot diff [OPTIONS] <before> <after>
+1>
+1> Arguments:
+1>   <before>  Earlier snapshot file
+1>   <after>   Later snapshot file
+1>
+1> Options:
+1>       --exit-code  Exit with status 1 if differences are found
+1>   -h, --help       Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms content snapshot diff before.json after.json --exit-code --json
+
+$ microcms content references --help
+1> Find records and fields that reference a content ID
+1>
+1> Usage: microcms content references [OPTIONS] <endpoint> <id>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>   <id>        Content ID
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --snapshot <FILE>   Read a saved snapshot offline
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content merge-plan --help
+1> Preview reference changes if two content records were merged
+1>
+1> Usage: microcms content merge-plan [OPTIONS] --from <ID> --to <ID> <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --from <ID>         Source content ID
+1>       --to <ID>           Target content ID
+1>       --exclude <LIST>    Comma-separated IDs or endpoint:ID pairs
+1>       --only-changed      Return only records that would change
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --snapshot <FILE>   Read a saved snapshot offline
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms content graph --help
+1> Explore references between content records
+1>
+1> Usage: microcms content graph [OPTIONS]
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --snapshot <FILE>   Read a saved snapshot offline
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms media --help
+1> Inspect, upload and remove media
+1>
+1> Usage: microcms media [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list    List media files
+1>   unused  Find media unused by the scanned content
+1>   upload  Upload a file
+1>   delete  Delete a media file by URL
+1>   help    Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms media list --help
+1> List media files
+1>
+1> Usage: microcms media list [OPTIONS]
+1>
+1> Options:
+1>       --limit <N>         Results per page (1-100)
+1>       --image-only        Return images only
+1>       --file-name <NAME>  Filter by file name
+1>       --token <TOKEN>     Next page token
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms media unused --help
+1> Find media unused by the scanned content
+1>
+1> Usage: microcms media unused [OPTIONS]
+1>
+1> Options:
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>       --max-examples <N>  Maximum examples (0-1000) [default: 100]
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms media upload --help
+1> Upload a file
+1>
+1> Usage: microcms media upload [OPTIONS] <path>
+1>
+1> Arguments:
+1>   <path>  Local file
+1>
+1> Options:
+1>       --dry-run  Preview without writing to microCMS (default)
+1>       --execute  Apply the change to microCMS after reviewing the preview
+1>   -h, --help     Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms media delete --help
+1> Delete a media file by URL
+1>
+1> Usage: microcms media delete [OPTIONS] --url <URL>
+1>
+1> Options:
+1>       --dry-run    Preview without writing to microCMS (default)
+1>       --execute    Apply the change to microCMS after reviewing the preview
+1>       --url <URL>  Media URL
+1>   -h, --help       Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms member --help
+1> Inspect service members
+1>
+1> Usage: microcms member [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   get   Get a member by ID
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms member get --help
+1> Get a member by ID
+1>
+1> Usage: microcms member get [OPTIONS] <member>
+1>
+1> Arguments:
+1>   <member>  Member ID
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms schema --help
+1> Export and compare schemas
+1>
+1> Usage: microcms schema [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   pull       Fetch and save one or more API schemas
+1>   diff       Compare a baseline bundle with current or saved schemas
+1>   relations  List incoming and outgoing API references
+1>   diagram    Draw API references as Mermaid or HTML
+1>   help       Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms schema pull --help
+1> Fetch and save one or more API schemas
+1>
+1> Usage: microcms schema pull [OPTIONS]
+1>
+1> Options:
+1>       --out <FILE>          Write the result to this file [default: microcms-schema.json]
+1>       --endpoints <LIST>    Limit the scope to comma-separated endpoints
+1>       --format <FORMAT>     Output format [default: microcms] [possible values: microcms, json-schema, api-export]
+1>       --include-extensions  Include microCMS extensions in JSON Schema
+1>   -h, --help                Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms schema diff --help
+1> Compare a baseline bundle with current or saved schemas
+1>
+1> Usage: microcms schema diff [OPTIONS] --baseline <FILE>
+1>
+1> Options:
+1>       --baseline <FILE>  Baseline schema file
+1>       --schema <FILE>    Use a saved schema bundle instead of fetching schemas
+1>       --relations-only   Compare only references
+1>       --exit-code        Exit with status 1 if differences are found
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms schema relations --help
+1> List incoming and outgoing API references
+1>
+1> Usage: microcms schema relations [OPTIONS] [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --incoming          Show incoming references
+1>       --outgoing          Show outgoing references
+1>       --schema <FILE>     Use a saved schema bundle instead of fetching schemas
+1>       --format <FORMAT>   Output format [default: text] [possible values: text, mermaid, html]
+1>       --out <FILE>        Write the result to this file
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms schema diagram --help
+1> Draw API references as Mermaid or HTML
+1>
+1> Usage: microcms schema diagram [OPTIONS] [endpoint]
+1>
+1> Arguments:
+1>   [endpoint]  API endpoint
+1>
+1> Options:
+1>       --incoming          Show incoming references
+1>       --outgoing          Show outgoing references
+1>       --schema <FILE>     Use a saved schema bundle instead of fetching schemas
+1>       --format <FORMAT>   Output format [default: mermaid] [possible values: text, mermaid, html]
+1>       --out <FILE>        Write the result to this file
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms types --help
+1> Generate TypeScript declarations for microCMS content
+1>
+1> Usage: microcms types [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   generate  Generate declarations from schemas
+1>   sync      Fetch schemas and generate declarations
+1>   help      Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms types generate --help
+1> Generate declarations from schemas
+1>
+1> Usage: microcms types generate [OPTIONS]
+1>
+1> Options:
+1>       --schema <FILE>     Use a saved schema bundle instead of fetching schemas
+1>       --out <FILE>        Write the result to this file [default: microcms-types.d.ts]
+1>       --endpoints <LIST>  Limit the scope to comma-separated endpoints
+1>   -h, --help              Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms types sync --help
+1> Fetch schemas and generate declarations
+1>
+1> Usage: microcms types sync [OPTIONS]
+1>
+1> Options:
+1>       --out <FILE>         Write the result to this file [default: microcms-types.d.ts]
+1>       --schema-out <FILE>  Also save the schema bundle
+1>       --endpoints <LIST>   Limit the scope to comma-separated endpoints
+1>   -h, --help               Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms validate --help
+1> Check a payload against an endpoint schema before writing
+1>
+1> Usage: microcms validate [OPTIONS] --file <FILE> <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --file <FILE>      Read the JSON input from this file
+1>       --strict-warnings  Treat validation warnings as errors
+1>   -h, --help             Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms config --help
+1> Inspect configuration
+1>
+1> Usage: microcms config [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   doctor  Check authentication and configuration sources
+1>   help    Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms config doctor --help
+1> Check authentication and configuration sources
+1>
+1> Usage: microcms config doctor [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms docs --help
+1> Browse official microCMS documentation
+1>
+1> Usage: microcms docs [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list  List documentation titles and IDs
+1>   get   Read documentation as Markdown
+1>   help  Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms docs list --help
+1> List documentation titles and IDs
+1>
+1> Usage: microcms docs list [OPTIONS]
+1>
+1> Options:
+1>       --category <CATEGORY>  Filter by documentation category [possible values: content-api, image-api, management-api, manual, mcp-server, tutorial]
+1>       --limit <N>            Maximum results (1-1000)
+1>   -h, --help                 Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms docs get --help
+1> Read documentation as Markdown
+1>
+1> Usage: microcms docs get [OPTIONS] <id>
+1>
+1> Arguments:
+1>   <id>  Documentation ID from docs list or search
+1>
+1> Options:
+1>       --offline        Read the local cache only
+1>       --refresh        Fetch a fresh copy
+1>       --max-chars <N>  Maximum characters to return (1-1000000)
+1>   -h, --help           Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms docs get manual/getting-started --json
+
+$ microcms search --help
+1> Search CLI commands and official documentation titles
+1>
+1> Usage: microcms search [OPTIONS] <query>
+1>
+1> Arguments:
+1>   <query>  Search text
+1>
+1> Options:
+1>       --scope <SCOPE>        Where to search [default: all] [possible values: all, spec, docs]
+1>       --category <CATEGORY>  Filter by documentation category [possible values: content-api, image-api, management-api, manual, mcp-server, tutorial]
+1>       --limit <N>            Maximum results (1-50) [default: 10]
+1>   -h, --help                 Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms search schema --json
+
+$ microcms task --help
+1> Discover guided workflows
+1>
+1> Usage: microcms task [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   list     List built-in workflows
+1>   suggest  Suggest workflows based on intent
+1>   guide    Get a step-by-step workflow
+1>   help     Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms task list --help
+1> List built-in workflows
+1>
+1> Usage: microcms task list [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms task suggest --help
+1> Suggest workflows based on intent
+1>
+1> Usage: microcms task suggest [OPTIONS] [query]
+1>
+1> Arguments:
+1>   [query]  Describe your task
+1>
+1> Options:
+1>       --limit <N>  Maximum results (1-20) [default: 5]
+1>   -h, --help       Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms task guide --help
+1> Get a step-by-step workflow
+1>
+1> Usage: microcms task guide [OPTIONS] <id>
+1>
+1> Arguments:
+1>   <id>  Workflow ID from task list
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms spec --help
+1> Describe commands, options and exit codes for automation
+1>
+1> Usage: microcms spec [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms spec --json
+
+$ microcms completion --help
+1> Generate or install shell completions
+1>
+1> Usage: microcms completion [OPTIONS] <COMMAND>
+1>
+1> Commands:
+1>   generate   Print a shell completion script
+1>   install    Install completions in your home directory
+1>   uninstall  Remove installed microcms completion scripts
+1>   endpoints  Fetch endpoint names for custom completions
+1>   help       Print this message or the help of the given subcommand(s)
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms completion generate --help
+1> Print a shell completion script
+1>
+1> Usage: microcms completion generate [OPTIONS] <shell>
+1>
+1> Arguments:
+1>   <shell>  Target shell [possible values: bash, elvish, fish, powershell, zsh]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms completion generate zsh
+
+$ microcms completion install --help
+1> Install completions in your home directory
+1>
+1> Usage: microcms completion install [OPTIONS] [shell]
+1>
+1> Arguments:
+1>   [shell]  Target shell, detected from SHELL by default [possible values: bash, zsh, fish]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms completion uninstall --help
+1> Remove installed microcms completion scripts
+1>
+1> Usage: microcms completion uninstall [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details
+
+$ microcms completion endpoints --help
+1> Fetch endpoint names for custom completions
+1>
+1> Usage: microcms completion endpoints [OPTIONS]
+1>
+1> Options:
+1>   -h, --help  Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 3000]
+1>       --verbose                  Include diagnostic details

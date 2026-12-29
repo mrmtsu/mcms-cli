@@ -1,0 +1,140 @@
+# Managed files pulled from the store, then edited
+
+$ microcms content verify notes --dir managed --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.verify","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":0,"update":2,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"records/b.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"hasFailures":false},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content verify --dir managed --only-changed --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.verify","dir":"managed","endpointCount":1,"totalRecords":3,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":1,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"deletions/b.json","action":"delete","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"hasFailures":false},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content sync-status notes --dir managed --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.sync-status","dir":"managed","endpointCount":1,"endpoints":[{"endpoint":"notes","counts":{"in_sync":1,"stale_remote":0,"local_only":1,"pending_delete":1,"remote_missing":0,"manifest_missing":0},"records":[{"id":"a","file":"records/a.json","status":"in_sync"},{"id":"new","file":"records/new.json","status":"local_only"},{"id":"b","file":"deletions/b.json","status":"pending_delete"}]}]},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":3,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":1,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"deletions/b.json","action":"delete","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --id a --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":1,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":0,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --ids a,new.json --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --ids 'a, new' --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --id ' a ' --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":1,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":0,"update":1,"delete":0,"conflicts":0,"failed":0},"records":[{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --ids ' , ' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"--ids must not be empty.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content push --dir managed --endpoints 'notes, other' --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Missing managed manifest for other. Pull into a new directory before planning changes.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content push notes --dir managed --execute --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":3,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":1,"delete":1,"conflicts":0,"failed":0},"records":[{"id":"new","file":"records/new.json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"deletions/b.json","action":"delete","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":true,"dryRun":false,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"execution":{"attempted":3,"succeeded":3,"failed":0,"results":[{"endpoint":"notes","action":"create","id":"mock-created-1","source":"records/new.json","status":"succeeded"},{"endpoint":"notes","action":"update","id":"a","source":"records/a.json","status":"succeeded"},{"endpoint":"notes","action":"delete","id":"b","source":"deletions/b.json","status":"succeeded"}]},"hasFailures":false},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push notes --dir managed --execute --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Managed files failed validation. Review the per-record errors.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."},"details":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":2,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":0,"update":2,"delete":0,"conflicts":0,"failed":1},"records":[{"id":"a","file":"records/a.json","action":"update","valid":false,"dryRunOk":false,"conflict":false,"errors":["Field type mismatch: title expected string (actual number)"],"warnings":[]},{"id":"b","file":"records/b.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":true,"dryRun":false,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":true,"execution":{"attempted":0,"succeeded":0,"failed":0,"results":[]},"hasFailures":true}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content push notes --dir managed
+exit 2
+2> [INVALID_INPUT] Managed files failed validation. Review the per-record errors.
+2> Fix the input or options before re-running; repeating unchanged will fail the same way.
+2> {
+2>   "operation": "content.push",
+2>   "dir": "managed",
+2>   "endpointCount": 1,
+2>   "totalRecords": 2,
+2>   "hasConflicts": false,
+2>   "endpoints": [
+2>     {
+2>       "endpoint": "notes",
+2>       "counts": {
+2>         "create": 0,
+2>         "update": 2,
+2>         "delete": 0,
+2>         "conflicts": 0,
+2>         "failed": 1
+2>       },
+2>       "records": [
+2>         {
+2>           "id": "a",
+2>           "file": "records/a.json",
+2>           "action": "update",
+2>           "valid": false,
+2>           "dryRunOk": false,
+2>           "conflict": false,
+2>           "errors": [
+2>             "Field type mismatch: title expected string (actual number)"
+2>           ],
+2>           "warnings": []
+2>         },
+2>         {
+2>           "id": "b",
+2>           "file": "records/b.json",
+2>           "action": "update",
+2>           "valid": true,
+2>           "dryRunOk": true,
+2>           "conflict": false,
+2>           "errors": [],
+2>           "warnings": []
+2>         }
+2>       ]
+2>     }
+2>   ],
+2>   "execute": false,
+2>   "dryRun": true,
+2>   "requiresExecute": true,
+2>   "requiresConfirmation": true,
+2>   "riskLevel": "high",
+2>   "confirmationReason": "Applies local changes, including deletions. Inspect conflicts and pending operations first.",
+2>   "force": false,
+2>   "blocked": true,
+2>   "hasFailures": true
+2> }
+
+$ microcms content push notes --dir managed --json
+exit 0
+1> {"ok":true,"data":{"operation":"content.push","dir":"managed","endpointCount":1,"totalRecords":3,"hasConflicts":false,"endpoints":[{"endpoint":"notes","counts":{"create":1,"update":2,"delete":0,"conflicts":0,"failed":0},"records":[{"id":" padded ","file":"records/ padded .json","action":"create","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"a","file":"records/a.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]},{"id":"b","file":"records/b.json","action":"update","valid":true,"dryRunOk":true,"conflict":false,"errors":[],"warnings":[]}]}],"execute":false,"dryRun":true,"requiresExecute":true,"requiresConfirmation":true,"riskLevel":"high","confirmationReason":"Applies local changes, including deletions. Inspect conflicts and pending operations first.","force":false,"blocked":false,"hasFailures":false,"serviceDomain":"mock","profile":null},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content push missing --dir managed --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Missing managed manifest for missing. Pull into a new directory before planning changes.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content push a/b --dir managed --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull a/b --out managed --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --format csv --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Invalid or missing value for --format <FORMAT>. Choose from managed-json.\nRun with --help for available commands and options.","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+# A remote record named a/b
+
+$ microcms content get notes a/b --json
+exit 0
+1> {"ok":true,"data":{"id":"a/b","title":"slash"},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":"mock-file-request"}}
+
+$ microcms content pull notes --out managed --id a/b --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}
+
+$ microcms content pull notes --out managed --json
+exit 2
+2> {"ok":false,"error":{"code":"INVALID_INPUT","message":"Unsafe managed path component: a/b","retryable":false,"outcome":"not-started","safeToRepeat":true,"nextAction":{"code":"fix-input","message":"Fix the input or options before re-running; repeating unchanged will fail the same way."}},"meta":{"version":"<VERSION>","schemaVersion":1,"requestId":null}}

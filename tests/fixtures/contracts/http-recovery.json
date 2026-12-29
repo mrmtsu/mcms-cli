@@ -1,0 +1,12 @@
+[
+  {"status": 400, "read": false, "exitCode": 1, "code": "API_ERROR", "outcome": "failed", "safeToRepeat": true, "nextAction": "fix-input"},
+  {"status": 401, "read": false, "exitCode": 3, "code": "AUTH_FAILED", "outcome": "failed", "safeToRepeat": true, "nextAction": "fix-credentials"},
+  {"status": 403, "read": false, "exitCode": 4, "code": "FORBIDDEN", "outcome": "failed", "safeToRepeat": true, "nextAction": "fix-permissions"},
+  {"status": 404, "read": false, "exitCode": 2, "code": "NOT_FOUND", "outcome": "failed", "safeToRepeat": true, "nextAction": "fix-input"},
+  {"status": 409, "read": false, "exitCode": 6, "code": "CONFLICT", "outcome": "failed", "safeToRepeat": false, "nextAction": "resolve-conflict"},
+  {"status": 425, "read": false, "exitCode": 5, "code": "NETWORK_ERROR", "outcome": "failed", "safeToRepeat": true, "nextAction": "retry"},
+  {"status": 429, "read": false, "exitCode": 5, "code": "NETWORK_ERROR", "outcome": "failed", "safeToRepeat": true, "nextAction": "retry"},
+  {"status": 500, "read": true, "exitCode": 5, "code": "API_ERROR", "outcome": "failed", "safeToRepeat": true, "nextAction": "retry"},
+  {"status": 500, "read": false, "exitCode": 5, "code": "API_ERROR", "outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"},
+  {"status": 307, "read": false, "exitCode": 1, "code": "API_ERROR", "outcome": "unknown", "safeToRepeat": false, "nextAction": "verify-state"}
+]

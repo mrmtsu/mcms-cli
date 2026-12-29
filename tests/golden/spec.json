@@ -1,0 +1,2580 @@
+{
+  "ok": true,
+  "data": {
+    "name": "microcms",
+    "version": "<VERSION>",
+    "jsonContractVersion": 1,
+    "globalOptions": [
+      {
+        "name": "--json",
+        "description": "Emit a JSON envelope for success or failure",
+        "type": "boolean",
+        "required": false,
+        "conflictsWith": [
+          "--plain",
+          "--table",
+          "--select <FIELDS>"
+        ]
+      },
+      {
+        "name": "--plain",
+        "description": "Print tab-separated values (TSV)",
+        "type": "boolean",
+        "required": false,
+        "conflictsWith": [
+          "--table"
+        ]
+      },
+      {
+        "name": "--table",
+        "description": "Print a table",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "name": "--select <FIELDS>",
+        "description": "Select fields for --plain or --table, e.g. id,title,author.name",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "--profile <NAME>",
+        "description": "Use this configuration profile",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "--service-domain <DOMAIN>",
+        "description": "Use this microCMS service domain",
+        "type": "string",
+        "required": false
+      },
+      {
+        "name": "--api-key-stdin",
+        "description": "Read the API key from standard input",
+        "type": "boolean",
+        "required": false
+      },
+      {
+        "name": "--timeout <N>",
+        "description": "Request timeout in milliseconds (1-120000)",
+        "type": "integer",
+        "required": false,
+        "default": 10000
+      },
+      {
+        "name": "--retry <N>",
+        "description": "Maximum retries for read requests (0-10)",
+        "type": "integer",
+        "required": false,
+        "default": 2
+      },
+      {
+        "name": "--retry-max-delay <N>",
+        "description": "Maximum retry delay in milliseconds (100-120000)",
+        "type": "integer",
+        "required": false,
+        "default": 3000
+      },
+      {
+        "name": "--verbose",
+        "description": "Include diagnostic details",
+        "type": "boolean",
+        "required": false
+      }
+    ],
+    "commands": [
+      {
+        "path": "auth login",
+        "description": "Save an API key in the system credential store",
+        "args": [],
+        "options": [
+          "--prompt"
+        ],
+        "parameters": [
+          {
+            "name": "--prompt",
+            "description": "Read the API key interactively without echo",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--api-key-stdin"
+            ]
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [],
+        "examples": [
+          "microcms auth login --service-domain example --prompt"
+        ]
+      },
+      {
+        "path": "auth status",
+        "description": "Show the active profile and credential sources",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "auth profile list",
+        "description": "List configured profiles",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "auth profile add",
+        "description": "Create a profile with --service-domain",
+        "args": [
+          "<name>"
+        ],
+        "options": [
+          "--set-default"
+        ],
+        "parameters": [
+          {
+            "name": "<name>",
+            "description": "Profile name",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--set-default",
+            "description": "Use this profile by default",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--service-domain"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [],
+        "examples": [
+          "microcms auth profile add staging --service-domain example"
+        ]
+      },
+      {
+        "path": "auth profile use",
+        "description": "Set the default profile",
+        "args": [
+          "<name>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<name>",
+            "description": "Profile name",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "auth profile remove",
+        "description": "Remove a profile from the configuration",
+        "args": [
+          "<name>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<name>",
+            "description": "Profile name",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "api list",
+        "description": "List APIs",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "api info",
+          "api schema export",
+          "schema pull"
+        ]
+      },
+      {
+        "path": "api info",
+        "description": "Inspect one API",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "api schema export",
+          "schema pull",
+          "api create"
+        ]
+      },
+      {
+        "path": "api schema inspect",
+        "description": "Inspect one API and its schema",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "api schema export",
+          "schema pull",
+          "api create"
+        ]
+      },
+      {
+        "path": "api schema export",
+        "description": "Export a single schema for API import",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--out <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "api create"
+        ]
+      },
+      {
+        "path": "api create",
+        "description": "Create an API from a schema file",
+        "args": [],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>",
+          "--name <NAME>",
+          "--endpoint <ENDPOINT>",
+          "--type <TYPE>",
+          "--allow-additional-charge"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--name <NAME>",
+            "description": "Override the API name",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--endpoint <ENDPOINT>",
+            "description": "Override the API endpoint",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--type <TYPE>",
+            "description": "Override the API type",
+            "type": "string",
+            "required": false,
+            "choices": [
+              "list",
+              "object"
+            ]
+          },
+          {
+            "name": "--allow-additional-charge",
+            "description": "Allow creation even if it incurs additional charges",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [
+          "api info",
+          "api schema export",
+          "schema pull"
+        ],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Creates an API and may incur additional charges when --allow-additional-charge is used.",
+        "examples": [
+          "microcms api create --file schema.json --dry-run --json"
+        ]
+      },
+      {
+        "path": "content list",
+        "description": "List content",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--limit <N>",
+          "--offset <N>",
+          "--orders <FIELDS>",
+          "--q <TEXT>",
+          "--filters <EXPRESSION>",
+          "--fields <FIELDS>",
+          "--ids <LIST>",
+          "--depth <N>",
+          "--draft-key <KEY>",
+          "--all"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--limit <N>",
+            "description": "Results per page (1-100)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--offset <N>",
+            "description": "Number of records to skip (0-100000)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--orders <FIELDS>",
+            "description": "Comma-separated sort fields, e.g. --orders=-createdAt",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--q <TEXT>",
+            "description": "Full-text query",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--filters <EXPRESSION>",
+            "description": "Filter expression",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--fields <FIELDS>",
+            "description": "Comma-separated fields to request",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--ids <LIST>",
+            "description": "Comma-separated content IDs",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--depth <N>",
+            "description": "Reference depth (0-3)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--draft-key <KEY>",
+            "description": "Draft preview key",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--all",
+            "description": "Fetch all pages",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [],
+        "examples": [
+          "microcms content list posts --orders=-createdAt --limit 10 --json"
+        ]
+      },
+      {
+        "path": "content get",
+        "description": "Get content by ID",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--draft-key <KEY>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--draft-key <KEY>",
+            "description": "Draft preview key",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content diff",
+        "description": "Compare published and draft content",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--draft-key <KEY>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--draft-key <KEY>",
+            "description": "Draft preview key",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [
+          "--draft-key"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content create",
+        "description": "Create content from JSON",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": false,
+        "riskLevel": "low",
+        "confirmationReason": null,
+        "examples": [
+          "microcms content create posts --file post.json --dry-run --json"
+        ]
+      },
+      {
+        "path": "content update",
+        "description": "Update content by ID",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": false,
+        "riskLevel": "medium",
+        "confirmationReason": null
+      },
+      {
+        "path": "content delete",
+        "description": "Delete content by ID",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Deletes content and recovery depends on backups or export data."
+      },
+      {
+        "path": "content export",
+        "description": "Export JSON or CSV",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--all",
+          "--out <FILE>",
+          "--format <FORMAT>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--all"
+            ]
+          },
+          {
+            "name": "--all",
+            "description": "Export all list APIs",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--format <FORMAT>",
+            "description": "Export format",
+            "type": "string",
+            "required": false,
+            "default": "json",
+            "choices": [
+              "json",
+              "csv"
+            ]
+          }
+        ],
+        "requiredOptions": [
+          "--out"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content import",
+        "description": "Import content from JSON",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>",
+          "--upsert",
+          "--interval <N>",
+          "--strict-warnings"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--upsert",
+            "description": "Update by ID or create with a new ID if missing. Replays can duplicate records",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--interval <N>",
+            "description": "Delay between writes in milliseconds (0-60000)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--strict-warnings",
+            "description": "Treat validation warnings as errors",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Writes many records and may overwrite existing content when --upsert is used."
+      },
+      {
+        "path": "content bulk",
+        "description": "Run a batch of content operations",
+        "args": [],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>",
+          "--interval <N>",
+          "--continue-on-error",
+          "--validate-payload",
+          "--strict-warnings"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--interval <N>",
+            "description": "Delay between writes in milliseconds (0-60000)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--continue-on-error",
+            "description": "Continue after a failed operation (default is to stop)",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--validate-payload",
+            "description": "Validate payloads against their schemas",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--strict-warnings",
+            "description": "Treat validation warnings as errors",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Runs multiple write operations and may leave partial state when failures occur."
+      },
+      {
+        "path": "content meta list",
+        "description": "List content metadata",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--limit <N>",
+          "--offset <N>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--limit <N>",
+            "description": "Results per page (1-100)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--offset <N>",
+            "description": "Number of records to skip (0-100000)",
+            "type": "integer",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content meta get",
+        "description": "Get metadata by content ID",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content status set",
+        "description": "Change the publishing status",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--status <STATUS>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--status <STATUS>",
+            "description": "New publishing status",
+            "type": "string",
+            "required": true,
+            "choices": [
+              "DRAFT",
+              "PUBLISH"
+            ]
+          }
+        ],
+        "requiredOptions": [
+          "--status"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "medium",
+        "confirmationReason": "Changes published/draft state and can affect public visibility immediately."
+      },
+      {
+        "path": "content created-by set",
+        "description": "Set the creator of a content record",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--member <ID>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--member <ID>",
+            "description": "Member ID",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [
+          "--member"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "medium",
+        "confirmationReason": "Changes creator metadata and affects audit trails."
+      },
+      {
+        "path": "content pull",
+        "description": "Download content into managed JSON files",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--out <DIR>",
+          "--all",
+          "--id <ID>",
+          "--ids <LIST>",
+          "--format <FORMAT>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--out <DIR>",
+            "description": "Managed content directory",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--all",
+            "description": "Pull all records or all list APIs if no endpoint is given",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--id <ID>",
+              "--ids <LIST>"
+            ]
+          },
+          {
+            "name": "--id <ID>",
+            "description": "Select one content ID",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--ids <LIST>"
+            ]
+          },
+          {
+            "name": "--ids <LIST>",
+            "description": "Comma-separated content IDs",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--format <FORMAT>",
+            "description": "File format",
+            "type": "string",
+            "required": false,
+            "default": "managed-json",
+            "choices": [
+              "managed-json"
+            ]
+          }
+        ],
+        "requiredOptions": [
+          "--out"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content verify",
+        "description": "Validate managed JSON files",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--endpoints <LIST>",
+          "--dir <DIR>",
+          "--id <ID>",
+          "--ids <LIST>",
+          "--only-changed"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--endpoints <LIST>"
+            ]
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--dir <DIR>",
+            "description": "Managed content directory",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--id <ID>",
+            "description": "Select one content ID",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--ids <LIST>"
+            ]
+          },
+          {
+            "name": "--ids <LIST>",
+            "description": "Comma-separated content IDs",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--only-changed",
+            "description": "Include only changed files",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--dir"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content sync-status",
+        "description": "Compare local files and remote content",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--endpoints <LIST>",
+          "--dir <DIR>",
+          "--id <ID>",
+          "--ids <LIST>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--endpoints <LIST>"
+            ]
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--dir <DIR>",
+            "description": "Managed content directory",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--id <ID>",
+            "description": "Select one content ID",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--ids <LIST>"
+            ]
+          },
+          {
+            "name": "--ids <LIST>",
+            "description": "Comma-separated content IDs",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--dir"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content push",
+        "description": "Verify and apply managed JSON changes",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--endpoints <LIST>",
+          "--dir <DIR>",
+          "--id <ID>",
+          "--ids <LIST>",
+          "--only-changed",
+          "--force"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--endpoints <LIST>"
+            ]
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--dir <DIR>",
+            "description": "Managed content directory",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--id <ID>",
+            "description": "Select one content ID",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--ids <LIST>"
+            ]
+          },
+          {
+            "name": "--ids <LIST>",
+            "description": "Comma-separated content IDs",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--only-changed",
+            "description": "Include only changed files",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--force",
+            "description": "Allow stale timestamps after reviewing conflicts",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--dir"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": true,
+        "relatedCommands": [
+          "content verify",
+          "content sync-status",
+          "content pull"
+        ],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Applies local changes, including deletions. Inspect conflicts and pending operations first.",
+        "examples": [
+          "microcms content push posts --dir content --only-changed --dry-run --json"
+        ]
+      },
+      {
+        "path": "content doctor",
+        "description": "Check content against schemas and optional rules",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--endpoints <LIST>",
+          "--rules <FILE>",
+          "--max-examples <N>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false,
+            "conflictsWith": [
+              "--endpoints <LIST>"
+            ]
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--rules <FILE>",
+            "description": "JSON rules file",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--max-examples <N>",
+            "description": "Maximum examples per issue (0-50)",
+            "type": "integer",
+            "required": false,
+            "default": 5
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "content snapshot",
+        "description": "Save published records and schemas for offline analysis",
+        "args": [],
+        "options": [
+          "--out <FILE>",
+          "--endpoints <LIST>",
+          "--full"
+        ],
+        "parameters": [
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--full",
+            "description": "Include all field values, including body text",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--out"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "content snapshot diff",
+          "content references",
+          "content graph"
+        ],
+        "examples": [
+          "microcms content snapshot --out before.json --json"
+        ]
+      },
+      {
+        "path": "content snapshot diff",
+        "description": "Compare two saved snapshots offline",
+        "args": [
+          "<before>",
+          "<after>"
+        ],
+        "options": [
+          "--exit-code"
+        ],
+        "parameters": [
+          {
+            "name": "<before>",
+            "description": "Earlier snapshot file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<after>",
+            "description": "Later snapshot file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--exit-code",
+            "description": "Exit with status 1 if differences are found",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "content snapshot",
+          "content graph",
+          "schema diff"
+        ],
+        "examples": [
+          "microcms content snapshot diff before.json after.json --exit-code --json"
+        ]
+      },
+      {
+        "path": "content references",
+        "description": "Find records and fields that reference a content ID",
+        "args": [
+          "<endpoint>",
+          "<id>"
+        ],
+        "options": [
+          "--endpoints <LIST>",
+          "--snapshot <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "<id>",
+            "description": "Content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--snapshot <FILE>",
+            "description": "Read a saved snapshot offline",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "content graph",
+          "content merge-plan",
+          "content snapshot"
+        ]
+      },
+      {
+        "path": "content merge-plan",
+        "description": "Preview reference changes if two content records were merged",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--from <ID>",
+          "--to <ID>",
+          "--exclude <LIST>",
+          "--only-changed",
+          "--endpoints <LIST>",
+          "--snapshot <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--from <ID>",
+            "description": "Source content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--to <ID>",
+            "description": "Target content ID",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--exclude <LIST>",
+            "description": "Comma-separated IDs or endpoint:ID pairs",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--only-changed",
+            "description": "Return only records that would change",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--snapshot <FILE>",
+            "description": "Read a saved snapshot offline",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--from",
+          "--to"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "content references",
+          "content snapshot",
+          "schema relations"
+        ]
+      },
+      {
+        "path": "content graph",
+        "description": "Explore references between content records",
+        "args": [],
+        "options": [
+          "--endpoints <LIST>",
+          "--snapshot <FILE>"
+        ],
+        "parameters": [
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--snapshot <FILE>",
+            "description": "Read a saved snapshot offline",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "content references",
+          "content snapshot",
+          "schema relations"
+        ]
+      },
+      {
+        "path": "media list",
+        "description": "List media files",
+        "args": [],
+        "options": [
+          "--limit <N>",
+          "--image-only",
+          "--file-name <NAME>",
+          "--token <TOKEN>"
+        ],
+        "parameters": [
+          {
+            "name": "--limit <N>",
+            "description": "Results per page (1-100)",
+            "type": "integer",
+            "required": false
+          },
+          {
+            "name": "--image-only",
+            "description": "Return images only",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--file-name <NAME>",
+            "description": "Filter by file name",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--token <TOKEN>",
+            "description": "Next page token",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "media unused",
+        "description": "Find media unused by the scanned content",
+        "args": [],
+        "options": [
+          "--endpoints <LIST>",
+          "--max-examples <N>"
+        ],
+        "parameters": [
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--max-examples <N>",
+            "description": "Maximum examples (0-1000)",
+            "type": "integer",
+            "required": false,
+            "default": 100
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "media list",
+          "content doctor"
+        ]
+      },
+      {
+        "path": "media upload",
+        "description": "Upload a file",
+        "args": [
+          "<path>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<path>",
+            "description": "Local file",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": false,
+        "riskLevel": "low",
+        "confirmationReason": null
+      },
+      {
+        "path": "media delete",
+        "description": "Delete a media file by URL",
+        "args": [],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--url <URL>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--url <URL>",
+            "description": "Media URL",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [
+          "--url"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Deletes media assets and referenced files may be hard to recover."
+      },
+      {
+        "path": "member get",
+        "description": "Get a member by ID",
+        "args": [
+          "<member>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<member>",
+            "description": "Member ID",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "schema pull",
+        "description": "Fetch and save one or more API schemas",
+        "args": [],
+        "options": [
+          "--out <FILE>",
+          "--endpoints <LIST>",
+          "--format <FORMAT>",
+          "--include-extensions"
+        ],
+        "parameters": [
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false,
+            "default": "microcms-schema.json"
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--format <FORMAT>",
+            "description": "Output format",
+            "type": "string",
+            "required": false,
+            "default": "microcms",
+            "choices": [
+              "microcms",
+              "json-schema",
+              "api-export"
+            ]
+          },
+          {
+            "name": "--include-extensions",
+            "description": "Include microCMS extensions in JSON Schema",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "api schema export",
+          "schema diff",
+          "schema relations",
+          "schema diagram"
+        ]
+      },
+      {
+        "path": "schema diff",
+        "description": "Compare a baseline bundle with current or saved schemas",
+        "args": [],
+        "options": [
+          "--baseline <FILE>",
+          "--schema <FILE>",
+          "--relations-only",
+          "--exit-code"
+        ],
+        "parameters": [
+          {
+            "name": "--baseline <FILE>",
+            "description": "Baseline schema file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--schema <FILE>",
+            "description": "Use a saved schema bundle instead of fetching schemas",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--relations-only",
+            "description": "Compare only references",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--exit-code",
+            "description": "Exit with status 1 if differences are found",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--baseline"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "schema relations",
+        "description": "List incoming and outgoing API references",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--incoming",
+          "--outgoing",
+          "--schema <FILE>",
+          "--format <FORMAT>",
+          "--out <FILE>",
+          "--endpoints <LIST>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--incoming",
+            "description": "Show incoming references",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--outgoing"
+            ]
+          },
+          {
+            "name": "--outgoing",
+            "description": "Show outgoing references",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--schema <FILE>",
+            "description": "Use a saved schema bundle instead of fetching schemas",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--format <FORMAT>",
+            "description": "Output format",
+            "type": "string",
+            "required": false,
+            "default": "text",
+            "choices": [
+              "text",
+              "mermaid",
+              "html"
+            ]
+          },
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "schema diff"
+        ]
+      },
+      {
+        "path": "schema diagram",
+        "description": "Draw API references as Mermaid or HTML",
+        "args": [
+          "[endpoint]"
+        ],
+        "options": [
+          "--incoming",
+          "--outgoing",
+          "--schema <FILE>",
+          "--format <FORMAT>",
+          "--out <FILE>",
+          "--endpoints <LIST>"
+        ],
+        "parameters": [
+          {
+            "name": "[endpoint]",
+            "description": "API endpoint",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--incoming",
+            "description": "Show incoming references",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--outgoing"
+            ]
+          },
+          {
+            "name": "--outgoing",
+            "description": "Show outgoing references",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--schema <FILE>",
+            "description": "Use a saved schema bundle instead of fetching schemas",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--format <FORMAT>",
+            "description": "Output format",
+            "type": "string",
+            "required": false,
+            "default": "mermaid",
+            "choices": [
+              "text",
+              "mermaid",
+              "html"
+            ]
+          },
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "schema pull",
+          "api schema inspect",
+          "schema diff"
+        ]
+      },
+      {
+        "path": "types generate",
+        "description": "Generate declarations from schemas",
+        "args": [],
+        "options": [
+          "--schema <FILE>",
+          "--out <FILE>",
+          "--endpoints <LIST>"
+        ],
+        "parameters": [
+          {
+            "name": "--schema <FILE>",
+            "description": "Use a saved schema bundle instead of fetching schemas",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false,
+            "default": "microcms-types.d.ts"
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "types sync",
+        "description": "Fetch schemas and generate declarations",
+        "args": [],
+        "options": [
+          "--out <FILE>",
+          "--schema-out <FILE>",
+          "--endpoints <LIST>"
+        ],
+        "parameters": [
+          {
+            "name": "--out <FILE>",
+            "description": "Write the result to this file",
+            "type": "string",
+            "required": false,
+            "default": "microcms-types.d.ts"
+          },
+          {
+            "name": "--schema-out <FILE>",
+            "description": "Also save the schema bundle",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--endpoints <LIST>",
+            "description": "Limit the scope to comma-separated endpoints",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "validate",
+        "description": "Check a payload against an endpoint schema before writing",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--file <FILE>",
+          "--strict-warnings"
+        ],
+        "parameters": [
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the JSON input from this file",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--strict-warnings",
+            "description": "Treat validation warnings as errors",
+            "type": "boolean",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "config doctor",
+        "description": "Check authentication and configuration sources",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "docs list",
+        "description": "List documentation titles and IDs",
+        "args": [],
+        "options": [
+          "--category <CATEGORY>",
+          "--limit <N>"
+        ],
+        "parameters": [
+          {
+            "name": "--category <CATEGORY>",
+            "description": "Filter by documentation category",
+            "type": "string",
+            "required": false,
+            "choices": [
+              "content-api",
+              "image-api",
+              "management-api",
+              "manual",
+              "mcp-server",
+              "tutorial"
+            ]
+          },
+          {
+            "name": "--limit <N>",
+            "description": "Maximum results (1-1000)",
+            "type": "integer",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "docs get",
+        "description": "Read documentation as Markdown",
+        "args": [
+          "<id>"
+        ],
+        "options": [
+          "--offline",
+          "--refresh",
+          "--max-chars <N>"
+        ],
+        "parameters": [
+          {
+            "name": "<id>",
+            "description": "Documentation ID from docs list or search",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--offline",
+            "description": "Read the local cache only",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--refresh"
+            ]
+          },
+          {
+            "name": "--refresh",
+            "description": "Fetch a fresh copy",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "--max-chars <N>",
+            "description": "Maximum characters to return (1-1000000)",
+            "type": "integer",
+            "required": false
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "docs list",
+          "search",
+          "spec"
+        ],
+        "examples": [
+          "microcms docs get manual/getting-started --json"
+        ]
+      },
+      {
+        "path": "search",
+        "description": "Search CLI commands and official documentation titles",
+        "args": [
+          "<query>"
+        ],
+        "options": [
+          "--scope <SCOPE>",
+          "--category <CATEGORY>",
+          "--limit <N>"
+        ],
+        "parameters": [
+          {
+            "name": "<query>",
+            "description": "Search text",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--scope <SCOPE>",
+            "description": "Where to search",
+            "type": "string",
+            "required": false,
+            "default": "all",
+            "choices": [
+              "all",
+              "spec",
+              "docs"
+            ]
+          },
+          {
+            "name": "--category <CATEGORY>",
+            "description": "Filter by documentation category",
+            "type": "string",
+            "required": false,
+            "choices": [
+              "content-api",
+              "image-api",
+              "management-api",
+              "manual",
+              "mcp-server",
+              "tutorial"
+            ]
+          },
+          {
+            "name": "--limit <N>",
+            "description": "Maximum results (1-50)",
+            "type": "integer",
+            "required": false,
+            "default": 10
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "docs get",
+          "spec",
+          "task suggest"
+        ],
+        "examples": [
+          "microcms search schema --json"
+        ]
+      },
+      {
+        "path": "task list",
+        "description": "List built-in workflows",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "task suggest",
+          "search",
+          "docs get"
+        ]
+      },
+      {
+        "path": "task suggest",
+        "description": "Suggest workflows based on intent",
+        "args": [
+          "[query]"
+        ],
+        "options": [
+          "--limit <N>"
+        ],
+        "parameters": [
+          {
+            "name": "[query]",
+            "description": "Describe your task",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--limit <N>",
+            "description": "Maximum results (1-20)",
+            "type": "integer",
+            "required": false,
+            "default": 5
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "task guide",
+          "search",
+          "spec"
+        ]
+      },
+      {
+        "path": "task guide",
+        "description": "Get a step-by-step workflow",
+        "args": [
+          "<id>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<id>",
+            "description": "Workflow ID from task list",
+            "type": "string",
+            "required": true
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "task suggest",
+          "search",
+          "docs get"
+        ]
+      },
+      {
+        "path": "spec",
+        "description": "Describe commands, options and exit codes for automation",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [
+          "task suggest",
+          "search",
+          "docs get"
+        ],
+        "examples": [
+          "microcms spec --json"
+        ]
+      },
+      {
+        "path": "completion generate",
+        "description": "Print a shell completion script",
+        "args": [
+          "<shell>"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "<shell>",
+            "description": "Target shell",
+            "type": "string",
+            "required": true,
+            "choices": [
+              "bash",
+              "elvish",
+              "fish",
+              "powershell",
+              "zsh"
+            ]
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": [],
+        "examples": [
+          "microcms completion generate zsh"
+        ]
+      },
+      {
+        "path": "completion install",
+        "description": "Install completions in your home directory",
+        "args": [
+          "[shell]"
+        ],
+        "options": [],
+        "parameters": [
+          {
+            "name": "[shell]",
+            "description": "Target shell, detected from SHELL by default",
+            "type": "string",
+            "required": false,
+            "choices": [
+              "bash",
+              "zsh",
+              "fish"
+            ]
+          }
+        ],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "completion uninstall",
+        "description": "Remove installed microcms completion scripts",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": false,
+        "mayWriteLocalFiles": true,
+        "requiresExecute": false,
+        "relatedCommands": []
+      },
+      {
+        "path": "completion endpoints",
+        "description": "Fetch endpoint names for custom completions",
+        "args": [],
+        "options": [],
+        "parameters": [],
+        "requiredOptions": [],
+        "readOnly": true,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": false,
+        "relatedCommands": []
+      }
+    ],
+    "exitCodes": {
+      "SUCCESS": 0,
+      "UNKNOWN": 1,
+      "INVALID_INPUT": 2,
+      "AUTH": 3,
+      "PERMISSION": 4,
+      "NETWORK": 5,
+      "CONFLICT": 6
+    }
+  },
+  "meta": {
+    "version": "<VERSION>",
+    "schemaVersion": 1,
+    "requestId": null
+  }
+}
