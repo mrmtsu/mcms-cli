@@ -19,7 +19,7 @@ serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order", "float_roundtrip"] }
 regex = "1"
 jiff = { version = "0.2", default-features = false, features = ["std"] }
-sha2 = "0.10"
+sha2 = "0.11"
 url = "2"
 percent-encoding = "2"
 indexmap = "2"
