@@ -77,13 +77,13 @@ Check scope, unknown endpoints, drafts and external references before deleting a
 
 ## Edit content as files
 
-`microcms content pull blogs --out workdir --json` saves each record of a list API as `workdir/blogs/records/<id>.json`, next to a manifest and the schema.
+`microcms content pull blogs --out workdir --json` saves each record of a list API as `workdir/blogs/records/<id>.json`. It also writes the manifest `workdir/blogs/_manifest.json` and the schema `workdir/schema/blogs.json`.
 
 - Edit a file to update its record.
-- Add a file under `records/` to create a record. The service assigns the ID, and the push renames the file to it.
+- Add a file under `records/` to create a record. Until the push, its name without `.json` stands for the ID. The service assigns the real ID, and the push renames the file to it.
 - Move a file from `records/` to `deletions/` in the same endpoint folder to delete the remote record.
 
-`content sync-status` compares the files with the service. `content push` previews the changes and applies them only with `--execute`. `--id` and `--ids` select records by exact content ID: `post-1`, not `post-1.json`. A pull checks every selected endpoint before it writes a file, and it does not replace a file that you edited. If a pull stops while saving, run it again.
+`content sync-status` compares the files with the service. `content push` previews the changes and applies them only with `--execute`. Add `--only-changed` to leave out the files that are as the last pull saved them. Without it, a push updates every record that has a file. `--id` and `--ids` select records by exact content ID: `post-1`, not `post-1.json`. A pull checks every selected endpoint before it writes a file, and it does not replace a file that you edited. If a pull stops while saving, run it again.
 
 ## Automate with JSON
 

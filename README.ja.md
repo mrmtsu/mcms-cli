@@ -77,13 +77,13 @@ microcms content update blogs post-1 --file patch.json --dry-run --json
 
 ## コンテンツをファイルとして編集する
 
-`microcms content pull blogs --out workdir --json` は、リスト形式の API の各レコードを `workdir/blogs/records/<id>.json` に保存します。同じ場所にマニフェストとスキーマも保存します。
+`microcms content pull blogs --out workdir --json` は、リスト形式の API の各レコードを `workdir/blogs/records/<id>.json` に保存します。マニフェスト `workdir/blogs/_manifest.json` とスキーマ `workdir/schema/blogs.json` も保存します。
 
 - ファイルを編集すると、そのレコードの更新になります。
-- `records/` にファイルを追加すると、新規作成になります。ID はサービスが決め、push がファイル名をその ID に変更します。
+- `records/` にファイルを追加すると、新規作成になります。push するまでは、`.json` を除いたファイル名を ID として扱います。実際の ID はサービスが決め、push がファイル名をその ID に変更します。
 - 同じエンドポイントのフォルダーで `records/` から `deletions/` にファイルを移すと、リモートのレコードの削除になります。
 
-`content sync-status` はファイルとサービスの状態を比べます。`content push` は変更をプレビューし、`--execute` を付けたときだけ反映します。`--id` と `--ids` はコンテンツ ID の完全一致でレコードを選びます。指定するのは `post-1` で、`post-1.json` ではありません。pull は対象のエンドポイントをすべて確認してからファイルを書き、編集済みのファイルを置き換えません。保存の途中で止まった場合は、同じ pull をもう一度実行します。
+`content sync-status` はファイルとサービスの状態を比べます。`content push` は変更をプレビューし、`--execute` を付けたときだけ反映します。`--only-changed` を付けると、前回の pull で保存したままのファイルを対象から外します。付けない場合は、ファイルのあるレコードをすべて更新します。`--id` と `--ids` はコンテンツ ID の完全一致でレコードを選びます。指定するのは `post-1` で、`post-1.json` ではありません。pull は対象のエンドポイントをすべて確認してからファイルを書き、編集済みのファイルを置き換えません。保存の途中で止まった場合は、同じ pull をもう一度実行します。
 
 ## JSON で自動化する
 

@@ -35,10 +35,12 @@ microcms media unused --json
 
 ## Managed JSON files
 
-`content pull` saves each record as `<dir>/<endpoint>/records/<id>.json` with a
-manifest and the schema. Edit a file to update its record. Add a file under
-`records/` to create one: the service assigns the ID and the push renames the
-file. Move a file from `records/` to `deletions/` to delete the remote record.
+`content pull` saves each record as `<dir>/<endpoint>/records/<id>.json`, with
+the manifest `<dir>/<endpoint>/_manifest.json` and the schema
+`<dir>/schema/<endpoint>.json`. Edit a file to update its record. Add a file
+under `records/` to create one: until the push its name without `.json` stands
+for the ID, then the service assigns the ID and the push renames the file.
+Move a file from `records/` to `deletions/` to delete the remote record.
 
 ```bash
 microcms content pull blogs --out workdir --json
@@ -47,10 +49,12 @@ microcms content push blogs --dir workdir --only-changed --dry-run --json
 microcms content push blogs --dir workdir --id post-1 --dry-run --json
 ```
 
-`--id` and `--ids` take exact content IDs, never file names. An ID without a
-managed file is an error. A pull checks every selected endpoint before it
-writes and does not replace an edited file. If it stops while saving, run the
-same pull again.
+Keep `--only-changed`: without it a push updates every record that has a
+file. `--id` and `--ids` take exact content IDs, never file names. Without an
+endpoint, an ID selects the record of that ID in every endpoint folder. An ID
+without a managed file is an error. A pull checks every selected endpoint
+before it writes and does not replace an edited file. If it stops while
+saving, the error has `safeToRepeat: true`: run the same pull again.
 
 ## Recovery
 
@@ -59,3 +63,6 @@ as a stop signal. Follow `error.nextAction`. Check existence with `content list`
 after a create, and use `content get` or `content meta get` after a change.
 After a managed JSON failure, inspect `error.details.execution.results[].error.details.landedOperation` before
 repairing local state. A CLI rollback does not undo a remote operation.
+When a push with `--ids` stopped part-way, leave out the IDs that succeeded:
+a created record has a new file name and a deleted one has no file, so its
+old ID is rejected.
