@@ -8,6 +8,12 @@
 
 実行ファイル `microcms` ひとつで動きます。Node.js などのランタイムは不要です。次から 1 つ選び、更新にも同じ方法を使ってください。
 
+**Homebrew（macOS、Linux）**: 更新には `brew upgrade mrmtsu/tap/mcms-cli` を使います。
+
+```sh
+brew install mrmtsu/tap/mcms-cli
+```
+
 **インストールスクリプト（macOS、Linux、WSL）**: 最新版をダウンロードして SHA-256 を照合し、`~/.local/bin/microcms` だけを書き込みます。`sudo` は使わず、シェルの設定ファイルも変更しません。更新するときは、もう一度実行します。
 
 ```sh

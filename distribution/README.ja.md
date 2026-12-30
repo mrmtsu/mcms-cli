@@ -8,6 +8,7 @@
 
 | 方法 | OS | 検証 | 更新 | Agent Skill |
 | --- | --- | --- | --- | --- |
+| [Homebrew](#homebrew) | macOS、Linux | SHA-256 | `brew upgrade` | `share/mcms-cli` の下 |
 | [インストールスクリプト](#インストールスクリプト) | macOS、Linux、WSL | SHA-256 | 再実行 | 導入しない |
 | [mise](#mise) | macOS、Linux、Windows | mise が実施 | `mise upgrade` | 実行ファイルと同じ場所 |
 | [手動](#ダウンロードと検証) | すべて | アテステーションと SHA-256 | 手順を繰り返す | アーカイブに同梱 |
@@ -128,10 +129,16 @@ mise unuse -g github:mrmtsu/mcms-cli
 
 ## Homebrew
 
-配布用の [Tap](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) は未公開です。
-`mrmtsu/homebrew-tap` に Formula が公開された後は、導入に
-`brew install mrmtsu/tap/mcms-cli`、更新に `brew upgrade mrmtsu/tap/mcms-cli`、
-削除に `brew uninstall mrmtsu/tap/mcms-cli` を使います。
+```sh
+brew install mrmtsu/tap/mcms-cli
+brew upgrade mrmtsu/tap/mcms-cli
+brew uninstall mrmtsu/tap/mcms-cli
+```
+
+省略せずに指定してください。Homebrew 6 以降では、
+[この Formula だけが信頼され](https://docs.brew.sh/Tap-Trust)、
+[Tap](https://github.com/mrmtsu/homebrew-tap) 全体は信頼されません。
+Tap で配布するのは最新の安定版だけです。
 Formula は同じリリースの実行ファイルを使い、Skill を
 `$(brew --prefix mcms-cli)/share/mcms-cli/skills/mcms-cli/` に配置します。
 このリポジトリに Tap 用の認証情報を登録する必要はありません。
