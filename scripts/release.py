@@ -38,11 +38,11 @@ def formula(checksums):
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?", VERSION):
         raise SystemExit("Review release version before generating a formula")
     repo = "https://github.com/mrmtsu/mcms-cli"
+    # Homebrew reads the version from the URL and its strict audit rejects a repeated one.
     lines = [
         "class McmsCli < Formula",
         '  desc "Unofficial command-line client for microCMS"',
         f'  homepage "{repo}"',
-        f'  version "{VERSION}"',
         '  license "MIT"',
     ]
     for os, platform in (("macos", "apple-darwin"), ("linux", "unknown-linux-musl")):

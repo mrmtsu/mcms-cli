@@ -6,6 +6,38 @@ The primary distribution channel is [GitHub Releases](https://github.com/mrmtsu/
 Native archives are available from 0.13.0. Only `microcms` (`microcms.exe` on Windows)
 is required at runtime.
 
+| Method | Systems | Checks | Update | Agent Skill |
+| --- | --- | --- | --- | --- |
+| [Install script](#install-script) | macOS, Linux, WSL | SHA-256 | Run it again | Not installed |
+| [mise](#mise) | macOS, Linux, Windows | Done by mise | `mise upgrade` | Next to the executable |
+| [Manual](#download-and-verify) | All | Attestation and SHA-256 | Repeat the steps | In the archive |
+
+## Install script
+
+[install.sh](../install.sh) needs `curl`, `tar` and either `sha256sum` or `shasum`.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh | sh
+```
+
+Pass options after `sh -s --`. In CI, pin the version and name a directory on `PATH`:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh |
+  sh -s -- --version 0.13.0 --bin-dir "$HOME/.local/bin"
+```
+
+The script reads the release's `SHA256SUMS`, downloads one archive and compares its
+SHA-256. It runs the extracted `microcms --version` before replacing the previous file,
+so a failed run leaves that file unchanged. It stops if the destination is a symbolic
+link, because another tool may manage it. It reports when `PATH` does not lead to the
+new file. To update, run it again. To uninstall, delete `~/.local/bin/microcms`.
+
+The archive and its checksum come from the same release, so the script detects a damaged
+download but not a compromised repository. To check the origin as well, use the
+attestation steps below. The script does not install the Skill or the license files.
+Both are in the archive.
+
 ## Download and verify
 
 An archive is named `mcms-cli-<version>-<target>.<extension>`. The tag adds a leading
@@ -104,7 +136,8 @@ No tap credentials are required in this repository.
 ## Maintainer checks
 
 - Run `python3 -B scripts/test_archive.py` with Python 3.11+ to test both formats,
-  validation failures, the release index and the four Homebrew URLs offline.
+  validation failures, the release index, the four Homebrew URLs and `install.sh`
+  offline. The installer cases are in `scripts/test_install.py` and use a loopback server.
   `python3 -B scripts/test_mise.py` optionally exercises the installed mise on macOS
   or Linux against a loopback fixture in a temporary home. This checks install,
   upgrade, removal and the URLs and checksums selected by `mise lock` for seven
@@ -131,7 +164,9 @@ No tap credentials are required in this repository.
   Compare its `SHA256SUMS` with the attested release index, review all four URLs
   and SHA-256 values in `Formula/mcms-cli.rb`, then submit that file to the tap.
   In the tap test with `brew audit --strict mrmtsu/tap/mcms-cli`, installation
-  and `brew test mrmtsu/tap/mcms-cli`. The workflow never creates or writes to a tap.
+  and `brew test mrmtsu/tap/mcms-cli`. Install first: the audit refuses an untrusted
+  formula. The workflow never creates or writes to a tap.
+- After publishing, run `install.sh` once and check that it reports the new version.
 
 ## Design notes
 
@@ -141,9 +176,23 @@ release jobs illustrate target-specific archives. The repository prefix and targ
 triple give the [mise matcher](https://github.com/jdx/mise/blob/main/src/backend/asset_matcher.rs)
 the OS and CPU while preserving the command name. Five native builds and a single
 [formula](https://docs.brew.sh/Formula-Cookbook) keep the release process small.
-A second package registry, shell installer or additional
-[distribution framework](https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/homebrew.md)
-would duplicate installation or release work here.
+An additional [distribution framework](https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/homebrew.md)
+would duplicate release work here.
+
+Earlier versions of this page also ruled out a shell installer. The install script was
+added because people without mise had no one-line method. It holds no version or
+checksum, so a release needs no change to it. [just](https://github.com/casey/just#pre-built-binaries),
+[zoxide](https://github.com/ajeetdsouza/zoxide#installation) and
+[uv](https://docs.astral.sh/uv/getting-started/installation/) offer a script next to
+package managers. Release downloads avoid the GitHub API, whose rate limit just's
+README warns about. These channels are left out for now:
+
+- Scoop and winget need a new manifest for each version, and
+  [winget](https://learn.microsoft.com/windows/package-manager/package/repository) reviews each one.
+- A PowerShell installer would be a second script that also has to handle `PATH`.
+- `homebrew/core` expects [225 stars, 90 forks or 90 watchers](https://docs.brew.sh/Package-Acceptance-Policy)
+  from a project submitted by its owner.
+- `cargo binstall` starts from crates.io, where this package is not published.
 
 A static Linux executable serves both glibc and musl systems. The packager rejects
 ELF `INTERP` and `NEEDED` entries. On commit `3a8d4ce` with Rust 1.88.0 on Debian

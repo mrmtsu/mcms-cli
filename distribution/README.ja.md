@@ -6,6 +6,39 @@
 ネイティブ版のアーカイブは 0.13.0 から配布しています。
 実行に必要なファイルは `microcms`（Windows では `microcms.exe`）だけです。
 
+| 方法 | OS | 検証 | 更新 | Agent Skill |
+| --- | --- | --- | --- | --- |
+| [インストールスクリプト](#インストールスクリプト) | macOS、Linux、WSL | SHA-256 | 再実行 | 導入しない |
+| [mise](#mise) | macOS、Linux、Windows | mise が実施 | `mise upgrade` | 実行ファイルと同じ場所 |
+| [手動](#ダウンロードと検証) | すべて | アテステーションと SHA-256 | 手順を繰り返す | アーカイブに同梱 |
+
+## インストールスクリプト
+
+[install.sh](../install.sh) の実行には `curl`、`tar` と、`sha256sum` または `shasum` が必要です。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh | sh
+```
+
+オプションは `sh -s --` の後に指定します。CI ではバージョンを固定し、PATH の通った
+ディレクトリを指定してください。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh |
+  sh -s -- --version 0.13.0 --bin-dir "$HOME/.local/bin"
+```
+
+リリースの `SHA256SUMS` を読み、アーカイブを 1 つ取得して SHA-256 を照合します。
+展開した `microcms --version` が動くことを確かめてから以前のファイルを置き換えるため、
+失敗しても以前のファイルは変わりません。配置先がシンボリックリンクの場合は、
+別のツールが管理している可能性があるため中止します。`PATH` から新しいファイルが
+起動しない場合は、その旨を表示します。更新は再実行、アンインストールは
+`~/.local/bin/microcms` の削除です。
+
+アーカイブとチェックサムの取得元は同じリリースなので、検出できるのは破損で、
+リポジトリの侵害は検出できません。配布元まで確かめる場合は、次のアテステーションの
+手順を使ってください。Skill とライセンス文書は導入しません。どちらもアーカイブにあります。
+
 ## ダウンロードと検証
 
 ファイル名は `mcms-cli-<version>-<target>.<拡張子>`、タグ名は先頭に `v` を付けた形式です。
@@ -106,7 +139,8 @@ Formula は同じリリースの実行ファイルを使い、Skill を
 ## メンテナー向けの検証手順
 
 - Python 3.11 以上で `python3 -B scripts/test_archive.py` を実行します。両アーカイブ形式、
-  改ざんの拒否、配布一覧、Homebrew の4つの URL をオフラインで検査します。
+  改ざんの拒否、配布一覧、Homebrew の4つの URL、`install.sh` をオフラインで検査します。
+  `install.sh` のテストは `scripts/test_install.py` にあり、ループバック上の模擬サーバーを使います。
   任意で macOS または Linux から `python3 -B scripts/test_mise.py` を実行すると、
   一時 HOME とループバック上の模擬サーバーで手元の mise を検証できます。
   導入・更新・削除のほか、glibc と musl の Linux を含む7環境で `mise lock` が選ぶ
@@ -132,7 +166,9 @@ Formula は同じリリースの実行ファイルを使い、Skill を
   検証した公開物の一覧を照合し、`Formula/mcms-cli.rb` 内の URL と SHA-256 を4組とも
   確認した上で Tap に提出します。Tap 側で `brew audit --strict mrmtsu/tap/mcms-cli`、
   インストール、`brew test mrmtsu/tap/mcms-cli` を行います。
+  信頼していない Formula は監査できないため、先にインストールします。
   このワークフローから Tap の作成や書き込みは行いません。
+- 公開後に `install.sh` を1回実行し、新しいバージョンが表示されることを確認します。
 
 ## 設計上の判断
 
@@ -142,9 +178,24 @@ Formula は同じリリースの実行ファイルを使い、Skill を
 含めると [mise の判定処理](https://github.com/jdx/mise/blob/main/src/backend/asset_matcher.rs)
 が OS と CPU を識別でき、実行コマンドは `microcms` を保てます。
 5環境のビルドと1つの [Formula](https://docs.brew.sh/Formula-Cookbook) に絞り、
-別レジストリの運用、独自インストーラー、
 [配布フレームワーク](https://github.com/axodotdev/cargo-dist/blob/main/book/src/installers/homebrew.md)
 の追加による作業の重複を避けています。
+
+以前は独自インストーラーも見送っていました。mise を使わない人に 1 行で入れる方法が
+なかったため、インストールスクリプトを追加しました。バージョンやチェックサムを
+持たないので、リリースごとの変更は不要です。
+[just](https://github.com/casey/just#pre-built-binaries)、
+[zoxide](https://github.com/ajeetdsouza/zoxide#installation)、
+[uv](https://docs.astral.sh/uv/getting-started/installation/) も、パッケージマネージャーと
+並べてスクリプトを案内しています。GitHub API には回数制限があり、just の README も
+注意を促しているため、リリースのファイルだけを使います。次の方法は今は採用していません。
+
+- Scoop と winget はバージョンごとにマニフェストが必要で、
+  [winget](https://learn.microsoft.com/windows/package-manager/package/repository) は毎回審査があります。
+- PowerShell のインストーラーは、`PATH` の設定も扱う 2 本目のスクリプトになります。
+- `homebrew/core` は、作者自身の申請では
+  [スター 225、フォーク 90、ウォッチ 90 のいずれか](https://docs.brew.sh/Package-Acceptance-Policy)が目安です。
+- `cargo binstall` は crates.io を起点に探しますが、このパッケージは公開していません。
 
 Linux は静的リンクで glibc と musl の両環境に配布できます。
 パッケージ作成時に ELF の `INTERP` と `NEEDED` がないことを検査します。

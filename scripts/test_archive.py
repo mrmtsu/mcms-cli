@@ -8,6 +8,8 @@ from unittest.mock import patch
 
 import archive
 import release
+# CI runs this file, so these cases run with it.
+from test_install import Install  # noqa: F401
 
 SOURCE = "a" * 40
 
@@ -91,6 +93,7 @@ class Archive(unittest.TestCase):
         formula = (self.output / "Formula/mcms-cli.rb").read_text()
         self.assertEqual(formula.count("sha256 "), 4)
         self.assertNotIn("windows", formula)
+        self.assertNotIn('  version "', formula)
         for path in paths:
             checksum = archive.digest(path.read_bytes())
             self.assertIn(f"{checksum}  {path.name}", sums)

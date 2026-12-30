@@ -6,21 +6,32 @@
 
 ## インストール
 
-[mise](https://mise.jdx.dev/) があれば 1 行で導入できます。Node.js は不要です。
+実行ファイル `microcms` ひとつで動きます。Node.js などのランタイムは不要です。次から 1 つ選び、更新にも同じ方法を使ってください。
+
+**インストールスクリプト（macOS、Linux、WSL）**: 最新版をダウンロードして SHA-256 を照合し、`~/.local/bin/microcms` だけを書き込みます。`sudo` は使わず、シェルの設定ファイルも変更しません。更新するときは、もう一度実行します。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh | sh
+```
+
+実行前に[スクリプトの内容](install.sh)を確認できます。CI では[バージョンを固定](distribution/README.ja.md#インストールスクリプト)してください。
+
+**[mise](https://mise.jdx.dev/)（macOS、Linux、Windows）**: 更新には `mise upgrade --global github:mrmtsu/mcms-cli` を使います。
 
 ```sh
 mise use -g github:mrmtsu/mcms-cli
+```
+
+**手動ダウンロード（全環境）**: Windows で mise を使わない場合はこの方法です。[GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) から OS と CPU に合うアーカイブを取得し、[来歴と SHA-256 を検証](distribution/README.ja.md#ダウンロードと検証)してから、`microcms` または `microcms.exe` を PATH の通った場所に置きます。macOS と Linux は ARM64 と x86-64、Windows は x86-64 に対応します。
+
+[ソースからビルド](CONTRIBUTING.md#build-from-source)することもできます。バージョン固定と削除は、方法ごとに[配布の説明](distribution/README.ja.md)にあります。導入後に確認します。
+
+```sh
 microcms --version
 microcms --help
 ```
 
-更新には `mise upgrade --global github:mrmtsu/mcms-cli` を使います。[バージョン固定と削除](distribution/README.ja.md#mise)も参照してください。
-
-mise を使わない場合は、[GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases) から OS と CPU に合うアーカイブをダウンロードし、[来歴と SHA-256 を検証](distribution/README.ja.md#ダウンロードと検証)してから展開します。`microcms` または `microcms.exe` を PATH の通った場所に置きます。macOS と Linux は ARM64 と x86-64、Windows は x86-64 に対応します。[ソースからビルド](CONTRIBUTING.md#build-from-source)することもできます。[Homebrew の Tap](distribution/README.ja.md#homebrew) は未公開です。
-
-0.12 までは npm パッケージでした。0.13 以降は npm に公開しません。スクリプトが 0.13 で動くことを確認したら、`npm uninstall -g @mrmtsu/mcms-cli` で以前の版を削除してください。
-
-以前の実行ファイルがある場合は PATH の優先順位を確認してください。既存スクリプトや管理ディレクトリを使う前に[破壊的変更](CHANGELOG.ja.md)を確認してください。
+0.12 までは npm パッケージでした。0.13 以降は npm に公開しません。スクリプトが 0.13 で動くことを確認したら、`npm uninstall -g @mrmtsu/mcms-cli` で以前の版を削除してください。`microcms --version` が想定と違う場合は、`which -a microcms`（Windows では `where.exe microcms`）で重複を探します。既存スクリプトや管理ディレクトリを使う前に[破壊的変更](CHANGELOG.ja.md)を確認してください。
 
 ## 認証なしで試す
 
