@@ -8,7 +8,6 @@ use crate::{
 };
 use indexmap::IndexMap;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{
     collections::HashSet,
     fs, io,
@@ -19,7 +18,7 @@ pub(super) fn hash(value: &Value) -> String {
     let mut ordered = value.clone();
     ordered.sort_all_objects();
     let bytes = serde_json::to_vec(&ordered).expect("JSON values serialize to bytes");
-    format!("{:x}", Sha256::digest(bytes))
+    crate::sha256_hex(bytes)
 }
 
 pub(super) fn payload(schema: &Value, record: &Value) -> Value {
@@ -369,6 +368,14 @@ mod tests {
 
     fn id(text: &str) -> ContentId {
         ContentId::parse(text).unwrap()
+    }
+
+    #[test]
+    fn hashes_keep_the_form_saved_in_existing_manifests() {
+        assert_eq!(
+            hash(&json!({"b":"あ","a":1})),
+            "f4f0c4f13651c770a31ee7383d35715909e02633857a4e5c6fa300efd210ae9f"
+        );
     }
 
     #[test]

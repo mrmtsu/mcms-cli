@@ -285,3 +285,22 @@ fn exclusions_name_a_record_everywhere_or_in_one_endpoint() {
         assert!(list(padded).is_none(), "{padded:?}");
     }
 }
+
+#[test]
+fn timestamps_accept_the_same_forms_and_precision() {
+    for (text, expected) in [
+        ("2026-12-30T01:02:03.456Z", Some(1_798_592_523_456)),
+        ("2026-12-30T01:02:03.4569Z", Some(1_798_592_523_456)),
+        ("2026-12-30T10:02:03.456+09:00", Some(1_798_592_523_456)),
+        ("Wed, 30 Dec 2026 01:02:03 GMT", Some(1_798_592_523_000)),
+        // Without an offset, a time is read as UTC.
+        ("2026-12-30T01:02:03", Some(1_798_592_523_000)),
+        ("2026-12-30", Some(1_798_588_800_000)),
+        ("1969-12-31T23:59:59.999Z", Some(-1)),
+        ("2026-02-30", None),
+        ("yesterday", None),
+        ("", None),
+    ] {
+        assert_eq!(timestamp(text), expected, "{text}");
+    }
+}

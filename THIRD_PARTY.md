@@ -15,7 +15,7 @@ The selected terms apply to mcms-cli distributions. Some upstream files also des
 After reviewing dependency changes, run `python3 scripts/audit.py --update` and check the diff. Generate release notices with `python3 scripts/audit.py --licenses-only --notices THIRD_PARTY.txt` using the build toolchain. Both commands require Python 3.11 or later.
 Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) installed. Unrecognized licenses, missing texts, a stale inventory, vulnerabilities, and advisory warnings fail the check.
 
-## Locked crates (179)
+## Locked crates (173)
 
 | Crate | Version | Declared license | Selected terms |
 | --- | --- | --- | --- |
@@ -24,9 +24,8 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [atomic-waker](https://crates.io/crates/atomic-waker/1.1.2) | 1.1.2 | Apache-2.0 OR MIT | MIT |
 | [base64](https://crates.io/crates/base64/0.22.1) | 0.22.1 | MIT OR Apache-2.0 | MIT |
 | [base64](https://crates.io/crates/base64/0.23.1) | 0.23.1 | MIT OR Apache-2.0 | MIT |
-| [bitflags](https://crates.io/crates/bitflags/1.3.2) | 1.3.2 | MIT/Apache-2.0 | MIT |
 | [bitflags](https://crates.io/crates/bitflags/2.13.2) | 2.13.2 | MIT OR Apache-2.0 | MIT |
-| [block-buffer](https://crates.io/crates/block-buffer/0.10.4) | 0.10.4 | MIT OR Apache-2.0 | MIT |
+| [block-buffer](https://crates.io/crates/block-buffer/0.12.3) | 0.12.3 | MIT OR Apache-2.0 | MIT |
 | [bumpalo](https://crates.io/crates/bumpalo/3.20.4) | 3.20.4 | MIT OR Apache-2.0 | MIT |
 | [bytes](https://crates.io/crates/bytes/1.12.2) | 1.12.2 | MIT | MIT |
 | [cc](https://crates.io/crates/cc/1.16.0) | 1.16.0 | MIT OR Apache-2.0 | MIT |
@@ -37,13 +36,10 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [clap_builder](https://crates.io/crates/clap_builder/4.6.10) | 4.6.10 | MIT OR Apache-2.0 | MIT |
 | [clap_complete](https://crates.io/crates/clap_complete/4.6.12) | 4.6.12 | MIT OR Apache-2.0 | MIT |
 | [clap_lex](https://crates.io/crates/clap_lex/1.1.2) | 1.1.2 | MIT OR Apache-2.0 | MIT |
-| [cpufeatures](https://crates.io/crates/cpufeatures/0.2.17) | 0.2.17 | MIT OR Apache-2.0 | MIT |
+| [const-oid](https://crates.io/crates/const-oid/0.10.3) | 0.10.3 | Apache-2.0 OR MIT | MIT |
 | [cpufeatures](https://crates.io/crates/cpufeatures/0.3.2) | 0.3.2 | MIT OR Apache-2.0 | MIT |
-| [crypto-common](https://crates.io/crates/crypto-common/0.1.7) | 0.1.7 | MIT OR Apache-2.0 | MIT |
-| [defmt](https://crates.io/crates/defmt/1.1.1) | 1.1.1 | MIT OR Apache-2.0 | MIT |
-| [defmt-macros](https://crates.io/crates/defmt-macros/1.1.1) | 1.1.1 | MIT OR Apache-2.0 | MIT |
-| [defmt-parser](https://crates.io/crates/defmt-parser/1.0.0) | 1.0.0 | MIT OR Apache-2.0 | MIT |
-| [digest](https://crates.io/crates/digest/0.10.7) | 0.10.7 | MIT OR Apache-2.0 | MIT |
+| [crypto-common](https://crates.io/crates/crypto-common/0.2.2) | 0.2.2 | MIT OR Apache-2.0 | MIT |
+| [digest](https://crates.io/crates/digest/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | MIT |
 | [displaydoc](https://crates.io/crates/displaydoc/0.2.7) | 0.2.7 | MIT OR Apache-2.0 | MIT |
 | [equivalent](https://crates.io/crates/equivalent/1.0.3) | 1.0.3 | Apache-2.0 OR MIT | MIT |
 | [errno](https://crates.io/crates/errno/0.3.15) | 0.3.15 | MIT OR Apache-2.0 | MIT |
@@ -57,7 +53,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [futures-sink](https://crates.io/crates/futures-sink/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | MIT |
 | [futures-task](https://crates.io/crates/futures-task/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | MIT |
 | [futures-util](https://crates.io/crates/futures-util/0.3.34) | 0.3.34 | MIT OR Apache-2.0 | MIT |
-| [generic-array](https://crates.io/crates/generic-array/0.14.7) | 0.14.7 | MIT | MIT |
 | [getrandom](https://crates.io/crates/getrandom/0.2.17) | 0.2.17 | MIT OR Apache-2.0 | MIT |
 | [getrandom](https://crates.io/crates/getrandom/0.4.4) | 0.4.4 | MIT OR Apache-2.0 | MIT |
 | [hashbrown](https://crates.io/crates/hashbrown/0.17.2) | 0.17.2 | MIT OR Apache-2.0 | MIT |
@@ -65,6 +60,7 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [http-body](https://crates.io/crates/http-body/1.1.0) | 1.1.0 | MIT | MIT |
 | [http-body-util](https://crates.io/crates/http-body-util/0.1.5) | 0.1.5 | MIT | MIT |
 | [httparse](https://crates.io/crates/httparse/1.10.1) | 1.10.1 | MIT OR Apache-2.0 | MIT |
+| [hybrid-array](https://crates.io/crates/hybrid-array/0.4.16) | 0.4.16 | MIT OR Apache-2.0 | MIT |
 | [hyper](https://crates.io/crates/hyper/1.13.1) | 1.13.1 | MIT | MIT |
 | [hyper-rustls](https://crates.io/crates/hyper-rustls/0.27.11) | 0.27.11 | Apache-2.0 OR ISC OR MIT | MIT |
 | [hyper-util](https://crates.io/crates/hyper-util/0.1.22) | 0.1.22 | MIT | MIT |
@@ -80,9 +76,9 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [indexmap](https://crates.io/crates/indexmap/2.15.0) | 2.15.0 | Apache-2.0 OR MIT | MIT |
 | [ipnet](https://crates.io/crates/ipnet/2.12.3) | 2.12.3 | MIT OR Apache-2.0 | MIT |
 | [itoa](https://crates.io/crates/itoa/1.0.19) | 1.0.19 | MIT OR Apache-2.0 | MIT |
-| [jiff](https://crates.io/crates/jiff/0.2.38) | 0.2.38 | Unlicense OR MIT | MIT |
-| [jiff-core](https://crates.io/crates/jiff-core/0.1.1) | 0.1.1 | Unlicense OR MIT | MIT |
-| [jiff-static](https://crates.io/crates/jiff-static/0.2.38) | 0.2.38 | Unlicense OR MIT | MIT |
+| [jiff](https://crates.io/crates/jiff/1.1.1) | 1.1.1 | Unlicense OR MIT | MIT |
+| [jiff-core](https://crates.io/crates/jiff-core/1.1.1) | 1.1.1 | Unlicense OR MIT | MIT |
+| [jiff-static](https://crates.io/crates/jiff-static/1.1.1) | 1.1.1 | Unlicense OR MIT | MIT |
 | [js-sys](https://crates.io/crates/js-sys/0.3.108) | 0.3.108 | MIT OR Apache-2.0 | MIT |
 | [libc](https://crates.io/crates/libc/0.2.192) | 0.2.192 | MIT OR Apache-2.0 | MIT |
 | [linux-raw-sys](https://crates.io/crates/linux-raw-sys/0.12.1) | 0.12.1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT |
@@ -127,7 +123,7 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [serde_derive](https://crates.io/crates/serde_derive/1.0.230) | 1.0.230 | MIT OR Apache-2.0 | MIT |
 | [serde_json](https://crates.io/crates/serde_json/1.0.157) | 1.0.157 | MIT OR Apache-2.0 | MIT |
 | [serde_urlencoded](https://crates.io/crates/serde_urlencoded/0.7.1) | 0.7.1 | MIT/Apache-2.0 | MIT |
-| [sha2](https://crates.io/crates/sha2/0.10.9) | 0.10.9 | MIT OR Apache-2.0 | MIT |
+| [sha2](https://crates.io/crates/sha2/0.11.3) | 0.11.3 | MIT OR Apache-2.0 | MIT |
 | [shlex](https://crates.io/crates/shlex/2.0.1) | 2.0.1 | MIT OR Apache-2.0 | MIT |
 | [slab](https://crates.io/crates/slab/0.4.12) | 0.4.12 | MIT | MIT |
 | [smallvec](https://crates.io/crates/smallvec/1.16.7) | 1.16.7 | MIT OR Apache-2.0 | MIT |
@@ -135,7 +131,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [stable_deref_trait](https://crates.io/crates/stable_deref_trait/1.2.1) | 1.2.1 | MIT OR Apache-2.0 | MIT |
 | [strsim](https://crates.io/crates/strsim/0.11.1) | 0.11.1 | MIT | MIT |
 | [subtle](https://crates.io/crates/subtle/2.6.1) | 2.6.1 | BSD-3-Clause | BSD-3-Clause |
-| [syn](https://crates.io/crates/syn/2.0.119) | 2.0.119 | MIT OR Apache-2.0 | MIT |
 | [syn](https://crates.io/crates/syn/3.0.10) | 3.0.10 | MIT OR Apache-2.0 | MIT |
 | [sync_wrapper](https://crates.io/crates/sync_wrapper/1.0.3) | 1.0.3 | Apache-2.0 | Apache-2.0 |
 | [synstructure](https://crates.io/crates/synstructure/0.14.0) | 0.14.0 | MIT | MIT |
@@ -162,7 +157,6 @@ Run `python3 scripts/audit.py` in CI with [cargo-audit](https://rustsec.org/) in
 | [utf16_iter](https://crates.io/crates/utf16_iter/1.1.0) | 1.1.0 | Apache-2.0 OR MIT | MIT |
 | [utf8_iter](https://crates.io/crates/utf8_iter/1.1.0) | 1.1.0 | Apache-2.0 OR MIT | MIT |
 | [utf_types](https://crates.io/crates/utf_types/1.0.0) | 1.0.0 | Apache-2.0 OR MIT | MIT |
-| [version_check](https://crates.io/crates/version_check/0.9.5) | 0.9.5 | MIT/Apache-2.0 | MIT |
 | [want](https://crates.io/crates/want/0.3.2) | 0.3.2 | MIT | MIT |
 | [wasi](https://crates.io/crates/wasi/0.11.1+wasi-snapshot-preview1) | 0.11.1+wasi-snapshot-preview1 | Apache-2.0 WITH LLVM-exception OR Apache-2.0 OR MIT | MIT |
 | [wasm-bindgen](https://crates.io/crates/wasm-bindgen/0.2.131) | 0.2.131 | MIT OR Apache-2.0 | MIT |
