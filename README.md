@@ -8,6 +8,12 @@ An unofficial CLI for [microCMS](https://microcms.io/). Use the `microcms` execu
 
 The CLI is one executable, `microcms`. It needs neither Node.js nor any other runtime. Choose one of these methods and keep using it for updates.
 
+**Homebrew (macOS and Linux).** Update with `brew upgrade mrmtsu/tap/mcms-cli`.
+
+```sh
+brew install mrmtsu/tap/mcms-cli
+```
+
 **Install script (macOS, Linux and WSL).** It downloads the latest release, checks its SHA-256 and writes only `~/.local/bin/microcms`. It does not use `sudo` or edit your shell profile. Run it again to update.
 
 ```sh

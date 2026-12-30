@@ -8,6 +8,7 @@ is required at runtime.
 
 | Method | Systems | Checks | Update | Agent Skill |
 | --- | --- | --- | --- | --- |
+| [Homebrew](#homebrew) | macOS, Linux | SHA-256 | `brew upgrade` | In `share/mcms-cli` |
 | [Install script](#install-script) | macOS, Linux, WSL | SHA-256 | Run it again | Not installed |
 | [mise](#mise) | macOS, Linux, Windows | Done by mise | `mise upgrade` | Next to the executable |
 | [Manual](#download-and-verify) | All | Attestation and SHA-256 | Repeat the steps | In the archive |
@@ -126,11 +127,15 @@ over global settings. The Skill is next to the installed binary under `skills/mc
 
 ## Homebrew
 
-The separate [tap](https://docs.brew.sh/How-to-Create-and-Maintain-a-Tap) is
-pending. Once `mrmtsu/homebrew-tap` publishes the formula, use
-`brew install mrmtsu/tap/mcms-cli`, `brew upgrade mrmtsu/tap/mcms-cli` and
-`brew uninstall mrmtsu/tap/mcms-cli`. The formula installs the same prebuilt release
-and places the Skill in `$(brew --prefix mcms-cli)/share/mcms-cli/skills/mcms-cli/`.
+```sh
+brew install mrmtsu/tap/mcms-cli
+brew upgrade mrmtsu/tap/mcms-cli
+brew uninstall mrmtsu/tap/mcms-cli
+```
+
+Use the full name. Homebrew 6 and later then [trusts only this formula](https://docs.brew.sh/Tap-Trust),
+not the whole [tap](https://github.com/mrmtsu/homebrew-tap). The tap offers only the
+latest stable version. The formula installs the same prebuilt release and places the Skill in `$(brew --prefix mcms-cli)/share/mcms-cli/skills/mcms-cli/`.
 No tap credentials are required in this repository.
 
 ## Maintainer checks
