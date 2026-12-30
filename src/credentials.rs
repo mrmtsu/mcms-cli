@@ -149,4 +149,42 @@ mod windows {
         // CredWriteW copies the UTF-8 bytes synchronously, as keytar did.
         unsafe { CredWriteW(&cred, 0) != 0 }
     }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Removes the test entry even if an assertion fails.
+        struct Entry(String);
+        impl Drop for Entry {
+            fn drop(&mut self) {
+                let name = wide(&format!("mcms-cli/{}", self.0));
+                unsafe { CredDeleteW(name.as_ptr(), CRED_TYPE_GENERIC, 0) };
+            }
+        }
+
+        #[test]
+        fn a_saved_key_is_read_back_from_credential_manager() {
+            // Leave the credential store of a developer's PC alone.
+            if std::env::var_os("CI").is_none() {
+                eprintln!("skipped: runs only in CI");
+                return;
+            }
+            let entry = Entry(format!("test-{}", std::process::id()));
+            assert_eq!(read(&entry.0), None);
+            for key in ["first-dummy-key", "second-ダミー"] {
+                assert!(save(&entry.0, key));
+                assert_eq!(read(&entry.0).as_deref(), Some(key));
+            }
+            // Check the stored fields that other versions rely on.
+            let name = wide(&format!("mcms-cli/{}", entry.0));
+            let mut ptr = std::ptr::null_mut();
+            unsafe {
+                assert_ne!(CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut ptr), 0);
+                let (kind, persist) = ((*ptr).Type, (*ptr).Persist);
+                CredFree(ptr.cast());
+                assert_eq!((kind, persist), (1, 3));
+            }
+        }
+    }
 }

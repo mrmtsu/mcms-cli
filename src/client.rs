@@ -711,6 +711,17 @@ mod tests {
     }
 
     #[test]
+    fn retry_after_reads_seconds_and_http_dates() {
+        assert_eq!(retry_after("4"), Some(4000));
+        assert_eq!(retry_after("Wed, 21 Oct 2015 07:28:00 GMT"), Some(0));
+        let date = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(60);
+        let date = date.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
+        // The date has no fraction, and time passes while the test runs.
+        assert!((50_000..=60_000).contains(&retry_after(&date).unwrap()));
+        assert_eq!(retry_after("soon"), None);
+    }
+
+    #[test]
     fn retry_waits_double_and_respect_the_server_and_the_limit() {
         assert_eq!(retry_delay(1, None, 0, 3000), 250);
         assert_eq!(retry_delay(2, None, 99, 3000), 599);
