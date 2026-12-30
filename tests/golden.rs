@@ -293,7 +293,10 @@ fn completions_match_the_recorded_output() {
     );
     for shell in ["bash", "zsh", "fish", "powershell", "elvish"] {
         let script = stdout(&["completion", "generate", shell]);
-        writeln!(text, "{:x}  {shell}", Sha256::digest(script.as_bytes())).unwrap();
+        for byte in Sha256::digest(script.as_bytes()) {
+            write!(text, "{byte:02x}").unwrap();
+        }
+        writeln!(text, "  {shell}").unwrap();
     }
     check("completions.sha256", &text);
 }

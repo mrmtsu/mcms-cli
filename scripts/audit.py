@@ -68,7 +68,7 @@ def packages():
     return result
 
 
-def crate_files(key, package, all_packages):
+def crate_files(key, package):
     folder = Path(package["manifest_path"]).parent
     files = [
         p for p in folder.rglob("*") if p.is_file()
@@ -77,15 +77,6 @@ def crate_files(key, package, all_packages):
     if key[0] == "r-efi":
         # This package carries its MIT license and copyright holders in AUTHORS.
         files.append(folder / "AUTHORS")
-    if key == ("defmt-parser", "1.0.0"):
-        # parser/README.md links to the workspace MIT file which the parser
-        # tarball omits. Verify the copy shipped with its sibling package.
-        # https://github.com/knurling-rs/defmt/blob/4a8cdb44891ed57b8ff5a023b6bec7137c48708f/LICENSE-MIT
-        sibling = all_packages["defmt", "1.1.1"]
-        data = Path(sibling["manifest_path"]).with_name("LICENSE-MIT").read_bytes()
-        if sha256(data).hexdigest() != "2710a622a896bba67356913d4d0492cab5465f61b2ecce6d880aeb483834fb50":
-            raise SystemExit("Review upstream defmt-parser MIT notice")
-        yield "LICENSE-MIT", data.decode("utf-8")
     for path in sorted(files, key=lambda p: p.relative_to(folder).as_posix()):
         if not path.resolve().is_relative_to(folder.resolve()):
             raise SystemExit(f"Invalid license path {path}")
@@ -134,7 +125,7 @@ def inventory(all_packages):
         declaration = package["license"]
         lines.append(f"| [{name}](https://crates.io/crates/{name}/{version}) | {version} "
                      f"| {declaration} | {POLICY[declaration]} |")
-        files = list(crate_files(key, package, all_packages))
+        files = list(crate_files(key, package))
         if not any(len(data.strip()) > 300 for _, data in files):
             raise SystemExit(f"No license text for {name} {version}")
         for path, data in files:

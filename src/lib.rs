@@ -24,6 +24,7 @@ use client::PreviewOrWrite;
 pub use discovery::skill;
 use error::{Error, Exit};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 type Result<T> = std::result::Result<T, Error>;
 
 #[derive(Debug)]
@@ -75,6 +76,13 @@ impl Written {
 
 fn now() -> String {
     format!("{:.3}", jiff::Timestamp::now())
+}
+/// The lowercase SHA-256 used in managed manifests and completion markers.
+fn sha256_hex(data: impl AsRef<[u8]>) -> String {
+    Sha256::digest(data)
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 fn read_json(path: &str) -> Result<Value> {
     let bytes = std::fs::read(path).map_err(|_| {

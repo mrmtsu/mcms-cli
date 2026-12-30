@@ -9,7 +9,6 @@ use crate::{
 use clap::{Arg, value_parser};
 use clap_complete::Shell;
 use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
 use std::{fs, io::Write};
 
 pub(crate) struct Generate {
@@ -109,7 +108,7 @@ fn update(action: Action) -> Result<Value> {
     let mut removed = vec![];
     // Preserve hand edits across upgrades. Keep #compdef first for zsh.
     const MARKER: &str = "\n# Installed by mcms-cli sha256=";
-    let checksum = |body: &str| format!("{:x}\n", Sha256::digest(body.as_bytes()));
+    let checksum = |body: &str| format!("{}\n", crate::sha256_hex(body));
     for (shell, file, hint) in shells {
         if install && Some(shell) != selected {
             continue;
