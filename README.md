@@ -6,21 +6,32 @@ An unofficial CLI for [microCMS](https://microcms.io/). Use the `microcms` execu
 
 ## Install
 
-With [mise](https://mise.jdx.dev/), one command installs the CLI. Node.js is not required.
+The CLI is one executable, `microcms`. It needs neither Node.js nor any other runtime. Choose one of these methods and keep using it for updates.
+
+**Install script (macOS, Linux and WSL).** It downloads the latest release, checks its SHA-256 and writes only `~/.local/bin/microcms`. It does not use `sudo` or edit your shell profile. Run it again to update.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh | sh
+```
+
+You can [read the script](install.sh) first. For CI, [pin a version](distribution/README.md#install-script).
+
+**[mise](https://mise.jdx.dev/) (macOS, Linux and Windows).** Update with `mise upgrade --global github:mrmtsu/mcms-cli`.
 
 ```sh
 mise use -g github:mrmtsu/mcms-cli
+```
+
+**Manual download (all platforms).** On Windows without mise, use this method. Get the archive for your OS and CPU from [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases), [check its attestation and SHA-256](distribution/README.md#download-and-verify), then put `microcms` or `microcms.exe` on `PATH`. macOS and Linux builds cover ARM64 and x86-64. Windows builds cover x86-64.
+
+You can also [build from source](CONTRIBUTING.md#build-from-source). See [version pinning and removal](distribution/README.md) for each method. Then check the installation:
+
+```sh
 microcms --version
 microcms --help
 ```
 
-Update with `mise upgrade --global github:mrmtsu/mcms-cli`. See [pinning and removal](distribution/README.md#mise).
-
-To install without mise, download the archive for your OS and CPU from [GitHub Releases](https://github.com/mrmtsu/mcms-cli/releases). [Check its attestation and SHA-256](distribution/README.md#download-and-verify) before extracting, then put `microcms` or `microcms.exe` on `PATH`. Targets include macOS and Linux on ARM64 and x86-64, and Windows on x86-64. You can also [build from source](CONTRIBUTING.md#build-from-source). The [Homebrew tap](distribution/README.md#homebrew) is pending.
-
-Versions up to 0.12 were npm packages. npm does not receive 0.13 or later. Once your scripts work with 0.13, remove the old copy with `npm uninstall -g @mrmtsu/mcms-cli`.
-
-If you already have a copy, check which executable your shell resolves. Read the [breaking changes](CHANGELOG.md) before reusing scripts or editing a managed directory.
+Versions up to 0.12 were npm packages. npm does not receive 0.13 or later. Once your scripts work with 0.13, remove the old copy with `npm uninstall -g @mrmtsu/mcms-cli`. If `microcms --version` shows an unexpected version, list every copy with `which -a microcms`, or `where.exe microcms` on Windows. Read the [breaking changes](CHANGELOG.md) before reusing scripts or editing a managed directory.
 
 ## Try it without credentials
 
