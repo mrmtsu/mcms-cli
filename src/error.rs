@@ -489,6 +489,23 @@ impl Error {
         self
     }
 
+    /// Shows the details without `--verbose`, for a command whose failures
+    /// only the server's explanation can tell apart.
+    pub fn show_details(mut self) -> Self {
+        self.always_details = self.details.take();
+        self
+    }
+
+    /// Adds what a change replaced if the change may have landed. By then it
+    /// can no longer be read from the service.
+    pub fn with_previous(mut self, previous: &Value) -> Self {
+        if self.recovery.outcome == Outcome::Unknown {
+            self.always_details
+                .get_or_insert_with(|| Box::new(json!({})))["previous"] = previous.clone();
+        }
+        self
+    }
+
     /// A command that only reads remote data stopped while saving its
     /// result. Local files may be partly written.
     pub fn local_save_stopped(mut self) -> Self {

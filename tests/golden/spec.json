@@ -249,7 +249,8 @@
         "relatedCommands": [
           "api schema export",
           "schema pull",
-          "api create"
+          "api create",
+          "api update"
         ]
       },
       {
@@ -274,7 +275,8 @@
         "relatedCommands": [
           "api schema export",
           "schema pull",
-          "api create"
+          "api create",
+          "api update"
         ]
       },
       {
@@ -307,7 +309,8 @@
         "relatedCommands": [
           "schema pull",
           "api schema inspect",
-          "api create"
+          "api create",
+          "api update"
         ]
       },
       {
@@ -390,6 +393,78 @@
         "confirmationReason": "Creates an API and may incur additional charges when --allow-additional-charge is used.",
         "examples": [
           "microcms api create --file schema.json --dry-run --json"
+        ]
+      },
+      {
+        "path": "api update",
+        "description": "Replace the schema of an API that has no content",
+        "args": [
+          "<endpoint>"
+        ],
+        "options": [
+          "--dry-run",
+          "--execute",
+          "--file <FILE>",
+          "--name <NAME>",
+          "--new-endpoint <ENDPOINT>"
+        ],
+        "parameters": [
+          {
+            "name": "--dry-run",
+            "description": "Preview without writing to microCMS (default)",
+            "type": "boolean",
+            "required": false,
+            "conflictsWith": [
+              "--execute"
+            ]
+          },
+          {
+            "name": "--execute",
+            "description": "Apply the change to microCMS after reviewing the preview",
+            "type": "boolean",
+            "required": false
+          },
+          {
+            "name": "<endpoint>",
+            "description": "API endpoint",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--file <FILE>",
+            "description": "Read the complete new schema from this file. Fields left out are deleted",
+            "type": "string",
+            "required": true
+          },
+          {
+            "name": "--name <NAME>",
+            "description": "Change the API name",
+            "type": "string",
+            "required": false
+          },
+          {
+            "name": "--new-endpoint <ENDPOINT>",
+            "description": "Rename the API endpoint",
+            "type": "string",
+            "required": false
+          }
+        ],
+        "requiredOptions": [
+          "--file"
+        ],
+        "readOnly": false,
+        "mayWriteLocalFiles": false,
+        "requiresExecute": true,
+        "relatedCommands": [
+          "api schema export",
+          "api info",
+          "api create"
+        ],
+        "requiresConfirmation": true,
+        "riskLevel": "high",
+        "confirmationReason": "Replaces the whole API definition. Fields and custom fields that the file leaves out are deleted.",
+        "examples": [
+          "microcms api update blogs --file blogs-api-schema.json --dry-run --json"
         ]
       },
       {

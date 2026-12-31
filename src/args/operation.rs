@@ -109,6 +109,7 @@ operations! {
     ApiSchemaInspect => "api schema inspect", "Inspect one API and its schema", schema::Api;
     ApiSchemaExport => "api schema export", "Export a single schema for API import", schema::Export;
     ApiCreate => "api create", "Create an API from a schema file", schema::Create => WriteOperation::ApiCreate;
+    ApiUpdate => "api update", "Replace the schema of an API that has no content", schema::Update => WriteOperation::ApiUpdate;
     ContentList => "content list", "List content", content::List;
     ContentGet => "content get", "Get content by ID", content::Get;
     ContentDiff => "content diff", "Compare published and draft content", content::Diff;
@@ -162,7 +163,7 @@ operations! {
 pub(super) const GROUPS: &[(&str, &str)] = &[
     ("auth", "Manage credentials and profiles"),
     ("auth profile", "Manage local profiles"),
-    ("api", "Inspect or create APIs"),
+    ("api", "Inspect, create or update APIs"),
     ("api schema", "Inspect or export an API schema"),
     ("content", "Read, edit, synchronize and analyze content"),
     ("content meta", "Inspect content metadata"),
@@ -207,13 +208,14 @@ impl Operation {
             | SchemaRelations | SchemaDiagram | TypesGenerate | TypesSync | DocsGet
             | CompletionInstall | CompletionUninstall => true,
             AuthStatus | AuthProfileList | ApiList | ApiInfo | ApiSchemaInspect | ApiCreate
-            | ContentList | ContentGet | ContentDiff | ContentCreate | ContentUpdate
-            | ContentDelete | ContentImport | ContentBulk | ContentMetaList | ContentMetaGet
-            | ContentStatusSet | ContentCreatedBySet | ContentVerify | ContentSyncStatus
-            | ContentDoctor | ContentSnapshotDiff | ContentReferences | ContentMergePlan
-            | ContentGraph | MediaList | MediaUnused | MediaUpload | MediaDelete | MemberGet
-            | SchemaDiff | Validate | ConfigDoctor | DocsList | Search | TaskList | TaskSuggest
-            | TaskGuide | Spec | CompletionGenerate | CompletionEndpoints => false,
+            | ApiUpdate | ContentList | ContentGet | ContentDiff | ContentCreate
+            | ContentUpdate | ContentDelete | ContentImport | ContentBulk | ContentMetaList
+            | ContentMetaGet | ContentStatusSet | ContentCreatedBySet | ContentVerify
+            | ContentSyncStatus | ContentDoctor | ContentSnapshotDiff | ContentReferences
+            | ContentMergePlan | ContentGraph | MediaList | MediaUnused | MediaUpload
+            | MediaDelete | MemberGet | SchemaDiff | Validate | ConfigDoctor | DocsList
+            | Search | TaskList | TaskSuggest | TaskGuide | Spec | CompletionGenerate
+            | CompletionEndpoints => false,
         }
     }
 
@@ -223,8 +225,9 @@ impl Operation {
         use Operation::*;
         match self {
             ApiCreate | ApiList => &[ApiInfo, ApiSchemaExport, SchemaPull],
-            ApiInfo | ApiSchemaInspect => &[ApiSchemaExport, SchemaPull, ApiCreate],
-            ApiSchemaExport => &[SchemaPull, ApiSchemaInspect, ApiCreate],
+            ApiUpdate => &[ApiSchemaExport, ApiInfo, ApiCreate],
+            ApiInfo | ApiSchemaInspect => &[ApiSchemaExport, SchemaPull, ApiCreate, ApiUpdate],
+            ApiSchemaExport => &[SchemaPull, ApiSchemaInspect, ApiCreate, ApiUpdate],
             ContentSnapshot => &[ContentSnapshotDiff, ContentReferences, ContentGraph],
             ContentSnapshotDiff => &[ContentSnapshot, ContentGraph, SchemaDiff],
             ContentReferences => &[ContentGraph, ContentMergePlan, ContentSnapshot],
@@ -256,16 +259,16 @@ impl Operation {
             CompletionEndpoints => Shape::Lines,
             ContentList | AuthProfileList | MediaList => Shape::Table,
             AuthLogin | AuthStatus | AuthProfileAdd | AuthProfileUse | AuthProfileRemove
-            | ApiList | ApiInfo | ApiSchemaInspect | ApiSchemaExport | ApiCreate | ContentGet
-            | ContentDiff | ContentCreate | ContentUpdate | ContentDelete | ContentExport
-            | ContentImport | ContentBulk | ContentMetaList | ContentMetaGet | ContentStatusSet
-            | ContentCreatedBySet | ContentPull | ContentVerify | ContentSyncStatus
-            | ContentPush | ContentDoctor | ContentSnapshot | ContentSnapshotDiff
-            | ContentReferences | ContentMergePlan | ContentGraph | MediaUnused | MediaUpload
-            | MediaDelete | MemberGet | SchemaPull | SchemaDiff | SchemaRelations
-            | SchemaDiagram | TypesGenerate | TypesSync | Validate | ConfigDoctor | DocsList
-            | DocsGet | Search | TaskList | TaskSuggest | TaskGuide | Spec | CompletionGenerate
-            | CompletionInstall | CompletionUninstall => Shape::Value,
+            | ApiList | ApiInfo | ApiSchemaInspect | ApiSchemaExport | ApiCreate | ApiUpdate
+            | ContentGet | ContentDiff | ContentCreate | ContentUpdate | ContentDelete
+            | ContentExport | ContentImport | ContentBulk | ContentMetaList | ContentMetaGet
+            | ContentStatusSet | ContentCreatedBySet | ContentPull | ContentVerify
+            | ContentSyncStatus | ContentPush | ContentDoctor | ContentSnapshot
+            | ContentSnapshotDiff | ContentReferences | ContentMergePlan | ContentGraph
+            | MediaUnused | MediaUpload | MediaDelete | MemberGet | SchemaPull | SchemaDiff
+            | SchemaRelations | SchemaDiagram | TypesGenerate | TypesSync | Validate
+            | ConfigDoctor | DocsList | DocsGet | Search | TaskList | TaskSuggest | TaskGuide
+            | Spec | CompletionGenerate | CompletionInstall | CompletionUninstall => Shape::Value,
         }
     }
 }
@@ -309,6 +312,7 @@ impl WriteOperation {
                 Risk::Medium
             }
             Self::ApiCreate
+            | Self::ApiUpdate
             | Self::ContentDelete
             | Self::ContentImport
             | Self::ContentBulk
@@ -324,6 +328,9 @@ impl WriteOperation {
             Self::ContentCreate | Self::ContentUpdate | Self::MediaUpload => None,
             Self::ApiCreate => Some(
                 "Creates an API and may incur additional charges when --allow-additional-charge is used.",
+            ),
+            Self::ApiUpdate => Some(
+                "Replaces the whole API definition. Fields and custom fields that the file leaves out are deleted.",
             ),
             Self::ContentDelete => {
                 Some("Deletes content and recovery depends on backups or export data.")

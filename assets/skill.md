@@ -1,6 +1,6 @@
 ---
 name: mcms-cli
-description: Safely automate microCMS (Japanese headless CMS) operations in AI/CI workflows. Use when you need API creation, schema-first content CRUD, bulk/import with dry-run validation, status/created-by changes, and machine-readable branching via `microcms ... --json`.
+description: Safely automate microCMS (Japanese headless CMS) operations in AI/CI workflows. Use when you need API creation, API schema updates, schema-first content CRUD, bulk/import with dry-run validation, status/created-by changes, and machine-readable branching via `microcms ... --json`.
 metadata:
   generatedBy: src/bin/generate-skill.rs
   sources:

@@ -8,7 +8,7 @@ exit 2
 2>
 2> Commands:
 2>   auth        Manage credentials and profiles
-2>   api         Inspect or create APIs
+2>   api         Inspect, create or update APIs
 2>   content     Read, edit, synchronize and analyze content
 2>   media       Inspect, upload and remove media
 2>   member      Inspect service members

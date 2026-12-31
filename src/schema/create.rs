@@ -255,9 +255,11 @@ impl Choice for ApiType {
         &[("list", Self::List), ("object", Self::Object)];
 }
 
-/// The request body for creating an API: the file's content with the given
-/// settings replaced, or the list of everything wrong with it.
+/// The request body for an `action` on an API ("create" or "update"): the
+/// file's content with the given settings replaced, or the list of everything
+/// wrong with it.
 pub(super) fn payload(
+    action: &str,
     mut data: Value,
     name: Option<&str>,
     endpoint: Option<&str>,
@@ -277,9 +279,8 @@ pub(super) fn payload(
         issues.check(&data);
     }
     if !issues.items.is_empty() {
-        return Err(
-            Error::invalid("Invalid API create payload").always(json!({"issues":issues.items}))
-        );
+        return Err(Error::invalid(format!("Invalid API {action} payload"))
+            .always(json!({"issues":issues.items})));
     }
     Ok(data)
 }
@@ -292,7 +293,14 @@ mod tests {
     fn options_fill_in_settings_without_dropping_field_attributes() {
         let data =
             json!({"apiFields":[{"kind":"text","required":true,"name":"Title","fieldId":"title"}]});
-        let output = payload(data, Some("Blog"), Some("blogs"), Some(ApiType::List)).unwrap();
+        let output = payload(
+            "create",
+            data,
+            Some("Blog"),
+            Some("blogs"),
+            Some(ApiType::List),
+        )
+        .unwrap();
         assert_eq!(
             output,
             json!({"name":"Blog","endpoint":"blogs","type":"list","apiFields":[{"fieldId":"title","name":"Title","kind":"text","required":true}]})
@@ -319,7 +327,10 @@ mod tests {
         let field = json!({"fieldId":"category","kind":"select","name":"Category","selectItems":[{"id":"1234567890","value":"Tech"}]});
         let mut data = json!({"name":"Blog","endpoint":"blogs","type":"list","apiFields":[field],
             "customFields":[{"fieldId":"seo","name":"SEO","fields":[field],"fieldOrderByColumn":[["category"]]}]});
-        assert_eq!(payload(data.clone(), None, None, None).unwrap(), data);
+        assert_eq!(
+            payload("create", data.clone(), None, None, None).unwrap(),
+            data
+        );
         data["apiFields"][0]["selectItems"][0]["id"] = json!("short");
         data["customFields"][0]["fields"][0]["selectItems"][0]["id"] = json!("12345678901");
         let mut issues = Issues::default();

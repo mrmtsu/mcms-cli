@@ -641,6 +641,18 @@ impl Writer<'_> {
         )
     }
 
+    /// Replaces the whole definition of the API that is now at `ep`.
+    pub fn update_api(&self, ep: &Endpoint, data: &Value) -> Result<Output> {
+        self.mutate(
+            Management,
+            Method::PUT,
+            &["apis", ep.as_str()],
+            &Value::Null,
+            Body::Json(data),
+            None,
+        )
+    }
+
     /// Uploads the local file at `path`.
     pub fn upload_media(&self, path: &str) -> Result<Output> {
         self.mutate(
