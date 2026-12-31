@@ -68,6 +68,19 @@ def resources(target, source):
     return files
 
 
+def local_paths():
+    """Map each path of the build machine to its replacement in the executable."""
+    cargo = Path(os.getenv('CARGO_HOME', Path.home() / '.cargo')).resolve()
+    return {cargo: '/cargo', ROOT: '/workspace'}
+
+
+def check_paths(binary):
+    """Reject an executable that names the build machine's directories."""
+    for path in (*local_paths(), Path.home()):
+        if f'{path}{os.sep}'.encode() in binary:
+            raise SystemExit(f'Executable contains a local path: {path}')
+
+
 LC_UUID = 0x1B
 LC_CODE_SIGNATURE = 0x1D
 
@@ -187,8 +200,7 @@ def main():
     out.mkdir(exist_ok=True, parents=True)
     path = out / filename(target)
     build = ['cargo', 'build', '--locked', '--offline', '--release', '--bin', 'microcms']
-    flags = [f"--remap-path-prefix={Path(os.getenv('CARGO_HOME', Path.home()/'.cargo')).resolve()}=/cargo",
-             f"--remap-path-prefix={ROOT}=/workspace"]
+    flags = [f'--remap-path-prefix={path}={name}' for path, name in local_paths().items()]
     if target.endswith('apple-darwin'):
         flags.extend(['-Csplit-debuginfo=off', '-Clink-arg=-Wl,-reproducible,-S'])
     if windows:
@@ -209,7 +221,9 @@ def main():
             headers = command('readelf', '-l', '-d', binary)
             if 'INTERP' in headers or 'NEEDED' in headers:
                 raise SystemExit('Linux executable requires a dynamic linker or shared library')
-        return binary.read_bytes()
+        data = binary.read_bytes()
+        check_paths(data)
+        return data
 
     with tempfile.TemporaryDirectory() as scratch:
         work = Path(scratch)
