@@ -1,6 +1,3 @@
-//! Commands that read and change content records. A preview may read from
-//! the service to check its input. Such a read never leads to a change:
-//! only `--execute` does.
 mod batch;
 mod layout;
 mod managed;
@@ -36,10 +33,9 @@ fn object_file(file: &str) -> Result<Value> {
     Ok(data)
 }
 
-// Calls updating more than one object report the most recent non-null request id.
 #[derive(Default)]
-struct Requests(Option<String>);
-impl Requests {
+struct LastRequestId(Option<String>);
+impl LastRequestId {
     fn track(&mut self, output: Output) -> Value {
         if output.request_id.is_some() {
             self.0 = output.request_id;
@@ -148,7 +144,6 @@ pub(crate) fn update(reader: &Reader, args: &Update) -> Result<Written> {
     write_record(reader, args.mode, &args.endpoint, id, &args.file)
 }
 
-/// Creates a record, or updates the record `id`.
 fn write_record(
     reader: &Reader,
     mode: WriteMode,
@@ -163,7 +158,7 @@ fn write_record(
     let payload = object_file(file)?;
     // Schema discovery is best effort for normal writes and single-record previews,
     // so content-only credentials keep working without Management API permissions.
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let info = reader
         .get_api_info(endpoint)
         .map(|output| requests.track(output))
@@ -204,7 +199,6 @@ fn write_record(
     Ok(Written::Preview(requests.done(operation.describe(data))))
 }
 
-/// What a change to one record would do, for a preview that sends no request.
 fn preview(operation: WriteOperation, endpoint: &Endpoint, id: &ContentId) -> Value {
     json!({"dryRun":true,"operation":operation.name(),"endpoint":endpoint,"id":id})
 }

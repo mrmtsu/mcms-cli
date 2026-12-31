@@ -34,7 +34,6 @@ def verify(path, target, source, require_rebuild):
 
 
 def formula(checksums):
-    # There is no separate source build, bottle server or tap credential in this project.
     if not re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+(?:-[a-zA-Z0-9.-]+)?", VERSION):
         raise SystemExit("Review release version before generating a formula")
     repo = "https://github.com/mrmtsu/mcms-cli"

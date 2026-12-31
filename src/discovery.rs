@@ -28,8 +28,6 @@ fn tokens(query: &str) -> impl Iterator<Item = &str> {
 fn yes(v: &Value) -> &'static str {
     if v == true { "yes" } else { "no" }
 }
-/// The remote change that a workflow step makes. A step without an
-/// `operation` only reads.
 fn write_of(step: &Value) -> Option<WriteOperation> {
     let name = step["operation"].as_str()?;
     Some(WriteOperation::from_name(name).expect("a step names a command that changes remote data"))
@@ -244,7 +242,6 @@ pub(crate) fn task_guide(output: &OutputOptions, args: &Guide) -> Result<Output>
 }
 
 pub(crate) struct Spec {
-    /// The words that name one command. Empty for the whole spec.
     command: Vec<String>,
 }
 
@@ -266,9 +263,6 @@ impl Arguments for Spec {
     }
 }
 
-/// The whole spec, or the entry of one command. A command is named by the
-/// words of its path, `content push`, or by the dotted name that previews
-/// and errors report, `content.push`.
 pub(crate) fn spec(args: &Spec) -> Result<Output> {
     if args.command.is_empty() {
         return Ok(Output::new(args::spec()));
@@ -289,14 +283,12 @@ pub(crate) fn spec(args: &Spec) -> Result<Output> {
     } else {
         " details.candidates lists the closest names."
     };
-    // The name is not repeated, because a misplaced secret could be in it.
     Err(Error::invalid(format!(
         "No command has that name.{hint} Run `microcms spec` to list every command."
     ))
     .always(json!({"candidates":candidates})))
 }
 
-/// The number of single-character edits that turn `a` into `b`.
 fn edit_distance(a: &str, b: &str) -> usize {
     let b: Vec<char> = b.chars().collect();
     let mut row: Vec<usize> = (0..=b.len()).collect();
@@ -312,9 +304,6 @@ fn edit_distance(a: &str, b: &str) -> usize {
     row[b.len()]
 }
 
-/// The commands whose path has a match for every given word. A word matches
-/// the start of a path word, or a path word that is one typo away for every
-/// three letters of the given word.
 fn similar_commands(words: &[&str]) -> Vec<&'static str> {
     let close = |word: &str, part: &str| {
         let word = word.to_lowercase();
@@ -488,7 +477,6 @@ mod tests {
             similar_commands(&["meta"]),
             ["content meta list", "content meta get"]
         );
-        // A short word must match exactly or as the start of a longer word.
         assert_eq!(similar_commands(&["content", "gte"]), [""; 0]);
         assert_eq!(similar_commands(&["content", "nonsense"]), [""; 0]);
         assert_eq!(similar_commands(&[]), [""; 0]);

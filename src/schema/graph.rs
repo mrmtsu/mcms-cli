@@ -1,6 +1,3 @@
-//! Layered SVG layout. Each rank has a reserved strip for its vertices and
-//! each gap has an ordered lane per relation. Long links pass below the
-//! intermediate ranks. Swapping flow/cross axes produces the mobile layout.
 use super::diagram::text;
 use indexmap::IndexSet;
 use serde_json::Value;
@@ -63,8 +60,6 @@ impl Edge {
     }
 }
 
-// Remove sources first. For cycles, favor the vertex with the most outgoing
-// edges; references back to an earlier rank are drawn with reversed geometry.
 fn rank(count: usize, edges: &[Edge]) -> Vec<usize> {
     let mut indegree = vec![0usize; count];
     let mut outgoing = vec![vec![]; count];
@@ -99,7 +94,6 @@ fn rank(count: usize, edges: &[Edge]) -> Vec<usize> {
 
 #[derive(Default)]
 struct Layer {
-    // Nodes, links passing across this layer, links crossing the following gap.
     nodes: Vec<usize>,
     through: Vec<usize>,
     links: Vec<usize>,
@@ -109,7 +103,6 @@ struct Layer {
     label_space: i32,
 }
 
-// Logical coordinates. 'u' follows the edge direction, 'v' identifies a lane.
 #[derive(Clone, Copy)]
 struct Point(i32, i32);
 
@@ -181,8 +174,6 @@ pub(super) fn layout(relations: &[Value], vertical: bool) -> Layout<'_> {
         layers[level].nodes.push(id);
     }
 
-    // First reserve node and caption space independently. Even a dense set of
-    // parallel edges cannot put a caption inside another caption or node.
     let mut total = 16;
     let mut span = 0;
     let gap = if vertical { 20 } else { 38 };
@@ -234,8 +225,6 @@ pub(super) fn layout(relations: &[Value], vertical: bool) -> Layout<'_> {
             let edge = &edges[i];
             (centers[edge.from] + centers[edge.to], i)
         });
-        // Place labels as near the incident nodes as possible subject to the
-        // required distance on both sides of every caption.
         let mut remaining: i32 = layer.links.iter().map(|&i| lane_size(i)).sum();
         let mut min = 20;
         for &i in &layer.links {
@@ -249,8 +238,6 @@ pub(super) fn layout(relations: &[Value], vertical: bool) -> Layout<'_> {
         }
     }
 
-    // Keep parallel references and both directions of a cycle distinguishable
-    // at the node boundary, even when the labels are hidden.
     let mut sides = vec![Vec::new(); 2 * ids.len()];
     for (i, edge) in edges.iter().enumerate() {
         if edge.from == edge.to {

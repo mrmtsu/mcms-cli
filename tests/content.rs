@@ -1,4 +1,3 @@
-//! Exercise workflows against a disposable store and inspect both streams and state.
 mod common;
 
 use serde_json::{Value, json};

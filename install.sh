@@ -18,7 +18,6 @@ fetch() {
 }
 
 main() {
-  # The tests replace the origin with a loopback server.
   releases=${MCMS_CLI_RELEASES_URL:-https://github.com/mrmtsu/mcms-cli/releases}
   manual=https://github.com/mrmtsu/mcms-cli/blob/main/distribution/README.md
   version=
@@ -79,7 +78,6 @@ main() {
   trap 'rm -rf "$work" ${staged:+"$staged"}' EXIT
   trap 'exit 1' HUP INT TERM
 
-  # SHA256SUMS names every file, so the latest version needs no API request.
   if [ -n "$version" ]; then
     fetch "$releases/download/v$version/SHA256SUMS" "$work/SHA256SUMS"
   else

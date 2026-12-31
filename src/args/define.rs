@@ -1,9 +1,3 @@
-//! Building blocks for the arguments of one command.
-//!
-//! A command's arguments are one struct that implements [`Arguments`]:
-//! `define` lists the clap arguments and `parse` reads them back, side by
-//! side. `parse` is the only code that sees argument IDs. Handlers receive the
-//! struct.
 use crate::{
     Error, Result,
     values::{ContentId, Endpoint},
@@ -15,16 +9,13 @@ use clap::{
 };
 
 pub(crate) trait Arguments: Sized {
-    /// An invocation shown in help and listed in `microcms spec`.
     const EXAMPLE: Option<&'static str> = None;
-    /// A global option that this command cannot run without.
     const REQUIRED_GLOBAL: Option<&'static str> = None;
 
     fn define() -> Vec<Arg>;
     fn parse(m: &Matches) -> Result<Self>;
 }
 
-/// For a command that takes only global options.
 pub(crate) struct NoArguments;
 
 impl Arguments for NoArguments {
@@ -36,31 +27,24 @@ impl Arguments for NoArguments {
     }
 }
 
-/// Proof that the command line said `--execute`. Only `Matches::write_mode`
-/// creates one, and a `Writer`, which sends changes to remote data, cannot be
-/// made without it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Execute(());
 
-/// Whether a command that changes remote data was asked to apply the change.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum WriteMode {
     Preview,
     Execute(Execute),
 }
 
-/// A value restricted to a fixed set of spellings.
 pub(crate) trait Choice: Copy + PartialEq + 'static {
     const CHOICES: &'static [(&'static str, Self)];
 
-    /// The spelling of this value on the command line and in output.
     fn name(self) -> &'static str {
         let found = Self::CHOICES.iter().find(|(_, value)| *value == self);
         found.expect("every value has a spelling").0
     }
 }
 
-/// The ID and inclusive bounds of an integer option.
 #[derive(Clone, Copy)]
 pub(crate) struct Range {
     pub id: &'static str,
@@ -68,11 +52,6 @@ pub(crate) struct Range {
     pub max: u64,
 }
 
-/// An integer option as it was typed.
-///
-/// clap has already checked the bounds. `get` also rejects a sign (`+5`). A
-/// command calls `get` where it uses the number, not while its arguments are
-/// read, so it reports its problems in the order in which it meets them.
 pub(crate) struct Number {
     range: Range,
     text: Option<String>,
@@ -103,7 +82,6 @@ pub(crate) fn flag(id: &'static str, help: &'static str) -> Arg {
     Arg::new(id).long(id).action(ArgAction::SetTrue).help(help)
 }
 
-/// A required positional argument.
 pub(crate) fn required(id: &'static str, help: &'static str) -> Arg {
     Arg::new(id)
         .value_parser(NonEmptyStringValueParser::new())
@@ -122,7 +100,6 @@ pub(crate) fn number(range: Range, help: &'static str) -> Arg {
     option(range.id, "N", help).value_parser(value_parser!(u64).range(range.min..=range.max))
 }
 
-/// A parser that accepts exactly the spellings of `T`.
 pub(crate) fn choices<T: Choice>() -> PossibleValuesParser {
     PossibleValuesParser::new(T::CHOICES.iter().map(|(name, _)| *name).collect::<Vec<_>>())
 }
@@ -227,10 +204,6 @@ pub(crate) fn category() -> Arg {
         .value_parser(crate::documents::CATEGORIES)
 }
 
-/// The parsed arguments of one command, read by ID.
-///
-/// A debug build records which IDs were read, so that a test over every
-/// command can tell when `parse` forgot an argument that `define` declares.
 pub(crate) struct Matches<'a> {
     command: &'a Command,
     matches: &'a ArgMatches,
@@ -253,7 +226,6 @@ impl<'a> Matches<'a> {
         self.read.borrow_mut().push(_id);
     }
 
-    /// Panics if `parse` skipped an argument of its own command.
     pub(super) fn assert_all_read(&self) {
         #[cfg(debug_assertions)]
         for arg in self.command.get_arguments() {
@@ -268,7 +240,6 @@ impl<'a> Matches<'a> {
         }
     }
 
-    /// How the argument is written in help, e.g. `--id <ID>`.
     fn label(&self, id: &str) -> String {
         self.command
             .get_arguments()
@@ -277,7 +248,6 @@ impl<'a> Matches<'a> {
             .to_string()
     }
 
-    /// The text of a value, or of its default. `None` if it was left out.
     pub fn text(&self, id: &'static str) -> Option<String> {
         self.mark(id);
         self.matches
@@ -287,7 +257,6 @@ impl<'a> Matches<'a> {
             .map(|value| value.to_str().expect("argv is UTF-8").to_owned())
     }
 
-    /// Every value of an argument that takes more than one, in order.
     pub fn texts(&self, id: &'static str) -> Vec<String> {
         self.mark(id);
         let values = self.matches.try_get_raw(id).expect("defined argument");
@@ -298,7 +267,6 @@ impl<'a> Matches<'a> {
             .collect()
     }
 
-    /// A value that clap requires or fills with a default.
     pub fn required(&self, id: &'static str) -> String {
         self.text(id).expect("required argument")
     }
@@ -312,7 +280,6 @@ impl<'a> Matches<'a> {
             .expect("flags default to false")
     }
 
-    /// A value that clap converted, such as a shell name.
     pub fn typed<T: Clone + Send + Sync + 'static>(&self, id: &'static str) -> Option<T> {
         self.mark(id);
         self.matches
@@ -345,12 +312,10 @@ impl<'a> Matches<'a> {
         Some(Endpoint::parse(&text).expect("blank values are rejected earlier"))
     }
 
-    /// The names in `--endpoints`, or `None` if the option was left out.
     pub fn endpoints(&self) -> Option<Vec<Endpoint>> {
         self.text("endpoints").map(|names| Endpoint::list(&names))
     }
 
-    /// The positional content ID.
     pub fn id(&self) -> Result<ContentId> {
         Ok(self.content_id("id")?.expect("required argument"))
     }
@@ -367,13 +332,10 @@ impl<'a> Matches<'a> {
         })
     }
 
-    /// The IDs of `--ids`. An empty list is left for the command to judge.
     pub fn content_ids(&self) -> Result<Option<Vec<ContentId>>> {
         self.id_list("ids", ContentId::list)
     }
 
-    /// A comma-separated list of IDs. `list` returns `None` if one of them has
-    /// whitespace around it.
     pub fn id_list<T>(
         &self,
         id: &'static str,
@@ -390,7 +352,6 @@ impl<'a> Matches<'a> {
         })
     }
 
-    /// `--execute` or the default preview, for a command that changes remote data.
     pub fn write_mode(&self) -> WriteMode {
         self.mark("dry-run");
         if self.flag("execute") {

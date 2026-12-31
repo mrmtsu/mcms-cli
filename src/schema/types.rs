@@ -1,6 +1,6 @@
 use super::{
     Bundle, Error, Output, Purpose, Result, Source,
-    fields::{allowed, fields, flag, hint, kind, multiple, string},
+    fields::{allowed, fields, hint, is_true_or_one, kind, multiple, string},
     normalize_schemas, read_json, save, save_json,
 };
 use crate::{
@@ -19,7 +19,6 @@ fn declarations() -> Arg {
 pub(crate) struct TypesGenerate {
     pub schema: Option<String>,
     out: String,
-    /// Limits what is fetched. A saved bundle is used as it is.
     endpoints: Vec<Endpoint>,
 }
 
@@ -61,8 +60,6 @@ impl Arguments for TypesSync {
     }
 }
 
-/// Writes the declarations for `schemas` to `out`. Returns the number of
-/// endpoints covered and the warnings.
 fn write(out: &str, schemas: &Value) -> Result<(usize, Vec<String>)> {
     let (code, count, warnings) = generate(schemas);
     if count == 0 {
@@ -200,7 +197,11 @@ fn generate(input: &Value) -> (String, usize, Vec<String>) {
             if let Some(id) = string(&field["fieldId"])
                 && seen.insert(id)
             {
-                let optional = if flag(&field["required"]) { "" } else { "?" };
+                let optional = if is_true_or_one(&field["required"]) {
+                    ""
+                } else {
+                    "?"
+                };
                 writeln!(
                     code,
                     "  {}{optional}: {};",

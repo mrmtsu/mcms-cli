@@ -1,4 +1,3 @@
-//! Validate API definitions before generating either the preview or the request.
 use super::fields::{array, value_type};
 use crate::{Error, Result, args::Choice};
 use serde_json::{Value, json};
@@ -7,7 +6,6 @@ use std::collections::HashSet;
 #[derive(Default)]
 struct Issues {
     items: Vec<Value>,
-    // Refinements (duplicate and layout checks) require a well-typed subtree.
     type_errors: usize,
 }
 
@@ -86,7 +84,6 @@ impl Issues {
                 self.string(item.get("id"), &format!("{p}.id"), 10, 10);
             }
         }
-        // These are custom issues on an otherwise pass-through property.
         self.type_errors = prev;
     }
 
@@ -243,7 +240,6 @@ fn valid_id_chars(id: &str) -> bool {
         .all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
 }
 
-/// Whether an API holds many records or exactly one.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ApiType {
     List,
@@ -255,9 +251,6 @@ impl Choice for ApiType {
         &[("list", Self::List), ("object", Self::Object)];
 }
 
-/// The request body for an `action` on an API ("create" or "update"): the
-/// file's content with the given settings replaced, or the list of everything
-/// wrong with it.
 pub(super) fn payload(
     action: &str,
     mut data: Value,

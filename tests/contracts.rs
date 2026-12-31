@@ -1,5 +1,3 @@
-//! Classification tables that scripts and agents rely on, checked against the
-//! compiled CLI. The expected values live in `tests/fixtures/contracts/`.
 mod common;
 
 use serde_json::{Value, json};
@@ -13,7 +11,6 @@ fn table(name: &str) -> Vec<Value> {
     serde_json::from_slice(&fs::read(path).unwrap()).unwrap()
 }
 
-/// Run one command against a file-backed store that fails the next matching request.
 fn fail(operation: &str, status: u64, args: &[&str]) -> (i32, Value) {
     let home = tempfile::tempdir().unwrap();
     let store = json!({
@@ -51,7 +48,6 @@ fn recovery_depends_on_the_http_status_and_on_whether_the_request_was_a_read() {
         assert_eq!(error["outcome"], row["outcome"], "{row}");
         assert_eq!(error["safeToRepeat"], row["safeToRepeat"], "{row}");
         assert_eq!(error["nextAction"]["code"], row["nextAction"], "{row}");
-        // Only an unclassified API error discloses the response without --verbose.
         assert_eq!(
             error.get("details").is_some(),
             row["code"] == "API_ERROR",

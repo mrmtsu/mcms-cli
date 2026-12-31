@@ -41,8 +41,6 @@ def command(*args):
 def check_source():
     if command('git', 'status', '--porcelain', '--untracked-files=no'):
         raise SystemExit('Tracked source is dirty. Commit it before archiving.')
-    # Cargo can compile an untracked build.rs or use local compiler settings.
-    # Unrelated notes and previous release artifacts are not build inputs.
     extra = command('git', 'ls-files', '--others', '--exclude=.DS_Store', '--', 'src', 'assets',
                     'skills/mcms-cli', 'distribution/musl-COPYRIGHT', 'build.rs',
                     '.cargo/config', '.cargo/config.toml', 'rust-toolchain', 'rust-toolchain.toml')
@@ -70,6 +68,10 @@ def resources(target, source):
     return files
 
 
+LC_UUID = 0x1B
+LC_CODE_SIGNATURE = 0x1D
+
+
 def macho_differences(first, second):
     """Classify a mismatch without patching the executable or accepting a partial digest."""
     if len(first) != len(second) or first[:4] != bytes.fromhex('cffaedfe'):
@@ -78,9 +80,9 @@ def macho_differences(first, second):
     spans = []
     for _ in range(struct.unpack_from('<I', first, 16)[0]):
         cmd, size = struct.unpack_from('<II', first, offset)
-        if cmd == 0x1B and size == 24:  # LC_UUID
+        if cmd == LC_UUID and size == 24:
             spans.append((offset+8, offset+size))
-        if cmd == 0x1D and size == 16:  # LC_CODE_SIGNATURE
+        if cmd == LC_CODE_SIGNATURE and size == 16:
             start, length = struct.unpack_from('<II', first, offset+8)
             spans.append((start, start+length))
         offset += size
@@ -154,7 +156,6 @@ def smoke(binary, version):
                MICROCMS_CONTENT_API_BASE_URL='http://127.0.0.1:1')
 
     def run(*args):
-        # The CLI always emits UTF-8, even under a non-UTF-8 Windows locale.
         return subprocess.check_output([binary, *args], env=env, cwd=temp, encoding='utf-8', timeout=30)
 
     assert run('--version').strip().split()[-1] == version
@@ -186,8 +187,6 @@ def main():
     out.mkdir(exist_ok=True, parents=True)
     path = out / filename(target)
     build = ['cargo', 'build', '--locked', '--offline', '--release', '--bin', 'microcms']
-    # Keep developer names and local Cargo paths out of compiled panic locations.
-    # A fresh target directory also prevents reusing an unmanaged local binary.
     flags = [f"--remap-path-prefix={Path(os.getenv('CARGO_HOME', Path.home()/'.cargo')).resolve()}=/cargo",
              f"--remap-path-prefix={ROOT}=/workspace"]
     if target.endswith('apple-darwin'):
@@ -231,7 +230,6 @@ def main():
         path.write_bytes(data)
         extracted = unpack(path, target, source)
         assert extracted == files
-        # Prove that only the executable is required at runtime.
         check = work / 'consumer' / executable
         check.parent.mkdir()
         check.write_bytes(extracted[executable])

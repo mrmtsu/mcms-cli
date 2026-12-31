@@ -1,5 +1,3 @@
-//! Shared runtime for the standalone CLI and the skill generator.
-//! Errors preserve two independent detail sets and structured recovery for partial writes.
 mod analysis;
 mod args;
 mod auth;
@@ -44,8 +42,6 @@ impl Output {
             exit: Exit::Success,
         }
     }
-    /// Reports success on stdout but exits with a failure status, as
-    /// `--exit-code` asks when a comparison finds differences.
     pub fn fail_if(mut self, condition: bool) -> Self {
         if condition {
             self.exit = Exit::Failure;
@@ -54,9 +50,7 @@ impl Output {
     }
 }
 
-/// The result of a command that changes remote data.
 enum Written {
-    /// Nothing was changed. The preview also names the target it would change.
     Preview(Output),
     Done(Output),
 }
@@ -77,7 +71,6 @@ impl Written {
 fn now() -> String {
     format!("{:.3}", jiff::Timestamp::now())
 }
-/// The lowercase SHA-256 used in managed manifests and completion markers.
 fn sha256_hex(data: impl AsRef<[u8]>) -> String {
     Sha256::digest(data)
         .iter()
@@ -98,10 +91,6 @@ fn env(name: &str) -> Option<String> {
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
 }
-/// Runs one command. Each arm opens exactly what its command needs before
-/// the command starts: nothing, the saved profiles, a connection that reads,
-/// or the choice between a preview and a write. A command that works offline
-/// therefore never reads the configuration or a stored key.
 fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
     let Invocation {
         command,
@@ -111,7 +100,6 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
     } = invocation;
     let resolve = |key: KeyUse| auth::resolve(&connection, transport, output, key);
     let online = || resolve(KeyUse::Request).map(|resolved| resolved.reader);
-    // A preview that sends no request must not read a stored key.
     let preview_or_write = |mode: WriteMode| match mode {
         WriteMode::Preview => auth::target(&connection).map(PreviewOrWrite::Preview),
         WriteMode::Execute(proof) => online().map(|reader| PreviewOrWrite::Write(reader, proof)),
@@ -236,8 +224,8 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
     }
 }
 
-/// Reject invalid arguments before parsing credentials. The panic from
-/// std::env::args() would include the offending bytes, possibly a key.
+/// The panic from std::env::args() would include the offending bytes, possibly
+/// a key.
 pub fn run_os(argv: Vec<std::ffi::OsString>) -> std::process::ExitCode {
     let json = argv.iter().any(|s| s == "--json");
     let exit = match argv

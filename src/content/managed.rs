@@ -1,7 +1,5 @@
-//! Pull and push the same managed-json layout. Planning gathers every endpoint
-//! before execution. --force may override stale timestamps only.
 use super::layout::{self, Layout, Local, Manifest};
-use super::{Requests, list_all, nonempty, read, read::Scope};
+use super::{LastRequestId, list_all, nonempty, read, read::Scope};
 use crate::{
     Error, Output, Result, Written,
     args::{
@@ -18,7 +16,6 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use std::{collections::HashSet, fs};
 
-/// `--id` or `--ids` as given. clap rejects the pair.
 pub(crate) struct Records {
     id: Option<ContentId>,
     ids: Option<Vec<ContentId>>,
@@ -39,7 +36,6 @@ impl Records {
         })
     }
 
-    /// The selected IDs. An empty result selects every record.
     fn selectors(&self) -> Result<Vec<ContentId>> {
         match (&self.id, &self.ids) {
             (Some(id), _) => Ok(vec![id.clone()]),
@@ -50,10 +46,8 @@ impl Records {
     }
 }
 
-/// The managed files that `verify`, `sync-status` and `push` work on.
 pub(crate) struct Selection {
     endpoint: Option<Endpoint>,
-    /// The names in `--endpoints`. clap rejects it next to `[endpoint]`.
     endpoints: Option<Vec<Endpoint>>,
     dir: String,
     records: Records,
@@ -79,8 +73,6 @@ impl Selection {
         })
     }
 
-    /// The endpoints to work on: the ones named, or else every endpoint that
-    /// has a directory under `dir`.
     fn endpoints(&self) -> Result<Vec<Endpoint>> {
         if let Some(endpoint) = &self.endpoint {
             return Ok(vec![endpoint.clone()]);
@@ -117,7 +109,7 @@ fn missing_manifest(name: &str) -> Error {
     ))
 }
 
-fn fetch_schema(reader: &Reader, endpoint: &Endpoint, req: &mut Requests) -> Result<Value> {
+fn fetch_schema(reader: &Reader, endpoint: &Endpoint, req: &mut LastRequestId) -> Result<Value> {
     let info = req.track(reader.get_api_info(endpoint)?);
     if read::object_api(&info) {
         return Err(Error::invalid(format!(
@@ -140,7 +132,7 @@ fn fetch_record(
     reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Value> {
     let value = req.track(reader.get_content(endpoint, id, &json!({}))?);
     if value["id"].as_str() != Some(id.as_str()) {
@@ -155,7 +147,7 @@ fn remote(
     reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Option<Value>> {
     match fetch_record(reader, endpoint, id, req) {
         Ok(value) => Ok(Some(value)),
@@ -190,7 +182,6 @@ impl Arguments for Pull {
     }
 
     fn parse(m: &Matches) -> Result<Self> {
-        // There is one file format. The option lets a script state it.
         m.text("format");
         let scope = match (m.optional_endpoint(), m.flag("all")) {
             (Some(endpoint), _) => Scope::One(endpoint),
@@ -205,35 +196,24 @@ impl Arguments for Pull {
     }
 }
 
-/// One endpoint of a pull: the records that the service sent, ready to save.
-///
-/// The records are held as they are saved. The answers of the service are
-/// dropped once they are normalized, so a pull of many endpoints holds one
-/// copy of each record.
 struct Pulled {
     paths: Layout,
     schema: Value,
-    /// The manifest as the last pull left it.
     previous: Manifest,
-    /// The pulled records, in the order of the service.
     records: IndexMap<ContentId, Value>,
-    /// The manifest entries of the pulled records.
     entries: Manifest,
-    /// Whether every record of the endpoint was pulled, not selected IDs.
     full: bool,
     time: String,
 }
 
 impl Pulled {
-    /// Fetches the records of one endpoint and checks them against the local
-    /// files. Nothing is written.
     fn fetch(
         reader: &Reader,
         out: &str,
         name: &Endpoint,
         ids: &[ContentId],
         verbose: bool,
-        requests: &mut Requests,
+        requests: &mut LastRequestId,
     ) -> Result<Self> {
         let full = ids.is_empty();
         let service = reader.service_domain().unwrap_or_default();
@@ -289,12 +269,9 @@ impl Pulled {
         Ok(pulled)
     }
 
-    /// Stops if saving the pulled records would lose local work.
     fn check(&self, locals: &[Local]) -> Result<()> {
         let name = &self.paths.endpoint;
         if self.full {
-            // Removing a manifest entry while leaving its record on disk
-            // would make the next push recreate the missing remote record.
             for local in locals {
                 let id = local.id.as_str();
                 if self.previous.records.contains_key(id) && !self.records.contains_key(id) {
@@ -309,12 +286,6 @@ impl Pulled {
             let Some(pulled) = self.entries.records.get(id) else {
                 continue;
             };
-            // A file may be replaced if it is as the last pull left it, or if
-            // it already holds what this pull writes. A pull that stopped
-            // while saving leaves the second kind. So does a push that
-            // stopped after it renamed the file of a created record: that
-            // file has no manifest entry yet, and this pull adds it. A
-            // tombstone and any other file are local work.
             let hash = local.payload.as_ref().map(layout::hash);
             let same =
                 |entry: &Value| hash.is_some() && entry["sha256"].as_str() == hash.as_deref();
@@ -327,9 +298,6 @@ impl Pulled {
         Ok(())
     }
 
-    /// Reads the local files again and repeats the checks. Fetching the other
-    /// endpoints takes time, and a file edited in the meantime must not be
-    /// replaced.
     fn recheck(&self, service: &str) -> Result<()> {
         let (current, locals) = self.paths.load(service)?;
         if current.records != self.previous.records {
@@ -342,21 +310,6 @@ impl Pulled {
         self.check(&locals)
     }
 
-    /// Writes the files. Saving many files is not atomic, so the order is
-    /// chosen such that a save that stops part-way leaves nothing for a push
-    /// to apply by mistake:
-    ///
-    /// 1. The files of records that the last manifest lists. Until the new
-    ///    manifest follows, a replaced file differs from its entry and the
-    ///    remote copy is newer than the entry says, so a push reports a
-    ///    conflict.
-    /// 2. The manifest.
-    /// 3. The files of records that are new to the manifest. A file without
-    ///    an entry would look like a record to create, so the entry comes
-    ///    first. An entry without a file is ignored.
-    ///
-    /// Running the same pull again finishes the work. Returns the number of
-    /// records.
     fn save(self) -> Result<usize> {
         let count = self.records.len();
         self.paths.save_schema(&self.schema)?;
@@ -370,7 +323,6 @@ impl Pulled {
             }
         }
         if !self.full {
-            // A pull of selected IDs keeps the entries of all other records.
             for (id, entry) in self.previous.records {
                 manifest.records.entry(id).or_insert(entry);
             }
@@ -386,7 +338,7 @@ impl Pulled {
 pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Result<Output> {
     let out = &args.out;
     let service = reader.service_domain().unwrap_or_default();
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let ids = args.records.selectors()?;
     let targets = match &args.scope {
         Scope::One(endpoint) => vec![endpoint.clone()],
@@ -398,9 +350,6 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
     if targets.is_empty() {
         return Err(Error::invalid("Endpoint is required unless --all is set."));
     }
-    // Every endpoint is fetched and checked before the first file is written.
-    // A problem with a later endpoint must not leave the directory with some
-    // endpoints updated and others not.
     let pulled = targets
         .iter()
         .map(|name| Pulled::fetch(reader, out, name, &ids, output.verbose, &mut requests))
@@ -415,7 +364,6 @@ pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Resu
             endpoint.paths.manifest.clone(),
             endpoint.paths.schema.clone(),
         );
-        // From here on files change. An error says how far the save came.
         let count = endpoint.save().map_err(|e| {
             e.reword(|cause| format!("Pull stopped while saving {name}: {cause}"))
                 .local_save_stopped()
@@ -435,7 +383,7 @@ fn status_of(
     paths: &Layout,
     manifest: &Manifest,
     records: Vec<Local>,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &paths.endpoint;
     let mut counts = json!({"in_sync":0,"stale_remote":0,"local_only":0,"pending_delete":0,"remote_missing":0,"manifest_missing":0});
@@ -522,15 +470,13 @@ impl Plan {
         reader: &Reader,
         only_changed: bool,
         records: Vec<Local>,
-        requests: &mut Requests,
+        requests: &mut LastRequestId,
     ) -> Result<()> {
         let mut present = HashSet::new();
         for local in records {
             let id = &local.id;
             let entry = self.manifest.records.get(id.as_str());
             let (action, mut valid, mut errors, warnings) = if let Some(payload) = &local.payload {
-                // Local records precede tombstones. Even unchanged records count
-                // for duplicate-file checks when --only-changed is active.
                 present.insert(id.clone());
                 if only_changed
                     && entry.is_some_and(|e| e["sha256"].as_str() == Some(&layout::hash(payload)))
@@ -611,14 +557,12 @@ impl Plan {
     }
 }
 
-// The write has been acknowledged before entering this function. An error
-// here means the remote change landed, even if a later GET failed.
 fn reconcile(
     reader: &Reader,
     plan: &mut Plan,
     item: &Item,
     id: Option<&str>,
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let id = id.ok_or_else(|| {
@@ -656,7 +600,7 @@ fn execute_item(
     writer: &Writer,
     plan: &mut Plan,
     item: &Item,
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let local_id = &item.local.id;
@@ -679,15 +623,12 @@ fn execute_item(
     })
 }
 
-/// Applies the plans in order and stops at the first failed operation. The
-/// report lists what was attempted. The error, if any, is the one to return
-/// for the whole push.
 fn execute_plans(
     reader: &Reader,
     writer: &Writer,
     verbose: bool,
     plans: &mut [Plan],
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> (Value, Option<Error>) {
     let mut results = vec![];
     for action in [Action::Create, Action::Update, Action::Delete] {
@@ -723,17 +664,11 @@ fn execute_plans(
     )
 }
 
-/// Visits each selected endpoint with its manifest, schema and selected
-/// local files, in order. A problem with a later endpoint is found only
-/// after the earlier ones were visited.
-///
-/// An ID of `--id` or `--ids` that selects no file in any of the endpoints is
-/// an error. A mistyped ID would otherwise look like a run with nothing to do.
 fn each_endpoint(
     reader: &Reader,
     selection: &Selection,
-    req: &mut Requests,
-    mut visit: impl FnMut(Plan, Vec<Local>, &mut Requests) -> Result<()>,
+    req: &mut LastRequestId,
+    mut visit: impl FnMut(Plan, Vec<Local>, &mut LastRequestId) -> Result<()>,
 ) -> Result<()> {
     let names = selection.endpoints()?;
     let ids = selection.records.selectors()?;
@@ -790,7 +725,7 @@ impl Arguments for SyncStatus {
 }
 
 pub(crate) fn sync_status(reader: &Reader, args: &SyncStatus) -> Result<Output> {
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let mut summaries = vec![];
     each_endpoint(reader, &args.selection, &mut req, |plan, locals, req| {
         summaries.push(status_of(reader, &plan.paths, &plan.manifest, locals, req)?);
@@ -805,24 +740,19 @@ pub(crate) fn sync_status(reader: &Reader, args: &SyncStatus) -> Result<Output> 
     Ok(req.done(data))
 }
 
-/// The planned changes for the selected files, and what is wrong with them.
 struct Checked {
     plans: Vec<Plan>,
-    /// The report so far. The caller completes it.
     data: Value,
-    /// Why the plans must not be applied, if they must not.
     failure: Option<Error>,
 }
 
-/// Plans the changes that the selected files ask for. `force` accepts a
-/// record whose remote copy changed after the last pull.
 fn check(
     reader: &Reader,
     operation: Operation,
     selection: &Selection,
     only_changed: bool,
     force: bool,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Checked> {
     let mut summaries = vec![];
     let mut plans = vec![];
@@ -882,7 +812,7 @@ impl Arguments for Verify {
 }
 
 pub(crate) fn verify(reader: &Reader, args: &Verify) -> Result<Output> {
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let Checked {
         mut data, failure, ..
     } = check(
@@ -938,7 +868,7 @@ pub(crate) fn push(reader: &Reader, output: &OutputOptions, args: &Push) -> Resu
         WriteMode::Execute(proof) => Some(reader.writer(proof)),
     };
     let execute = writer.is_some();
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let Checked {
         mut plans,
         mut data,
@@ -979,7 +909,6 @@ mod tests {
     use super::*;
     use crate::args::{Command, parse_words};
 
-    /// The records that `content verify` selects for a command line.
     fn selectors(options: &[&str]) -> Result<Vec<ContentId>> {
         let line = ["content", "verify", "--dir", "content"];
         let argv: Vec<_> = line.iter().chain(options).map(|s| s.to_string()).collect();
@@ -1001,7 +930,6 @@ mod tests {
             file: format!("records/{id}.json"),
             payload: None,
         };
-        // `item.json` names the record with that ID, not the file of `item`.
         assert!(local("n").selected(&ids));
         assert!(local("item.json").selected(&ids));
         for other in ["item", "N", "n.json", "item.json.json"] {

@@ -1,10 +1,3 @@
-//! Regenerate the offline title index. Article bodies stay on the official host.
-//!
-//!   curl --proto '=https' -fsS https://document.microcms.io/llms.txt -o /tmp/llms.txt
-//!   cargo run --locked --example docs-index -- /tmp/llms.txt
-//!
-//! Review the diff before committing, especially new categories or removed pages.
-
 use regex::Regex;
 use std::{collections::BTreeMap, env, error::Error, fs};
 

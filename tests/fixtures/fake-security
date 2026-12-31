@@ -1,7 +1,6 @@
 #!/bin/sh
-# A narrow fake for the macOS generic-password protocol. Store only presence
-# markers. Keep test keys out of argv, stderr and files.
 set -eu
+item_not_found=44
 : "${FAKE_STORE:?}" "${FAKE_KEY:?}" "${FAKE_QUOTED:?}"
 if [ -n "${MICROCMS_API_KEY:-}" ]; then exit 52; fi
 if [ "${FAKE_FAILURE:-}" = yes ]; then
@@ -28,6 +27,6 @@ if [ "$#" -eq 6 ] && [ "$1" = "find-generic-password" ] && [ "$2" = "-s" ] &&
                 exit 0
             fi ;;
     esac
-    exit 44
+    exit "$item_not_found"
 fi
 exit 2

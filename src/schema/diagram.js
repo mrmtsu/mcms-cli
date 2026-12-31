@@ -131,7 +131,6 @@ for(const button of all('.toggle button')) button.onclick=()=>{
   for(const item of all('.toggle button')) item.setAttribute('aria-pressed',String(item===button));
   update();
 };
-// Keep layout fixed as filters change. The list supplies the full paths and constraints.
 const rows=all('.branch');
 const vertices=all('.vertex button');
 function highlight(id){

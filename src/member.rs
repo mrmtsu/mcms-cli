@@ -1,4 +1,3 @@
-//! Members of a service.
 use crate::{
     Output, Result,
     args::{Arguments, Matches, required},

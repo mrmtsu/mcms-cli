@@ -1,8 +1,5 @@
-//! Compare an API definition with its replacement before the replacement is sent.
-//!
 //! microCMS replaces the whole definition: whatever the request leaves out is
-//! deleted. The comparison names every part that would be added, removed or
-//! changed.
+//! deleted.
 use super::{
     create::{self, ApiType},
     fields::array,
@@ -11,15 +8,14 @@ use crate::{Error, Result, args::Choice, values::Endpoint};
 use serde_json::{Map, Value, json};
 
 pub(super) struct Plan {
-    /// The complete current definition, in the form a later update accepts.
     pub previous: Value,
     pub payload: Value,
     pub changes: Value,
     pub has_changes: bool,
 }
 
-/// The definition the service has now. `settings` is the API's entry in the
-/// list of APIs, because the schema response has no name and type.
+/// `settings` is the API's entry in the list of APIs, because the schema
+/// response has no name and type.
 fn current(endpoint: &Endpoint, settings: &Value, schema: &Value) -> Result<Value> {
     let unusable = || {
         Error::api_shape(format!(
@@ -41,8 +37,6 @@ fn current(endpoint: &Endpoint, settings: &Value, schema: &Value) -> Result<Valu
     )
 }
 
-/// Settings that the file leaves out keep their current value. Fields are
-/// never filled in, because leaving one out is how it is deleted.
 pub(super) fn plan(
     mut data: Value,
     endpoint: &Endpoint,
@@ -105,7 +99,7 @@ pub(super) fn plan(
 }
 
 /// The service reports attributes that were never set as `null`, or as
-/// `false` for these two. A file may leave them out.
+/// `false` for these two.
 fn significant(value: &Value) -> Value {
     match value {
         Value::Object(object) => object
@@ -170,7 +164,6 @@ fn attributes(before: &Value, after: &Value) -> Vec<Value> {
         .chain(removed)
         .filter(|key| old.get(*key) != new.get(*key))
         .map(|key| {
-            // The fields inside a custom field are compared one by one.
             if key == "fields" {
                 return json!({"key":key,"fields":compare(&before[key], &after[key])});
             }

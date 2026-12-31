@@ -1,6 +1,3 @@
-//! Embedded title index from https://document.microcms.io/llms.txt.
-//! Fetch a single article only on request, independently of tenant credentials.
-
 use crate::{
     Error, Output, Result,
     args::{
@@ -22,7 +19,6 @@ use std::{
 };
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
-// Keep clap's completion and validation paths independent of JSON parsing.
 pub(super) const CATEGORIES: [&str; 6] = [
     "content-api",
     "image-api",
@@ -151,7 +147,6 @@ pub(crate) fn list(output: &OutputOptions, args: &List) -> Result<Output> {
 fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
     if status != StatusCode::OK {
         let message = format!("Document request returned HTTP {}", status.as_u16());
-        // Never tell a reader to change API keys for a public document.
         return Err(match status.as_u16() {
             401 | 403 | 404 => Error::invalid(format!(
                 "{message}. Check whether the page is still public at https://document.microcms.io/."
@@ -174,7 +169,6 @@ fn validate_response(status: StatusCode, content_type: &str) -> Result<()> {
     Ok(())
 }
 
-// Bound both network and cache reads, including responses without a Content-Length.
 fn read_markdown(reader: impl Read) -> std::result::Result<String, &'static str> {
     let mut body = String::new();
     reader
@@ -212,8 +206,6 @@ enum Mode {
     Refresh,
 }
 
-// Cache only the full, validated article. An explicit refresh may replace it
-// atomically. A failed refresh or a concurrent first read leaves it intact.
 fn load(
     root: &Path,
     doc: Document,

@@ -1,6 +1,3 @@
-//! Managed workspaces hash the logical JSON payload. v2 sorts object keys
-//! recursively by Rust string order and keeps integer precision.
-
 use super::{SYSTEM_FIELDS, nonempty, object_file};
 use crate::{
     Error, Result, read_json, schema,
@@ -74,9 +71,6 @@ pub(super) struct Layout {
     deletions: PathBuf,
 }
 
-/// A name that is safe to use as one path component. Endpoint names and content
-/// IDs come from the service and from file names, and an ID such as `a/b` is
-/// valid for the API. Managed paths are built from this type only.
 struct ManagedName<'a>(&'a str);
 
 impl<'a> ManagedName<'a> {
@@ -94,9 +88,6 @@ impl<'a> ManagedName<'a> {
     }
 }
 
-/// Reads a content ID that came from a manifest, a file name or the service,
-/// before anything is written. It has to work both in a request and as a file
-/// name. `padded` is the error for an ID with whitespace around it.
 pub(super) fn managed_id(text: &str, padded: impl FnOnce() -> Error) -> Result<ContentId> {
     ManagedName::parse(text)?;
     ContentId::parse(text).ok_or_else(padded)
@@ -119,9 +110,6 @@ pub(super) struct Local {
     pub payload: Option<Value>,
 }
 impl Local {
-    /// Whether `ids` selects this file. No ID selects every file. An ID
-    /// selects the file of exactly that content ID, so `a.json` is the record
-    /// `a.json` and never the file name of the record `a`.
     pub fn selected(&self, ids: &[ContentId]) -> bool {
         ids.is_empty() || ids.contains(&self.id)
     }
@@ -146,8 +134,6 @@ impl Manifest {
         if !raw.is_object() {
             return Err(Error::invalid("Managed manifest must be a JSON object"));
         }
-        // Missing files are allowed for a new workspace. Silently dropping a
-        // damaged entry in an existing file would turn an update into a create.
         let invalid = |reason: &str| {
             Error::invalid(format!(
                 "Invalid managed manifest {}: {reason}",
@@ -342,8 +328,6 @@ impl Layout {
                 });
             }
         }
-        // Only an empty workspace can start a manifest. Even a pull for one
-        // unrelated ID would otherwise turn orphaned files into future creates.
         let manifest = if self.manifest.try_exists()? {
             Manifest::load(self, service)?
         } else if records.is_empty() {

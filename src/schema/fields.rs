@@ -1,4 +1,3 @@
-//! Shared interpretation of the field metadata used by commands and content operations.
 use indexmap::IndexSet;
 use serde_json::Value;
 
@@ -45,15 +44,14 @@ pub(super) fn hint(field: &Value) -> Option<String> {
         .find(|t| !t.is_empty())
 }
 
-// Accept both boolean flags and numeric 0/1 in exported schemas.
-pub(super) fn flag(value: &Value) -> bool {
+pub(super) fn is_true_or_one(value: &Value) -> bool {
     value == true || value.as_u64() == Some(1)
 }
 
 pub fn multiple(field: &Value) -> bool {
     ["multiple", "isMultiple", "multipleSelect"]
         .iter()
-        .any(|k| flag(&field[k]))
+        .any(|k| is_true_or_one(&field[k]))
 }
 
 pub fn allowed(field: &Value) -> Vec<String> {

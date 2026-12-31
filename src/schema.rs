@@ -1,4 +1,3 @@
-//! API discovery, reusable schema exports, and offline schema operations.
 mod convert;
 mod create;
 mod diagram;
@@ -42,7 +41,6 @@ fn save_json(path: &str, data: &Value) -> Result<()> {
     crate::files::write_json(Path::new(path), data)
 }
 
-/// The argument of the commands that inspect one API.
 pub(crate) struct Api {
     pub endpoint: Endpoint,
 }
@@ -63,8 +61,6 @@ pub(crate) struct Create {
     pub mode: WriteMode,
     file: String,
     name: Option<String>,
-    /// Replaces the endpoint name in the file. It stays text here: the check
-    /// of the whole schema reports a bad name together with other problems.
     endpoint: Option<String>,
     api_type: Option<ApiType>,
     allow_additional_charge: bool,
@@ -124,7 +120,6 @@ pub(crate) struct Update {
     endpoint: Endpoint,
     file: String,
     name: Option<String>,
-    /// Text for the same reason as `Create::endpoint`.
     new_endpoint: Option<String>,
 }
 
@@ -308,7 +303,6 @@ fn endpoint_name(item: &Value) -> Option<&str> {
         .find_map(|k| string(&item[k]))
 }
 
-/// The APIs in a response to the list request.
 fn api_items(data: &Value) -> &[Value] {
     data.as_array()
         .or_else(|| {
@@ -320,7 +314,6 @@ fn api_items(data: &Value) -> &[Value] {
 }
 
 pub fn api_entries(data: &Value) -> Vec<Value> {
-    // Keep insertion order for distinct names that compare equal in the locale.
     let mut by_id = IndexMap::new();
     for item in api_items(data) {
         let Some(endpoint) = endpoint_name(item) else {
@@ -346,8 +339,6 @@ pub fn api_endpoints(data: &Value) -> Vec<Endpoint> {
         .collect()
 }
 
-/// Type generation and full diffs accept legacy single schemas and arrays.
-/// Relation analysis requires a validated bundle and cannot silently skip data.
 fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
     let mut entries = IndexMap::new();
     for item in array(&input["apis"]) {
@@ -374,16 +365,12 @@ fn normalize_schemas(input: &Value) -> Vec<(&str, &Value)> {
     schemas
 }
 
-/// Where a command reads schemas from.
 pub(crate) enum Source {
-    /// A bundle saved by `schema pull`.
     File(String),
     Service(Reader),
 }
 
 impl Source {
-    /// Reads from the saved file if one is given. `connect` runs only
-    /// otherwise, so working from a file needs no API key.
     pub fn open(file: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match file {
             Some(file) => Ok(Self::File(file.to_owned())),
@@ -392,14 +379,10 @@ impl Source {
     }
 }
 
-/// What fetched schemas are used for. A failure is explained differently
-/// to someone who asked for schemas than to someone who asked for types.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Purpose {
     Schemas,
-    /// `types generate`, which can read a saved bundle instead.
     TypesFromFileOrService,
-    /// `types sync`.
     TypesFromService,
 }
 

@@ -111,7 +111,6 @@ def test_mise():
                 if run(binary) != f"{version} {target}" or not (binary.parent / "skills/mcms-cli/SKILL.md").is_file():
                     raise SystemExit("Bad mise installation")
             run(mise, "lock", "--global", "--platform", ",".join(PLATFORMS))
-            # Move our test lock out of the way so unuse can prune both releases.
             lock = (Path(temp) / ".config/mise/mise.lock").rename(Path(temp) / "result.toml")
             tool = tomllib.loads(lock.read_text())["tools"][TOOL][0]
             for key, selected in PLATFORMS.items():

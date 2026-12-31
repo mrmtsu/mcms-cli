@@ -1,4 +1,3 @@
-//! Real CLI processes, synthetic credentials, isolated file-backed transport.
 use serde_json::{Value, json};
 use std::{fs, path::Path};
 
@@ -12,7 +11,6 @@ impl Sandbox {
         this.run(&["pull", "notes", "--out", "managed", "--all"], 0);
         this
     }
-    /// A service that has not been pulled yet. `change` edits the fixture.
     fn with_store(change: impl FnOnce(&mut Value)) -> Self {
         let mut fixture: Value =
             serde_json::from_str(include_str!("fixtures/content-managed.json")).unwrap();
@@ -21,7 +19,6 @@ impl Sandbox {
         this.save("store.json", &fixture);
         this
     }
-    /// A service with a second list API, `posts`, next to `notes`.
     fn two_apis() -> Self {
         Self::with_store(|store| {
             store["schemas"]["posts"] = json!({"endpoint":"posts","apiType":"list",
@@ -31,7 +28,6 @@ impl Sandbox {
                 "p2":{"title":"second","updatedAt":"2026-03-11T00:00:00.000Z"}});
         })
     }
-    /// Changes the remote copy of a record, as an edit in the service would.
     fn edit_remote(&self, endpoint: &str, id: &str, title: &str) {
         let mut store = self.read("store.json");
         let record = &mut store["endpoints"][endpoint][id];
@@ -39,7 +35,6 @@ impl Sandbox {
         record["updatedAt"] = json!("2026-12-01T00:00:00.000Z");
         self.save("store.json", &store);
     }
-    /// Every file under `dir` with its content, to show that nothing changed.
     fn files(&self, dir: &str) -> Vec<(std::path::PathBuf, Vec<u8>)> {
         fn walk(dir: &Path, found: &mut Vec<(std::path::PathBuf, Vec<u8>)>) {
             let Ok(entries) = fs::read_dir(dir) else {
@@ -248,7 +243,6 @@ fn pull_preserves_untouched_files_and_has_stable_hashes() {
         s.read("managed/notes/_manifest.json")["records"]
     );
     assert_eq!(s.read("new/notes/records/a.json")["category"], "abc");
-    // A partial pull must leave manifest entries for all unselected records.
     s.run(&["pull", "notes", "--id", "b", "--out", "managed"], 0);
     assert_eq!(s.read("managed/notes/_manifest.json")["totalCount"], 2);
 }
@@ -412,7 +406,6 @@ fn pull_protects_edits_and_a_lost_manifest_never_turns_an_update_into_a_create()
     assert_eq!(s.read(manifest), before);
     assert_eq!(s.read(record)["title"], "edited");
     fs::rename(s.dir().join(manifest), s.dir().join("saved-manifest.json")).unwrap();
-    // An unrelated partial pull must not reclassify existing files as new creates.
     let mut store = s.read("store.json");
     store["endpoints"]["notes"]["c"] = json!({"title":"new"});
     s.save("store.json", &store);
@@ -440,7 +433,6 @@ fn an_id_selects_one_record_and_never_a_file_of_another_name() {
             json!({"title":"named like a file","updatedAt":"2026-03-12T00:00:00.000Z"});
     });
     s.run(&["pull", "notes", "--out", "managed"], 0);
-    // The record `a` is saved as a.json, and the record `a.json` as a.json.json.
     for id in ["a", "a.json", "b"] {
         let file = format!("managed/notes/records/{id}.json");
         s.save(&file, &json!({"title":format!("edited {id}")}));
@@ -482,7 +474,6 @@ fn an_id_selects_one_record_and_never_a_file_of_another_name() {
     assert_eq!(notes["a.json"]["title"], "edited a.json");
     assert_eq!(notes["a"]["title"], "旧版のデータ");
     assert_eq!(notes["b"]["title"], "second");
-    // The same holds for a deletion: only the named record is removed.
     fs::create_dir_all(s.dir().join("managed/notes/deletions")).unwrap();
     for id in ["a", "a.json"] {
         fs::rename(
@@ -515,7 +506,6 @@ fn an_id_selects_one_record_and_never_a_file_of_another_name() {
 fn an_id_that_matches_no_managed_file_stops_the_command() {
     let s = Sandbox::pulled();
     s.save("managed/notes/records/b.json", &json!({"title":"edited"}));
-    // `b.json` is the name of the file. The ID of the record is `b`.
     let store = s.read("store.json");
     for [option, value] in [["--id", "b.json"], ["--ids", "b,b.json"], ["--id", "B"]] {
         let missing = "No managed file has the content ID";
@@ -539,8 +529,6 @@ fn an_id_that_matches_no_managed_file_stops_the_command() {
 
 #[test]
 fn a_pull_of_several_apis_writes_nothing_unless_every_api_passes() {
-    // A problem in the API that is fetched last: an ID that cannot be saved,
-    // a failed request, and a response without an ID.
     let breaks: [fn(&mut Value); 3] = [
         |store| store["endpoints"]["posts"][" padded"] = json!({"title":"x"}),
         |store| {
@@ -566,7 +554,6 @@ fn a_pull_of_several_apis_writes_nothing_unless_every_api_passes() {
         assert_eq!(s.files("managed"), before);
         assert!(!s.dir().join("fresh").exists());
     }
-    // A local edit in the last API protects the files of every API.
     let s = Sandbox::two_apis();
     s.run(&["pull", "--all", "--out", "managed"], 0);
     s.edit_remote("notes", "a", "changed remotely");
@@ -588,7 +575,6 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     s.run(&["pull", "--all", "--out", "managed"], 0);
     s.edit_remote("posts", "p1", "changed remotely");
     s.edit_remote("posts", "p2", "also changed");
-    // A record created in the service since the last pull, listed first.
     let mut store = s.read("store.json");
     let mut posts = json!({"p0":{"title":"new","updatedAt":"2026-12-02T00:00:00.000Z"}});
     for (id, record) in store["endpoints"]["posts"].as_object().unwrap() {
@@ -597,7 +583,6 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     store["endpoints"]["posts"] = posts;
     s.save("store.json", &store);
     let manifest = s.read("managed/posts/_manifest.json");
-    // A directory where a file belongs makes that save fail.
     let obstacle = |id: &str| s.dir().join(format!("managed/posts/records/{id}.json"));
     let no_new_work = || {
         let plan = s.invoke(&["push", "posts", "--dir", "managed"]);
@@ -607,12 +592,10 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
         data.clone()
     };
 
-    // The save stops at p2, after p1 was replaced and before the manifest.
     fs::remove_file(obstacle("p2")).unwrap();
     fs::create_dir(obstacle("p2")).unwrap();
     let output = s.invoke(&["pull", "posts", "--out", "managed"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
-    // The error says that files changed and that the pull can be repeated.
     let error: Value = serde_json::from_slice(&output.stderr).unwrap();
     let error = &error["error"];
     let message = error["message"].as_str().unwrap();
@@ -633,15 +616,12 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
         "changed remotely"
     );
     assert_eq!(s.read("managed/posts/_manifest.json"), manifest);
-    // The new record has no file yet, so nothing looks like a record to
-    // create. The replaced file is reported as a conflict.
     assert!(!obstacle("p0").exists());
     let plan = no_new_work();
     assert_eq!(plan["blocked"], true);
     assert_eq!(plan["hasConflicts"], true);
     fs::remove_dir(obstacle("p2")).unwrap();
 
-    // The save stops at the new record, after the manifest was saved.
     fs::create_dir(obstacle("p0")).unwrap();
     let output = s.invoke(&["pull", "posts", "--out", "managed"]);
     assert_eq!(output.status.code(), Some(2), "{output:?}");
@@ -656,8 +636,6 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     assert_eq!(clean["totalRecords"], 0);
     fs::remove_dir(obstacle("p0")).unwrap();
 
-    // With the obstacles gone, the same pull completes. Files that an
-    // earlier attempt saved are not mistaken for local edits.
     let pulled = s.run(&["pull", "posts", "--out", "managed"], 0);
     assert_eq!(pulled["endpoints"][0]["count"], 3);
     assert_eq!(s.read("managed/posts/records/p0.json")["title"], "new");
@@ -667,7 +645,6 @@ fn a_pull_that_stopped_while_saving_can_be_run_again() {
     );
     let status = s.run(&["sync-status", "posts", "--dir", "managed"], 0);
     assert_eq!(status["endpoints"][0]["counts"]["in_sync"], 3);
-    // A real local edit is still protected.
     s.edit_remote("posts", "p1", "changed again");
     s.save(
         "managed/posts/records/p1.json",
@@ -717,7 +694,6 @@ fn a_pull_never_replaces_a_tombstone_or_a_draft_under_the_id_of_a_record() {
         s.assert_rejected(args, message);
         assert_eq!(s.files("managed"), before);
     };
-    // A file that the manifest does not list is local work.
     let mut store = s.read("store.json");
     store["endpoints"]["notes"]["c"] =
         json!({"title":"third","updatedAt":"2026-03-12T00:00:00.000Z"});
@@ -731,7 +707,6 @@ fn a_pull_never_replaces_a_tombstone_or_a_draft_under_the_id_of_a_record() {
         rejected(&args, "overwrite local changes to notes/c");
     }
     fs::remove_file(s.dir().join("managed/notes/records/c.json")).unwrap();
-    // A record that is marked for deletion is not brought back.
     fs::create_dir_all(s.dir().join("managed/notes/deletions")).unwrap();
     fs::rename(
         s.dir().join("managed/notes/records/a.json"),
@@ -746,7 +721,6 @@ fn a_pull_never_replaces_a_tombstone_or_a_draft_under_the_id_of_a_record() {
         &["pull", "notes", "--out", "managed", "--id", "a"],
         "overwrite local changes to notes/a",
     );
-    // If the service no longer has that record, a full pull says so.
     store["endpoints"]["notes"]
         .as_object_mut()
         .unwrap()
@@ -760,9 +734,6 @@ fn a_pull_never_replaces_a_tombstone_or_a_draft_under_the_id_of_a_record() {
 
 #[test]
 fn a_pull_repairs_a_file_whose_manifest_entry_was_never_saved() {
-    // A push that creates a record renames the file to the new ID and then
-    // saves the manifest. If it stops in between, the file holds what the
-    // service has, and the manifest does not list it.
     for selection in [&["--id", "c"][..], &[]] {
         let s = Sandbox::pulled();
         let mut store = s.read("store.json");
@@ -823,16 +794,12 @@ fn an_id_has_to_match_in_one_of_the_selected_apis_only() {
         &["sync-status", "--dir", "managed", "--ids", "a,p1,p3"],
         "content ID: p3.",
     );
-    // An ID of another API does not count when the command names one.
     s.assert_rejected(
         &["sync-status", "notes", "--dir", "managed", "--id", "p1"],
         "content ID: p1.",
     );
 }
 
-/// Pulls every API from a loopback service with the list APIs `notes` and
-/// `posts`. `before_posts` runs when the records of `posts`, which are
-/// fetched last, have been requested and before they are sent.
 fn pull_from_loopback(
     home: &Path,
     title: &str,
@@ -909,8 +876,6 @@ fn a_file_edited_while_another_api_is_fetched_is_not_replaced() {
     let record = home.path().join("managed/notes/records/a.json");
     let manifest = home.path().join("managed/notes/_manifest.json");
     let before = fs::read(&manifest).unwrap();
-    // The record changes in the service. Its file passed the checks when
-    // `notes` was fetched, and it is edited while `posts` is still on the way.
     let edited = r#"{"title":"edited during the pull"}"#;
     let output = pull_from_loopback(home.path(), "second", &|| {
         fs::write(&record, edited).unwrap()
@@ -934,8 +899,6 @@ fn a_manifest_that_changes_while_a_pull_runs_stops_it_before_it_writes() {
     let record = home.path().join("managed/notes/records/a.json");
     let manifest = home.path().join("managed/notes/_manifest.json");
     let before = fs::read(&record).unwrap();
-    // Another command saves the manifest of `notes` while `posts` is on the
-    // way. The pull would put back the entries it read at the start.
     let mut other: Value = serde_json::from_slice(&fs::read(&manifest).unwrap()).unwrap();
     other["records"][0]["remoteUpdatedAt"] = json!("2026-12-24T00:00:00.000Z");
     let other = serde_json::to_vec_pretty(&other).unwrap();
@@ -950,7 +913,6 @@ fn a_manifest_that_changes_while_a_pull_runs_stops_it_before_it_writes() {
         message.contains("manifest of notes changed while the pull was running"),
         "{message}"
     );
-    // Nothing was written, and the same pull can simply be run again.
     assert_eq!(error["retryable"], true);
     assert_eq!(error["outcome"], "failed");
     assert_eq!(error["safeToRepeat"], true);

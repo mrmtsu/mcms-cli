@@ -1,4 +1,3 @@
-//! A disposable read-only service for schema and content analysis tests.
 use crate::common::isolated;
 use serde_json::Value;
 use std::{fs, path::PathBuf};

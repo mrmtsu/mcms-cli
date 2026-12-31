@@ -112,7 +112,6 @@ mod windows {
     pub fn read(account: &str) -> Option<String> {
         let name = wide(&format!("mcms-cli/{account}"));
         let mut ptr = std::ptr::null_mut();
-        // CredRead owns the allocation until the matching CredFree below.
         unsafe {
             if CredReadW(name.as_ptr(), CRED_TYPE_GENERIC, 0, &mut ptr) == 0 {
                 return None;
@@ -146,7 +145,6 @@ mod windows {
             Persist: CRED_PERSIST_ENTERPRISE,
             ..Default::default()
         };
-        // CredWriteW copies the UTF-8 bytes synchronously, as keytar did.
         unsafe { CredWriteW(&cred, 0) != 0 }
     }
 
@@ -154,7 +152,6 @@ mod windows {
     mod tests {
         use super::*;
 
-        /// Removes the test entry even if an assertion fails.
         struct Entry(String);
         impl Drop for Entry {
             fn drop(&mut self) {
@@ -165,7 +162,6 @@ mod windows {
 
         #[test]
         fn a_saved_key_is_read_back_from_credential_manager() {
-            // Leave the credential store of a developer's PC alone.
             if std::env::var_os("CI").is_none() {
                 eprintln!("skipped: runs only in CI");
                 return;
@@ -176,7 +172,6 @@ mod windows {
                 assert!(save(&entry.0, key));
                 assert_eq!(read(&entry.0).as_deref(), Some(key));
             }
-            // Check the stored fields that other versions rely on.
             let name = wide(&format!("mcms-cli/{}", entry.0));
             let mut ptr = std::ptr::null_mut();
             unsafe {

@@ -1,4 +1,3 @@
-//! Config stores only service bindings. Preserve fields we do not own on updates.
 use crate::{Error, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -21,8 +20,6 @@ pub(crate) struct Config {
 #[serde(rename_all = "camelCase")]
 pub(super) struct Profile {
     pub service_domain: String,
-    // Existing profiles use their own OS account. A newly created profile
-    // cannot inherit a key left behind after removing a profile of the same name.
     #[serde(default = "existing_binding")]
     pub use_profile_key: bool,
     #[serde(flatten)]

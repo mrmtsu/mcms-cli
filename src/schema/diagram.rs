@@ -1,4 +1,3 @@
-//! The same relation paths drive the diagram, references, and snapshot commands.
 use super::{
     Bundle, Source, array,
     fields::{allowed, string},
@@ -67,8 +66,6 @@ fn relations_for(
         .iter()
         .map(|def| (text(&def["fieldId"]), array(&def["fields"])))
         .collect();
-    // Track only active definitions. Two sibling fields reusing a definition
-    // produce two distinct paths. Explicit stack handles deeply nested imports.
     let mut stack: Vec<_> = fields
         .iter()
         .rev()
@@ -291,7 +288,6 @@ impl Choice for Format {
     ];
 }
 
-/// Which references of the chosen endpoint to keep.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Direction {
     Both,
@@ -309,8 +305,6 @@ impl Direction {
     }
 }
 
-/// The arguments of `schema relations` and `schema diagram`. The two
-/// commands differ only in their default format.
 pub(crate) struct View {
     pub schema: Option<String>,
     endpoint: Option<Endpoint>,

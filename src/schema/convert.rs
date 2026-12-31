@@ -1,7 +1,6 @@
 //! Draft-07 export compatible with @mrmtsu/microcms-schema-adapter 0.1.0.
-//! Custom field references use creation timestamps in this format. Definitions
-//! may be reused, so recursion is guarded per path, never across siblings.
-use super::{Error, Result, array, fields::flag};
+//! Custom field references use creation timestamps in this format.
+use super::{Error, Result, array, fields::is_true_or_one};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -45,7 +44,7 @@ impl<'a> Adapter<'a> {
         for field in fields {
             let id = field["fieldId"].as_str().unwrap_or("undefined");
             properties[id] = self.property(field)?;
-            if flag(&field["required"]) {
+            if is_true_or_one(&field["required"]) {
                 required.push(id);
             }
         }
@@ -90,7 +89,7 @@ impl<'a> Adapter<'a> {
                     .ok_or_else(|| Error::invalid("Select fields require a selectItems array"))?;
                 let options: Vec<_> = items.iter().map(|item| &item["value"]).collect();
                 let item = json!({"type":"string","enum":options});
-                if flag(&f["multipleSelect"]) {
+                if is_true_or_one(&f["multipleSelect"]) {
                     json!({"type":"array","items":item})
                 } else {
                     item

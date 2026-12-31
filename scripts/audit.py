@@ -17,9 +17,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "THIRD_PARTY.md"
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
-# Reviewed expressions, with the license selected for distribution. Avoid a
-# substring check: both sides of AND and every new expression require review.
-POLICY = {
+REVIEWED_LICENSES = {
     "MIT": "MIT",
     "MIT/Apache-2.0": "MIT",
     "MIT OR Apache-2.0": "MIT",
@@ -54,13 +52,12 @@ def packages():
     for package in source:
         if package["source"] != REGISTRY or not re.fullmatch("[a-f0-9]{64}", package.get("checksum", "")):
             raise SystemExit(f"Unreviewed dependency source or checksum for {package['name']}")
-    # Do not pass --filter-platform. A package for another CPU still needs review.
     metadata = json.loads(run("cargo", "metadata", "--locked", "--format-version", "1"))
     result = {}
     for package in metadata["packages"]:
         if package["id"] == metadata["resolve"]["root"]:
             continue
-        if package["source"] != REGISTRY or package["license"] not in POLICY:
+        if package["source"] != REGISTRY or package["license"] not in REVIEWED_LICENSES:
             raise SystemExit(f"Review source and license for {package['name']} ({package['license']})")
         result[package["name"], package["version"]] = package
     if set(result) != {(p["name"], p["version"]) for p in source}:
@@ -124,7 +121,7 @@ def inventory(all_packages):
         name, version = key
         declaration = package["license"]
         lines.append(f"| [{name}](https://crates.io/crates/{name}/{version}) | {version} "
-                     f"| {declaration} | {POLICY[declaration]} |")
+                     f"| {declaration} | {REVIEWED_LICENSES[declaration]} |")
         files = list(crate_files(key, package))
         if not any(len(data.strip()) > 300 for _, data in files):
             raise SystemExit(f"No license text for {name} {version}")
@@ -148,8 +145,6 @@ def notices(texts):
     rust = RustNotices()
     rust.feed((docs / "COPYRIGHT-library.html").read_text("utf-8"))
     rust.close()
-    # The converter's MIT text matches this repository's except for the holder.
-    # Compare it to the upstream file so a project license change fails closed.
     upstream = (ROOT / "LICENSE").read_text("utf-8").replace("2026 Yusuke", "2026 mrmtsu", 1)
     if sha256(upstream.encode("utf-8")).hexdigest() != "393d914d94e137192740976a4aa75144b889dabe1e8762dbfe9eb1f1fdacf748":
         raise SystemExit("Review the upstream microcms-schema-adapter MIT license")

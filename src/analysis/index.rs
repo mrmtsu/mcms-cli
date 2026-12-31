@@ -1,4 +1,3 @@
-//! One schema-driven traversal for live scans, snapshots, graphs and diffs.
 use super::*;
 use serde::Deserialize;
 
@@ -24,7 +23,6 @@ impl Model {
         let mut diagram = schema::diagram_model(apis);
         let mut labels = HashMap::new();
         for api in array(&diagram["endpoints"]) {
-            // Only title-like fields may be copied into a reduced snapshot.
             let label = ["title", "name", "label", "headline"]
                 .into_iter()
                 .find(|id| {
@@ -95,8 +93,6 @@ pub(super) fn items(value: &Value, multiple: bool) -> &[Value] {
 }
 
 impl Relation {
-    // Definition identity matters when several custom fields in a repeater
-    // use the same key for different relations.
     pub fn matches(&self, depth: usize, candidate: &Value) -> bool {
         match (
             self.definition_path.get(depth).and_then(Option::as_deref),
@@ -229,8 +225,6 @@ impl<'a> Content<'a> {
         for item in items(child, relation.multiple) {
             if let Some(id) = relation_id(item) {
                 ids.push(id);
-                // An id-only object is the reduced representation. It is
-                // insufficient to conclude that the target has no label.
                 let expanded = item.as_object().is_some_and(|obj| obj.len() > 1);
                 names.push(
                     label

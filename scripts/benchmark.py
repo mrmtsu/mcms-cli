@@ -112,7 +112,6 @@ def measure(command, sequence, home, env, buf, records):
         buf.seek(0)
         if proc.returncode or not valid(args, buf.read(), records):
             raise RuntimeError(f"Unexpected result for {args} (exit {proc.returncode})")
-    # A workflow sums subprocess durations and reports the largest individual RSS.
     return {"ms": elapsed / 1e6, "rssBytes": peak * (1 if sys.platform == "darwin" else 1024)}
 
 

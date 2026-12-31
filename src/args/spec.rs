@@ -1,11 +1,9 @@
-//! Machine-readable view of the same clap definitions used to parse each invocation.
 use super::{cli, operation::Operation};
 use crate::Exit;
 use clap::{Arg, Command};
 use serde_json::{Map, Value, json};
 use std::any::TypeId;
 
-/// The entry of `commands` for one command.
 pub(crate) fn command_spec(operation: Operation) -> Value {
     let mut root = cli();
     root.build();
