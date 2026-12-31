@@ -1,8 +1,3 @@
-//! Published content analysis. Unreadable endpoints always retain their
-//! failure reason and never become empty result sets.
-//!
-//! Endpoint names stay text here, because they are also read from snapshot
-//! files and schemas. A request converts the name it uses.
 use crate::{
     Error, Output, Result,
     args::{
@@ -35,16 +30,12 @@ pub(crate) use media::{MediaUnused, media_unused};
 use references::Exclusion;
 pub(crate) use snapshot::{Snapshot, snapshot};
 
-/// Where the content to analyze comes from.
 pub(crate) enum Source {
-    /// A file written by `content snapshot`.
     Snapshot(String),
     Live(Reader),
 }
 
 impl Source {
-    /// Reads from the snapshot file if one is given. `connect` runs only
-    /// otherwise, so working from a snapshot needs no API key.
     pub fn open(snapshot: Option<&str>, connect: impl FnOnce() -> Result<Reader>) -> Result<Self> {
         match snapshot {
             Some(path) => Ok(Self::Snapshot(path.to_owned())),
@@ -53,14 +44,11 @@ impl Source {
     }
 }
 
-/// The names in `--endpoints`, as text.
 fn selected(m: &Matches) -> Vec<String> {
     let names = m.endpoints().unwrap_or_default();
     names.iter().map(Endpoint::to_string).collect()
 }
 
-// A later row must never silently replace a previous one in a diff or graph.
-// Object APIs can have one record without an explicit id.
 fn check_record_ids(endpoint: &str, records: &[Value]) -> std::result::Result<(), String> {
     let mut seen = HashSet::with_capacity(records.len());
     for record in records {
@@ -144,12 +132,9 @@ struct Unknown {
     reason: String,
 }
 
-/// Why live content is read.
 #[derive(Clone, Copy)]
 enum Reading<'a> {
-    /// Every selected endpoint, to save it. `full` keeps all field values.
     Capture { full: bool },
-    /// The endpoints that can reference `target`, or all without a target.
     Scan { target: Option<&'a str> },
 }
 
@@ -243,8 +228,6 @@ impl Dataset {
             selected
         };
         let mut apis = vec![];
-        // Snapshot capture reads each schema and its contents together.
-        // Reverse lookups first narrow the set using all available schemas.
         for ep in &endpoints {
             match reader.get_api_info(&Endpoint::existing(ep)) {
                 Ok(output) => {
@@ -394,7 +377,6 @@ pub(crate) fn graph(source: &Source, args: &Graph) -> Result<Output> {
     scan(source, &args.endpoints, Query::Graph)
 }
 
-/// What a scan of references reports.
 #[derive(Clone, Copy)]
 enum Query<'a> {
     References(&'a References),

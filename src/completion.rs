@@ -1,4 +1,3 @@
-//! Shell completion scripts: print, install into the home directory, remove.
 use crate::{
     Error, Output, Result,
     args::{Arguments, Choice, Matches, choices, required},
@@ -33,7 +32,6 @@ pub(crate) fn generate(args: &Generate) -> Output {
     Output::new(json!(crate::args::completion(args.shell)))
 }
 
-/// The shells that `completion install` knows a location for.
 impl Choice for Shell {
     const CHOICES: &'static [(&'static str, Self)] = &[
         ("bash", Shell::Bash),
@@ -76,13 +74,10 @@ pub(crate) fn endpoints(reader: &Reader) -> Result<Output> {
 }
 
 enum Action {
-    /// Write the script for this shell. `None` if the shell is not known.
     Install(Option<Shell>),
-    /// Remove the scripts of all shells.
     Uninstall,
 }
 
-/// Files that were not written by this program are left alone.
 fn update(action: Action) -> Result<Value> {
     let shells = [
         (
@@ -106,7 +101,7 @@ fn update(action: Action) -> Result<Value> {
         Action::Uninstall => (false, None),
     };
     let mut removed = vec![];
-    // Preserve hand edits across upgrades. Keep #compdef first for zsh.
+    // Keep #compdef first for zsh.
     const MARKER: &str = "\n# Installed by mcms-cli sha256=";
     let checksum = |body: &str| format!("{}\n", crate::sha256_hex(body));
     for (shell, file, hint) in shells {

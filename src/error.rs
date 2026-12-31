@@ -1,14 +1,6 @@
-//! Failures, their exit status and the advice printed with them.
-//!
-//! Every failure has a [`Kind`]. The text of `error.code`, the exit status and
-//! the default advice are exhaustive matches on it, so a new kind does not
-//! build until all three are decided. Fields are private: an error is made by
-//! one of the constructors below, each of which is a combination the CLI
-//! really reports.
 use serde_json::{Value, json};
 use std::fmt;
 
-/// What went wrong. `Display` is the only place its `error.code` text exists.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
     InvalidInput,
@@ -45,7 +37,6 @@ impl fmt::Display for Kind {
 }
 
 impl Kind {
-    /// The exit status unless a constructor states another one.
     fn exit(self) -> Exit {
         match self {
             Self::InvalidInput | Self::NotFound => Exit::InvalidInput,
@@ -63,7 +54,6 @@ impl Kind {
     }
 }
 
-/// The process exit status.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Exit {
     Success,
@@ -98,7 +88,6 @@ impl Exit {
         }
     }
 
-    /// The name listed under `exitCodes` in `microcms spec`.
     pub fn name(self) -> &'static str {
         match self {
             Self::Success => "SUCCESS",
@@ -112,23 +101,17 @@ impl Exit {
     }
 }
 
-/// Whether a failed request could have changed remote data.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Access {
     Read,
     Write,
 }
 
-/// What is known about remote data after a failure.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Outcome {
-    /// Nothing was sent.
     NotStarted,
-    /// The request was sent and nothing changed.
     Failed,
-    /// Some changes landed and others did not.
     Partial,
-    /// A change may or may not have landed.
     Unknown,
 }
 
@@ -143,7 +126,6 @@ impl Outcome {
     }
 }
 
-/// The one thing to do before running the command again.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NextAction {
     FixInput,
@@ -169,10 +151,6 @@ impl NextAction {
     }
 }
 
-/// The `outcome`, `safeToRepeat` and `nextAction` fields of a failure.
-///
-/// Only the constructors below create one, so a partial or unknown outcome is
-/// never reported as safe to repeat.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Recovery {
     outcome: Outcome,
@@ -186,12 +164,10 @@ impl Recovery {
         Self::new(Outcome::NotStarted, true, next, message)
     }
 
-    /// No remote data changed and the same command can be run again.
     fn failed(next: NextAction, message: &str) -> Self {
         Self::new(Outcome::Failed, true, next, message)
     }
 
-    /// Nothing changed, but the same command must not be repeated as is.
     fn blocked(next: NextAction, message: &str) -> Self {
         Self::new(Outcome::Failed, false, next, message)
     }
@@ -218,8 +194,6 @@ impl Recovery {
         }
     }
 
-    /// The advice for a failure of `kind`. `status` is the HTTP status when a
-    /// response arrived.
     fn of(kind: Kind, status: Option<u16>, access: Access) -> Self {
         use NextAction::*;
         let read = access == Access::Read;
@@ -273,11 +247,6 @@ impl Recovery {
         }
     }
 
-    /// One verdict for a batch in which `succeeded` operations landed and each
-    /// entry of `failures` is the recovery of one failed operation.
-    ///
-    /// A batch can be unsafe to repeat even if no write landed (for example,
-    /// after a conflict).
     pub fn batch(succeeded: usize, failures: &[Recovery]) -> Self {
         use NextAction::*;
         let any = |outcome| failures.iter().any(|f| f.outcome == outcome);
@@ -328,9 +297,7 @@ pub struct Error {
     exit: Exit,
     retryable: bool,
     recovery: Recovery,
-    /// Shown with `--verbose`, and always for an API error.
     details: Option<Box<Value>>,
-    /// Shown always, merged over `details`.
     always_details: Option<Box<Value>>,
     hide_api_details: bool,
 }
@@ -349,33 +316,26 @@ impl Error {
         }
     }
 
-    /// The arguments, a file or local state must change before a retry.
     pub fn invalid(message: impl Into<String>) -> Self {
         Self::new(Kind::InvalidInput, message)
     }
 
-    /// No usable API key before any request was sent.
     pub fn credentials(message: impl Into<String>) -> Self {
         Self::new(Kind::AuthFailed, message)
     }
 
-    /// A local file could not be written.
     pub fn io(message: impl Into<String>) -> Self {
         Self::new(Kind::Io, message)
     }
 
-    /// A failure that is a defect of this program, not of its input.
     pub fn internal(message: impl Into<String>) -> Self {
         Self::new(Kind::Unknown, message)
     }
 
-    /// The API answered with content this command cannot use.
     pub fn api(message: impl Into<String>) -> Self {
         Self::new(Kind::Api, message)
     }
 
-    /// An unusable API answer that is reported with the exit status of
-    /// invalid input.
     pub fn api_shape(message: impl Into<String>) -> Self {
         Self {
             exit: Exit::InvalidInput,
@@ -383,7 +343,6 @@ impl Error {
         }
     }
 
-    /// No part of the API data a command needs could be read.
     pub fn api_unreadable(message: impl Into<String>) -> Self {
         Self {
             exit: Exit::Network,
@@ -391,13 +350,10 @@ impl Error {
         }
     }
 
-    /// Local files and remote records disagree; nothing was sent.
     pub fn conflict(message: impl Into<String>) -> Self {
         Self::new(Kind::Conflict, message)
     }
 
-    /// A response with a status that is not a success, or a success whose
-    /// body is unusable.
     pub fn http(status: u16, message: impl Into<String>, details: Value, access: Access) -> Self {
         let (kind, exit) = match status {
             401 => (Kind::AuthFailed, Exit::Auth),
@@ -416,7 +372,6 @@ impl Error {
         }
     }
 
-    /// No response arrived.
     pub fn network(message: impl Into<String>, access: Access) -> Self {
         Self {
             retryable: true,
@@ -425,7 +380,6 @@ impl Error {
         }
     }
 
-    /// `content bulk` stopped or finished with failed operations.
     pub fn bulk_failed(message: impl Into<String>, recovery: Recovery) -> Self {
         Self {
             recovery,
@@ -433,7 +387,6 @@ impl Error {
         }
     }
 
-    /// `content push` stopped at a failed operation and exits like it.
     pub fn push_failed(message: impl Into<String>, cause: &Error, recovery: Recovery) -> Self {
         Self {
             exit: cause.exit,
@@ -462,7 +415,6 @@ impl Error {
         &self.recovery
     }
 
-    /// The request ID of the failed response, when one arrived.
     pub fn request_id(&self) -> Option<&str> {
         self.details.as_ref().and_then(|d| d["requestId"].as_str())
     }
@@ -477,27 +429,21 @@ impl Error {
         self
     }
 
-    /// Adds one field to the details shown with `--verbose`.
     pub fn detail(mut self, name: &str, value: Value) -> Self {
         self.details.get_or_insert_with(|| Box::new(json!({})))[name] = value;
         self
     }
 
-    /// Replaces the message, keeping the kind and recovery.
     pub fn reword(mut self, message: impl FnOnce(&str) -> String) -> Self {
         self.message = message(&self.message);
         self
     }
 
-    /// Shows the details without `--verbose`, for a command whose failures
-    /// only the server's explanation can tell apart.
     pub fn show_details(mut self) -> Self {
         self.always_details = self.details.take();
         self
     }
 
-    /// Adds what a change replaced if the change may have landed. By then it
-    /// can no longer be read from the service.
     pub fn with_previous(mut self, previous: &Value) -> Self {
         if self.recovery.outcome == Outcome::Unknown {
             self.always_details
@@ -506,8 +452,6 @@ impl Error {
         self
     }
 
-    /// A command that only reads remote data stopped while saving its
-    /// result. Local files may be partly written.
     pub fn local_save_stopped(mut self) -> Self {
         self.recovery = Recovery::failed(
             NextAction::InspectDetails,
@@ -516,8 +460,6 @@ impl Error {
         self
     }
 
-    /// Local files changed under a command that had not written anything
-    /// yet. Running the same command again is enough.
     pub fn changed_underneath(mut self) -> Self {
         self.retryable = true;
         self.recovery = Recovery::failed(
@@ -527,14 +469,11 @@ impl Error {
         self
     }
 
-    /// Earlier operations of the same command already changed remote data.
     pub fn partial(mut self, message: impl Into<String>) -> Self {
         self.recovery = Recovery::partial(message);
         self
     }
 
-    /// Nested operations expose recovery metadata, but only show the
-    /// individual API responses when the caller asks for verbose output.
     pub fn hide_api_details(mut self) -> Self {
         self.hide_api_details = true;
         self

@@ -1,6 +1,3 @@
-//! The installed CLI's real transport, constrained to two isolated loopback APIs.
-//! Read the entire request before injecting failures, just as a server may commit
-//! a mutation before its response is lost.
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -188,7 +185,6 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
     let mut requests = vec![];
     let output = thread::scope(|scope| {
         scope.spawn(|| {
-            // Keep timed-out connections alive, but do not block the other API.
             let mut held = vec![];
             while !finished.load(Ordering::Acquire) {
                 for (role, listener) in sockets {
@@ -555,11 +551,9 @@ fn api_update_stops_before_a_change_that_is_refused_or_not_needed() {
         "name"
     );
 
-    // The key may lack the permission to list content. microCMS then decides.
     let out = run(UPDATE, &[OK, APIS, Reply::Status(403)], 0);
     assert_eq!(out.json["data"]["contentCheck"], "unknown");
 
-    // An API that the list does not name has no known type to compare with.
     execute(UPDATE, &[OK, Reply::InvalidBody(r#"{"apis":[]}"#)], 2);
 }
 
@@ -737,16 +731,13 @@ fn a_deletion_succeeds_whatever_text_comes_with_it() {
         assert_eq!(deleted.json["data"], json!({"id":"a","deleted":true}));
         assert_eq!(deleted.json["meta"]["requestId"], "req-1");
     }
-    // An answer in JSON is passed on, as it is for every other request.
     let deleted = execute(args, &[Reply::Status(202)], 0);
     assert_eq!(
         deleted.json["data"],
         json!({"id":"a","deleted":true,"message":"denied"})
     );
-    // Only a deletion may succeed without a body that names the record.
     let created = execute(CREATE, &[OK, Reply::Accepted], 1);
     assert_eq!(created.json["error"]["outcome"], "unknown");
-    // A deletion of media is accepted the same way.
     let media = &["media", "delete", "--url", "https://img.invalid/a.png"];
     assert_eq!(
         execute(media, &[Reply::Accepted], 0).json["data"],

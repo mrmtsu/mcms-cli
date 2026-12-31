@@ -1,5 +1,3 @@
-//! The file-backed test store (`MICROCMS_CONTENT_MOCK_FILE`). It answers
-//! requests from a JSON file. Failures are consumed in request order.
 use crate::{
     Error, Output, Result,
     error::{Access, merge},
@@ -9,7 +7,6 @@ use crate::{
 use serde_json::{Value, json};
 use std::fs;
 
-/// A request that the store can answer.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Op<'a> {
     Apis,
@@ -23,7 +20,6 @@ pub(crate) enum Op<'a> {
 }
 
 impl<'a> Op<'a> {
-    /// The name that a `failures` entry of the store uses for the request.
     fn name(self) -> &'static str {
         match self {
             Self::Apis => "apis",
@@ -37,8 +33,6 @@ impl<'a> Op<'a> {
         }
     }
 
-    /// Whether the request carries a record, which the store checks against
-    /// the schema.
     fn sends_record(self) -> bool {
         match self {
             Self::Create(_) | Self::Update(..) => true,

@@ -41,18 +41,13 @@ fn fetch_names(
     Ok(names)
 }
 
-/// What a scan found, as the reports below need it.
 pub(super) struct Found<'a, 'b> {
     pub source: &'a Source,
     pub data: &'a Dataset,
     pub contents: &'a [Content<'b>],
-    /// The number of endpoints that could not be read.
     pub unknown: usize,
 }
 
-/// The display name of each of `ids` in the endpoint `ep`, with how far it
-/// can be trusted. Names missing from the scan are fetched if the source is
-/// the live service.
 fn names(found: &Found, ep: &str, ids: &[&str], report: &mut Report) -> Value {
     let Found { data, contents, .. } = *found;
     let mut names = json!({});
@@ -152,9 +147,6 @@ struct Plan<'a> {
     warnings: Vec<String>,
 }
 
-/// One item of `--exclude`: a record to leave unchanged, written as a content
-/// ID (in any endpoint) or as `endpoint:ID`. The ID follows the rule for every
-/// content ID: no whitespace around it.
 #[derive(PartialEq, Eq, Hash, serde::Serialize)]
 #[serde(transparent)]
 pub(crate) struct Exclusion(String);
@@ -165,9 +157,6 @@ impl Exclusion {
         (item.trim() == item && id.trim_start() == id).then(|| Self(item.to_owned()))
     }
 
-    /// A comma-separated list as accepted by `--exclude`. Empty items are
-    /// skipped and a repeated item is kept once. `None` if an ID has
-    /// whitespace around it, including a space after a comma.
     pub fn list(text: &str) -> Option<Vec<Self>> {
         let mut items = IndexSet::new();
         for item in text.split(',').filter(|item| !item.trim().is_empty()) {
@@ -184,7 +173,6 @@ impl Exclusion {
         self.0 == id || scoped == Some(id)
     }
 
-    /// The ID, if the item names no endpoint.
     fn in_any_endpoint(&self) -> Option<&str> {
         (!self.0.contains(':')).then_some(&self.0)
     }

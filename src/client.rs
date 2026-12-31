@@ -1,10 +1,3 @@
-//! The only module that sends requests to microCMS. Retries are explicit and
-//! reads only: a dropped answer to a change is never evidence that it is safe
-//! to send the change again.
-//!
-//! No command lives here. Code outside this module can reach a request that
-//! changes remote data only through [`Reader::writer`], which needs the
-//! proof of `--execute`.
 use crate::{
     Error, Output, Result,
     args::{Execute, TransportOptions},
@@ -44,28 +37,22 @@ enum Api {
 }
 use Api::*;
 
-/// What a request sends after its headers.
 #[derive(Clone, Copy)]
 enum Body<'a> {
     None,
     Json(&'a Value),
-    /// The path of a local file, sent as a multipart form.
     File(&'a str),
 }
 
-/// A request before it is sent.
 struct Call<'a> {
     api: Api,
     method: Method,
     parts: &'a [&'a str],
     query: &'a Value,
     body: Body<'a>,
-    /// How the file-backed store answers this request, if it simulates it.
     simulated: Option<mock::Op<'a>>,
 }
 
-/// A request that passed every local check and can be sent, more than once
-/// if it is a read.
 struct Exchange<'a> {
     key: &'a str,
     header: HeaderValue,
@@ -76,17 +63,14 @@ struct Exchange<'a> {
 }
 
 enum Prepared<'a> {
-    /// The file-backed store answered.
     Simulated(Output),
     Ready(Exchange<'a>),
 }
 
-/// The result of sending a request once.
 enum Attempt {
     Done(Output),
     Failed {
         error: Error,
-        /// The wait that the server asked for, in milliseconds.
         retry_after: Option<u64>,
     },
 }
@@ -122,11 +106,7 @@ fn retry_after(value: &str) -> Option<u64> {
         .as_millisecond();
     Some((time - jiff::Timestamp::now().as_millisecond()).max(0) as u64)
 }
-/// How long to wait after failed attempt number `attempt`, in milliseconds.
-/// A wait that the server asked for replaces the doubling schedule. Neither
-/// exceeds `max`.
 fn retry_delay(attempt: u64, retry_after: Option<u64>, jitter: u64, max: u64) -> u64 {
-    // Past 32 doublings the wait is far beyond any limit, so the shift stops there.
     let doublings = attempt.saturating_sub(1).min(32);
     retry_after
         .unwrap_or((250_u64 << doublings).saturating_add(jitter))
@@ -168,7 +148,6 @@ fn redact(v: &mut Value, key: &str) {
     match v {
         Value::String(s) if s.contains(key) => *s = s.replace(key, "[redacted]"),
         Value::Object(o) => {
-            // Field names are also controlled by the responding service.
             for (name, mut value) in std::mem::take(o) {
                 redact(&mut value, key);
                 o.insert(name.replace(key, "[redacted]"), value);
@@ -178,8 +157,6 @@ fn redact(v: &mut Value, key: &str) {
         _ => {}
     }
 }
-/// What an error reports about retries: how often the request was sent and
-/// whether it may be sent again automatically.
 fn retry_report(attempt: u64, attempts: u64, access: Access) -> Value {
     let (allowed, reason) = match access {
         Access::Read => (true, "safe_method"),
@@ -203,8 +180,6 @@ impl Exchange<'_> {
         }
     }
 
-    /// Sends the request once. `Err` is a problem that sending again cannot
-    /// fix and that says nothing about retries.
     fn send(&self, access: Access) -> Result<Attempt> {
         let key = self.key;
         let mut req = http()?
@@ -243,8 +218,7 @@ impl Exchange<'_> {
                     let data = match data {
                         Some(data) => data,
                         // microCMS answers a content deletion with 202 and the
-                        // plain text "Accepted". A deletion returns nothing
-                        // the caller needs.
+                        // plain text "Accepted".
                         None if status == 202 && self.method == Method::DELETE => json!({}),
                         None => {
                             return Err(Error::http(
@@ -283,14 +257,10 @@ impl Exchange<'_> {
     }
 }
 
-/// A connection that can read from microCMS: the target, the API key and
-/// the limits for each request. Its requests are all GET, and it holds the
-/// only retry loop.
 pub(crate) struct Reader {
     target: Target,
     key: Option<ApiKey>,
     transport: TransportOptions,
-    /// Whether retry notes may go to standard error.
     diagnostics: bool,
 }
 
@@ -317,14 +287,11 @@ impl Reader {
         self.key.as_ref()
     }
 
-    /// The name of the service, for reports and for files that record it.
     pub fn service_domain(&self) -> Option<&str> {
         let domain = self.target.service_domain.as_ref();
         domain.map(|domain| domain.as_str())
     }
 
-    /// A connection that can also change remote data. It takes the proof
-    /// that the command line said `--execute`.
     pub fn writer(&self, _: Execute) -> Writer<'_> {
         Writer { reader: self }
     }
@@ -393,7 +360,6 @@ impl Reader {
         Ok(url)
     }
 
-    /// The API key, or why no request can be sent.
     fn credentials(&self) -> Result<&str> {
         if self.target.service_domain.is_none() {
             return Err(Error::invalid(
@@ -407,8 +373,6 @@ impl Reader {
         })
     }
 
-    /// The checks that every request passes before it is sent, in this
-    /// order: credentials, the file-backed store, the URL, the key header.
     fn prepare<'a>(&'a self, call: Call<'a>) -> Result<Prepared<'a>> {
         let key = self.credentials()?;
         let store = env("MICROCMS_CONTENT_MOCK_FILE");
@@ -437,8 +401,6 @@ impl Reader {
         }))
     }
 
-    /// Sends a read, again after a failure that a retry can fix, up to the
-    /// limit of `--retry`.
     fn get(
         &self,
         api: Api,
@@ -518,9 +480,6 @@ impl Reader {
     }
 }
 
-/// A connection that can change remote data. It exists only after
-/// `--execute`, and it sends each request exactly once: when the answer to
-/// a write is lost, whether the change happened is unknown.
 pub(crate) struct Writer<'a> {
     reader: &'a Reader,
 }
@@ -641,7 +600,6 @@ impl Writer<'_> {
         )
     }
 
-    /// Replaces the whole definition of the API that is now at `ep`.
     pub fn update_api(&self, ep: &Endpoint, data: &Value) -> Result<Output> {
         self.mutate(
             Management,
@@ -653,7 +611,6 @@ impl Writer<'_> {
         )
     }
 
-    /// Uploads the local file at `path`.
     pub fn upload_media(&self, path: &str) -> Result<Output> {
         self.mutate(
             Management,
@@ -677,9 +634,6 @@ impl Writer<'_> {
     }
 }
 
-/// What a command receives when its preview sends no request at all. A
-/// preview gets only the target, so no API key is read for it. With
-/// `--execute` the command gets a connection and the proof to write with.
 pub(crate) enum PreviewOrWrite {
     Preview(Target),
     Write(Reader, Execute),
@@ -693,7 +647,6 @@ impl PreviewOrWrite {
         }
     }
 
-    /// The connection to write with, unless this is a preview.
     pub fn writer(&self) -> Option<Writer<'_>> {
         match self {
             Self::Preview(_) => None,
@@ -728,7 +681,6 @@ mod tests {
         assert_eq!(retry_after("Wed, 21 Oct 2015 07:28:00 GMT"), Some(0));
         let date = jiff::Timestamp::now() + jiff::SignedDuration::from_secs(60);
         let date = date.strftime("%a, %d %b %Y %H:%M:%S GMT").to_string();
-        // The date has no fraction, and time passes while the test runs.
         assert!((50_000..=60_000).contains(&retry_after(&date).unwrap()));
         assert_eq!(retry_after("soon"), None);
     }
@@ -740,7 +692,6 @@ mod tests {
         assert_eq!(retry_delay(5, None, 0, 3000), 3000);
         assert_eq!(retry_delay(1, Some(1200), 99, 3000), 1200);
         assert_eq!(retry_delay(1, Some(60_000), 0, 3000), 3000);
-        // microCMS asks for 4 seconds after a 429.
         assert_eq!(retry_delay(1, Some(4000), 0, 10_000), 4000);
         assert_eq!(retry_delay(0, None, 0, 3000), 250);
         assert_eq!(retry_delay(u64::MAX, None, 99, 3000), 3000);

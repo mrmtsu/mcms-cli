@@ -8,7 +8,6 @@ from unittest.mock import patch
 
 import archive
 import release
-# CI runs this file, so these cases run with it.
 from test_install import Install  # noqa: F401
 
 SOURCE = "a" * 40

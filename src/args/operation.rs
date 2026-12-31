@@ -1,12 +1,3 @@
-//! Every command of the CLI, in the order shown by help.
-//!
-//! The table below is the only list of commands. From each row it creates a
-//! variant of [`Operation`] (the name) and of [`Command`] (the name with its
-//! parsed arguments). A row that ends in `=> WriteOperation::…` is a command
-//! that changes remote data, and it also creates that variant of
-//! [`WriteOperation`]. Everything else that differs between commands is an
-//! exhaustive `match` on one of these enums, so a new row does not build
-//! until each of them has an answer for it.
 use super::define::{Arguments, Matches, NoArguments};
 use crate::{
     Result, analysis, auth, completion, content, discovery, documents, media, member, schema,
@@ -24,12 +15,10 @@ macro_rules! operations {
             $($variant,)*
         }
 
-        /// A command line after parsing: which command, with which arguments.
         pub(crate) enum Command {
             $($variant($arguments),)*
         }
 
-        /// A change to remote data that one command can make.
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub(crate) enum WriteOperation {
             $($($write,)?)*
@@ -38,7 +27,6 @@ macro_rules! operations {
         impl Operation {
             pub const ALL: &'static [Self] = &[$(Self::$variant,)*];
 
-            /// The words that select the command, e.g. `content status set`.
             pub fn path(self) -> &'static str {
                 match self {
                     $(Self::$variant => $path,)*
@@ -69,19 +57,15 @@ macro_rules! operations {
                 Ok(command)
             }
 
-            /// The remote change this command makes, if it makes one. Exactly
-            /// these commands take `--dry-run` and `--execute`.
             pub fn write(self) -> Option<WriteOperation> {
                 match self {
                     $($(Self::$variant => Some(WriteOperation::$write),)?)*
-                    // Every row that does not name a change.
                     _ => None,
                 }
             }
         }
 
         impl WriteOperation {
-            /// The command that makes this change.
             pub fn command(self) -> Operation {
                 match self {
                     $($(Self::$write => Operation::$variant,)?)*
@@ -159,7 +143,6 @@ operations! {
     CompletionEndpoints => "completion endpoints", "Fetch endpoint names for custom completions", NoArguments;
 }
 
-/// Descriptions of the words that only group commands, such as `content`.
 pub(super) const GROUPS: &[(&str, &str)] = &[
     ("auth", "Manage credentials and profiles"),
     ("auth profile", "Manage local profiles"),
@@ -182,24 +165,18 @@ pub(super) const GROUPS: &[(&str, &str)] = &[
     ("completion", "Generate or install shell completions"),
 ];
 
-/// How a successful result is printed when `--json` is not given.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Shape {
-    /// Indented JSON, or the text itself for a text result.
     Value,
-    /// One array item per line.
     Lines,
-    /// A table when standard output is a terminal, otherwise as `Value`.
     Table,
 }
 
 impl Operation {
-    /// The name used in JSON output, e.g. `content.status.set`.
     pub fn name(self) -> String {
         self.path().replace(' ', ".")
     }
 
-    /// Whether the command can create or change files on this computer.
     pub fn writes_local_files(self) -> bool {
         use Operation::*;
         match self {
@@ -219,8 +196,6 @@ impl Operation {
         }
     }
 
-    /// Commands worth trying next. These are recommendations and do not
-    /// follow from the command grammar.
     pub fn related(self) -> &'static [Operation] {
         use Operation::*;
         match self {
@@ -273,7 +248,6 @@ impl Operation {
     }
 }
 
-/// How much damage a mistaken remote change can do.
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Risk {
     Low,
@@ -292,12 +266,10 @@ impl Risk {
 }
 
 impl WriteOperation {
-    /// The name of the command that makes this change, e.g. `content.delete`.
     pub fn name(self) -> String {
         self.command().name()
     }
 
-    /// The inverse of [`WriteOperation::name`].
     pub fn from_name(name: &str) -> Option<Self> {
         Operation::ALL
             .iter()
@@ -321,8 +293,6 @@ impl WriteOperation {
         }
     }
 
-    /// Why a person should confirm before `--execute`, or `None` if no
-    /// confirmation is needed.
     pub fn confirmation(self) -> Option<&'static str> {
         match self {
             Self::ContentCreate | Self::ContentUpdate | Self::MediaUpload => None,
@@ -354,13 +324,11 @@ impl WriteOperation {
         }
     }
 
-    /// Adds the fields that tell a caller how risky the change is.
     pub fn describe(self, data: Value) -> Value {
         risk_fields(Some(self), data)
     }
 }
 
-/// The risk fields of a workflow step, which may be a read (`None`).
 pub(crate) fn risk_fields(operation: Option<WriteOperation>, mut data: Value) -> Value {
     let reason = operation.and_then(WriteOperation::confirmation);
     data["requiresExecute"] = json!(operation.is_some());

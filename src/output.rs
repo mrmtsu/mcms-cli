@@ -1,4 +1,3 @@
-//! The only code that writes results to standard output.
 use crate::{
     Error, Exit, Output,
     args::{Format, OutputOptions, Shape},

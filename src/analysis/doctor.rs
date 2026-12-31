@@ -393,7 +393,6 @@ const MAX_EXAMPLES: Range = Range {
 };
 
 pub(crate) struct Doctor {
-    /// The one endpoint to check. clap rejects it next to `--endpoints`.
     endpoint: Option<Endpoint>,
     endpoints: Vec<String>,
     rules: Option<String>,

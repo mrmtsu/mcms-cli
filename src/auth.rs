@@ -1,4 +1,3 @@
-//! Which service a command talks to and with which API key.
 mod config;
 
 use crate::{
@@ -20,9 +19,6 @@ use std::{
     path::PathBuf,
 };
 
-/// The name of a microCMS service, the first label of its host name. It
-/// decides which service receives a request, so it exists only in checked,
-/// lowercase form.
 #[derive(Clone, PartialEq, Eq, Serialize)]
 #[serde(transparent)]
 pub(crate) struct ServiceDomain(String);
@@ -49,7 +45,6 @@ impl fmt::Display for ServiceDomain {
     }
 }
 
-/// Where the API key was read from.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum KeySource {
     Stdin,
@@ -60,7 +55,6 @@ pub(crate) enum KeySource {
 }
 
 impl KeySource {
-    /// The source as reported in `apiKeySource`.
     fn category(self) -> &'static str {
         match self {
             Self::Stdin | Self::Prompt => "option",
@@ -69,7 +63,6 @@ impl KeySource {
         }
     }
 
-    /// The source as reported in `apiKeySourceDetail`.
     fn detail(self) -> &'static str {
         match self {
             Self::Stdin => "stdin",
@@ -81,8 +74,6 @@ impl KeySource {
     }
 }
 
-/// An API key. It cannot be printed, serialized or copied. `expose` is the
-/// only way to its text, for the request header and the credential store.
 pub(crate) struct ApiKey {
     secret: String,
     source: KeySource,
@@ -93,8 +84,6 @@ impl ApiKey {
         &self.secret
     }
 
-    /// Whether the key was saved by `auth login`. A saved key belongs to a
-    /// real service and is never sent to a local test server.
     pub fn is_saved(&self) -> bool {
         match self.source {
             KeySource::KeychainProfile | KeySource::KeychainService => true,
@@ -103,16 +92,12 @@ impl ApiKey {
     }
 }
 
-/// The key's source as reported in `apiKeySource` and `apiKeySourceDetail`.
 fn key_source(key: Option<&ApiKey>) -> (&'static str, &'static str) {
     key.map_or(("none", "none"), |key| {
         (key.source.category(), key.source.detail())
     })
 }
 
-/// The profile and service that a command works on, and where each was
-/// named. It holds no key, so a command that receives only a `Target`
-/// cannot send a request.
 pub(crate) struct Target {
     pub profile: Option<String>,
     profile_source: &'static str,
@@ -120,18 +105,14 @@ pub(crate) struct Target {
     service_source: &'static str,
 }
 
-/// A connection together with the saved configuration it was resolved from.
 pub(crate) struct Resolved {
     pub reader: Reader,
     pub config: Config,
 }
 
-/// What a command needs the API key for.
 #[derive(Clone, Copy)]
 pub(crate) enum KeyUse {
-    /// Requests to microCMS.
     Request,
-    /// Saving a new key. A key that is already saved does not count.
     Login { prompt: bool },
 }
 
@@ -170,14 +151,10 @@ fn check_profile(name: &str) -> Result<()> {
     Ok(())
 }
 
-/// The saved configuration, for commands that only edit profiles.
 pub(crate) fn profiles() -> Result<Config> {
     Config::read()
 }
 
-/// Chooses the profile and service. Options win over the environment, which
-/// wins over the saved configuration. `login` may name a profile that does
-/// not exist yet.
 fn select(options: &ConnectionOptions, login: bool) -> Result<(Target, Config)> {
     let config = Config::read()?;
     let explicit_domain = clean(options.service_domain.as_deref());
@@ -234,14 +211,10 @@ fn select(options: &ConnectionOptions, login: bool) -> Result<(Target, Config)> 
     Ok((target, config))
 }
 
-/// The profile and service for a preview that sends no request. No key is
-/// read, neither from standard input nor from the credential store.
 pub(crate) fn target(options: &ConnectionOptions) -> Result<Target> {
     select(options, false).map(|(target, _)| target)
 }
 
-/// The profile, service and API key for a command that sends requests or
-/// saves a key.
 pub(crate) fn resolve(
     options: &ConnectionOptions,
     transport: TransportOptions,
@@ -303,8 +276,6 @@ pub(crate) fn resolve(
     })
 }
 
-/// A profile created by `auth login --profile` has its own key. Without a
-/// profile the key belongs to the service.
 fn saved_key(config: &Config, target: &Target, diagnostics: bool) -> Option<ApiKey> {
     let (account, source) = match (&target.profile, &target.service_domain) {
         (Some(p), _) if config.profiles[p].use_profile_key => {
@@ -469,7 +440,6 @@ pub(crate) fn profile_add(mut cfg: Config, args: &ProfileAdd) -> Result<Output> 
     Ok(Output::new(data))
 }
 
-/// The profile named by `auth profile use` or `auth profile remove`.
 pub(crate) struct ProfileName {
     pub name: String,
 }

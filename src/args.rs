@@ -1,4 +1,3 @@
-//! From the command line to a typed [`Invocation`].
 mod commands;
 mod define;
 mod operation;
@@ -17,19 +16,16 @@ pub(crate) use operation::{Command, Operation, Risk, Shape, WriteOperation, risk
 use serde_json::json;
 pub(crate) use spec::{command_spec, spec};
 
-/// How results and errors are printed.
 #[derive(Default)]
 pub(crate) struct OutputOptions {
     pub json: bool,
     pub verbose: bool,
     pub format: Format,
-    /// Field paths of `--select`, in the order given.
     pub select: Vec<String>,
 }
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) enum Format {
-    /// JSON, or a table for list commands on a terminal.
     #[default]
     Auto,
     Plain,
@@ -37,27 +33,21 @@ pub(crate) enum Format {
 }
 
 impl OutputOptions {
-    /// Whether progress and retry notes may be written to standard error.
-    /// A caller that asked for JSON gets JSON only.
     pub fn diagnostics(&self) -> bool {
         self.verbose && !self.json
     }
 
-    /// Whether the caller chose a machine-readable or tabular format.
     pub fn structured(&self) -> bool {
         self.json || self.format != Format::Auto || !self.select.is_empty()
     }
 }
 
-/// The service and credentials named on the command line, before they are
-/// combined with the environment and the saved configuration.
 pub(crate) struct ConnectionOptions {
     pub profile: Option<String>,
     pub service_domain: Option<String>,
     pub api_key_stdin: bool,
 }
 
-/// Limits for each request, in milliseconds where they are durations.
 #[derive(Clone, Copy)]
 pub(crate) struct TransportOptions {
     pub timeout: u64,
@@ -65,7 +55,6 @@ pub(crate) struct TransportOptions {
     pub max_delay: u64,
 }
 
-/// One command line, checked and converted.
 pub(crate) struct Invocation {
     pub operation: Operation,
     pub command: Command,
@@ -74,7 +63,6 @@ pub(crate) struct Invocation {
 }
 
 pub(crate) enum Parse {
-    /// Help or the version was printed; exit with this status.
     Printed(Exit),
     Run(Box<Invocation>),
 }
@@ -85,7 +73,6 @@ pub(crate) fn completion(shell: Shell) -> String {
     String::from_utf8(script).expect("completion scripts are UTF-8")
 }
 
-/// Keep parser diagnostics useful without ever interpolating untrusted argument values.
 fn invalid(error: clap::Error) -> Error {
     let mut message = match error.kind() {
         ErrorKind::MissingSubcommand
@@ -124,9 +111,6 @@ fn invalid(error: clap::Error) -> Error {
     Error::invalid(message)
 }
 
-/// Checks run in a fixed order, so that a command line with two problems
-/// always reports the same one. `output` is filled in as early as possible
-/// because it also decides how an error from this function is printed.
 pub(crate) fn parse(output: &mut OutputOptions, argv: &[String]) -> Result<Parse> {
     // Errors and help can short-circuit clap before it returns ArgMatches.
     let options = argv.iter().take_while(|s| *s != "--");
@@ -146,7 +130,7 @@ pub(crate) fn parse(output: &mut OutputOptions, argv: &[String]) -> Result<Parse
         Ok(matches) => matches,
         Err(mut error) => {
             // clap interprets every token after its built-in "help" command as a
-            // command name. Permit a trailing --json there, for help output only.
+            // command name.
             if error.kind() == ErrorKind::InvalidSubcommand
                 && argv.last().is_some_and(|s| s == "--json")
                 && argv.iter().any(|s| s == "help")
@@ -215,7 +199,6 @@ pub(crate) fn parse(output: &mut OutputOptions, argv: &[String]) -> Result<Parse
         let id = arg.get_id().as_str();
         let supplied = matches.value_source(id) == Some(ValueSource::CommandLine);
         // clap checks conflicts at each level before propagating global options.
-        // Check the merged set too, e.g. --json content list posts --plain.
         if supplied
             && let Some(other) = command
                 .get_arg_conflicts_with(arg)
@@ -254,7 +237,6 @@ pub(crate) fn parse(output: &mut OutputOptions, argv: &[String]) -> Result<Parse
     })))
 }
 
-/// Parses a command line whose words are separated by whitespace.
 #[cfg(test)]
 pub(crate) fn parse_line(line: &str) -> Result<(OutputOptions, Command)> {
     let words: Vec<_> = line.split_whitespace().map(str::to_owned).collect();
@@ -314,7 +296,6 @@ mod tests {
         }
     }
 
-    /// Whether the command line asks to apply its change.
     fn executes(line: &str) -> bool {
         use Command::*;
         let (_, invocation) = input(line).unwrap();
@@ -358,7 +339,6 @@ mod tests {
         )
     }
 
-    /// A command line with a value for every positional and required option.
     fn sample(operation: Operation) -> String {
         let root = cli();
         let command = operation.path().split(' ').fold(&root, |parent, word| {

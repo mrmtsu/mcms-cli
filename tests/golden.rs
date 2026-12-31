@@ -1,14 +1,3 @@
-//! Byte-exact records of what a user or a script can observe: help, the
-//! machine-readable description of the commands (`microcms spec`), shell
-//! completions, and representative failures and previews.
-//!
-//! The expected output lives in `tests/golden/`, outside the implementation, so
-//! a change to any of it shows up as a file diff. After an intended change,
-//! regenerate the files and review that diff:
-//!
-//! ```sh
-//! UPDATE_GOLDEN=1 cargo test --locked --test golden
-//! ```
 mod common;
 
 use serde_json::{Value, json};
@@ -18,27 +7,18 @@ use std::{fmt::Write as _, fs, net::TcpListener, path::Path, process::Output};
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const KEY: &str = "synthetic-golden-key";
 
-/// Credentials and transport available to a case.
 #[derive(Clone, Copy)]
 enum Env {
-    /// No service domain and no API key.
     Bare,
-    /// A service domain without an API key.
     Keyless,
-    /// A service domain and key, with both APIs pointing at a closed loopback port.
     Unreachable,
-    /// A service domain and key, served by the file-backed store in `store.json`.
     Store,
 }
 
 struct Case {
     env: Env,
-    /// Files written to the working directory before the command runs.
     files: &'static [(&'static str, &'static str)],
-    /// Commands that prepare the working directory. They must succeed.
     setup: &'static [&'static [&'static str]],
-    /// Files written after `setup`, for example a local edit to a pulled record.
-    /// An empty body removes the file instead.
     edits: &'static [(&'static str, &'static str)],
     args: &'static [&'static str],
 }
@@ -116,7 +96,6 @@ fn run(case: &Case, extra_store: Option<&Value>) -> Output {
                 cmd.env("MICROCMS_SERVICE_DOMAIN", "mock");
             }
             Env::Unreachable => {
-                // A port that was just released refuses connections immediately.
                 let port = TcpListener::bind("127.0.0.1:0")
                     .unwrap()
                     .local_addr()
@@ -157,8 +136,6 @@ fn quote(arg: &str) -> String {
     }
 }
 
-/// One command as a reader would see it in a terminal: the invocation, the exit
-/// status, then every line of stdout (`1>`) and stderr (`2>`).
 fn transcript(args: &[&str], output: &Output) -> String {
     let mut text = String::from("$ microcms");
     for arg in args {
@@ -172,7 +149,6 @@ fn transcript(args: &[&str], output: &Output) -> String {
         let mut lines = stream.split('\n').peekable();
         while let Some(line) = lines.next() {
             if lines.peek().is_none() {
-                // Every stream ends with a newline. Make an exception visible.
                 if !line.is_empty() {
                     writeln!(text, "{prefix} {line}\n{prefix}(no newline at end)").unwrap();
                 }
@@ -245,7 +221,6 @@ fn spec() -> Value {
 fn spec_matches_the_recorded_output() {
     let raw = stdout(&["spec", "--json"]);
     let envelope: Value = serde_json::from_str(&raw).unwrap();
-    // The pretty-printed file is reviewable. This equality ties it to the raw bytes.
     assert_eq!(raw, format!("{envelope}\n"));
     let pretty = serde_json::to_string_pretty(&envelope).unwrap();
     check(
@@ -895,7 +870,6 @@ fn input_errors_and_previews_match_the_recorded_output() {
         on(&["completion", "endpoints"]),
         on(&["completion", "endpoints", "--json"]),
     ];
-    // Content IDs that carry surrounding whitespace, on every route that takes one.
     let padded = [
         on(&["content", "get", "notes", " a ", "--json"]),
         on(&["content", "meta", "get", "notes", " a ", "--json"]),
@@ -1090,7 +1064,6 @@ fn managed_content_results_match_the_recorded_output() {
                 "content", "push", "notes", "--dir", "managed", "--ids", "a,new", "--json",
             ],
         ),
-        // A file name is not an ID.
         managed(
             EDIT,
             &[
@@ -1173,9 +1146,8 @@ fn managed_content_results_match_the_recorded_output() {
             &[],
             &["content", "push", "missing", "--dir", "managed", "--json"],
         ),
-        // A folder that `content pull` did not make. Its name is taken as an
-        // endpoint as it is, so the service answers for it. The name is an
-        // ideographic space: blank, and a valid folder name on Windows too.
+        // The name is an ideographic space: blank, and a valid folder name on Windows
+        // too.
         managed(
             &[(
                 "managed/\u{3000}/_manifest.json",
@@ -1200,7 +1172,6 @@ fn managed_content_results_match_the_recorded_output() {
     ];
     let mut text = section("Managed files pulled from the store, then edited", &cases);
 
-    // A record whose ID is valid for the API but cannot be a file name.
     let slash = json!({"endpoints":{"notes":{"a/b":{"title":"slash"}}}});
     let direct = [
         with(&[], &["content", "get", "notes", "a/b", "--json"]),
@@ -1221,8 +1192,6 @@ fn managed_content_results_match_the_recorded_output() {
         text.push_str(&transcript(case.args, &run(case, Some(&slash))));
     }
 
-    // A record whose ID the service returns with whitespace around it. It can
-    // be listed, but no command can name it and no managed file can hold it.
     let padded = json!({"endpoints":{"notes":{" a ":{"title":"padded"}}}});
     let remote = [
         with(
@@ -1385,7 +1354,6 @@ fn edge_cases_match_the_recorded_output() {
         )
     };
     let runs = [
-        // A leading plus sign passes clap and is rejected when the command uses the number.
         stored(&["content", "list", "notes", "--limit", "+5", "--json"]),
         stored(&["content", "list", "notes", "--offset", "+5", "--json"]),
         stored(&["content", "list", "notes", "--depth", "+1", "--json"]),
@@ -1414,7 +1382,6 @@ fn edge_cases_match_the_recorded_output() {
             "+5",
         ]),
         bare(&["--timeout", "+5", "task", "guide", "nope"]),
-        // Which problem is reported when an invocation has two.
         bare(&[
             "--profile",
             "nosuch",
@@ -1461,7 +1428,6 @@ fn edge_cases_match_the_recorded_output() {
         bare(&["bogus", "--api-key", "x"]),
         bare(&["search", "--", "--api-key"]),
         bare(&["search", "--", "--json"]),
-        // Values that are forwarded or trimmed rather than rejected.
         stored(&["content", "list", "notes", "--ids", ",", "--json"]),
         stored(&["content", "list", "notes", "--ids", "a,,b", "--json"]),
         stored(&["content", "get", " notes ", "a", "--json"]),
@@ -1498,7 +1464,6 @@ fn edge_cases_match_the_recorded_output() {
             "--endpoints",
             "x",
         ]),
-        // A write preview works without a service domain or an API key.
         (
             json!({}),
             Case {
@@ -1534,7 +1499,6 @@ fn edge_cases_match_the_recorded_output() {
                 ],
             },
         ),
-        // The file-backed store reports a failed list or schema read like a failed write.
         failing("list", &["content", "list", "notes", "--json"]),
         failing("info", &["api", "info", "notes", "--json"]),
         failing("apis", &["api", "list", "--json"]),

@@ -69,7 +69,6 @@ class Install(unittest.TestCase):
         env = {"HOME": str(self.home), "PATH": path or os.defpath + ":/usr/bin:/bin",
                "TMPDIR": str(self.temp), "NO_PROXY": "127.0.0.1", "no_proxy": "127.0.0.1",
                "MCMS_CLI_RELEASES_URL": self.origin}
-        # Read the program from stdin, as `curl ... | sh` does.
         result = subprocess.run([SHELL, "-s", "--", *args], input=script or SCRIPT.read_bytes(),
                                 env=env, cwd=self.home, capture_output=True, timeout=30)
         self.assertEqual(list(self.temp.iterdir()), [], "Temporary files remain")

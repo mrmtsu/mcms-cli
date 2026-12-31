@@ -34,7 +34,6 @@ fn issue(code: &str, key: &str, reason: String, expected: &str, actual: Value) -
 }
 
 fn mismatch(field: &Value, value: &Value) -> Option<(&'static str, &'static str)> {
-    // Single selects allow either representation even with a string type hint.
     if kind(&field["kind"]) == "select" {
         if multiple(field) {
             let valid = value
@@ -90,8 +89,6 @@ fn range_issue(key: &str, value: &Value, options: &[String]) -> Option<Value> {
     Some(out)
 }
 
-/// Keep the order of required fields, unknown keys, then value issues. Scripts
-/// consume both the short reason arrays and these structured diagnostics.
 pub fn validate_payload(payload: &Value, schema: &Value) -> Value {
     validate_fields(payload, schema, false)
 }

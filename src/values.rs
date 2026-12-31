@@ -1,23 +1,12 @@
-//! Names that decide which remote record a request touches.
-//!
-//! Each type is created by one `parse` function at the place where text enters
-//! the program (the command line or an input file). Later code receives the
-//! type, so it cannot swap an endpoint for an ID or forget a check.
-//!
-//! One kind of name is taken as it is: an endpoint that the service, a
-//! snapshot or a managed directory already uses ([`Endpoint::existing`]).
 use crate::args::Choice;
 use indexmap::IndexSet;
 use serde::Serialize;
 use std::{fmt, ops::Deref};
 
-/// `.` and `..` would address a different API resource or a parent directory.
 pub(crate) fn is_dot_segment(text: &str) -> bool {
     matches!(text, "." | "..")
 }
 
-/// Comma-separated values with surrounding whitespace and empty items removed.
-/// Repeated items are kept once, in their first position.
 pub(crate) fn list(text: &str) -> impl Iterator<Item = &str> {
     text.split(',')
         .map(str::trim)
@@ -26,7 +15,6 @@ pub(crate) fn list(text: &str) -> impl Iterator<Item = &str> {
         .into_iter()
 }
 
-/// The name of an API, e.g. `posts`. One that a person typed is never blank.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
 pub(crate) struct Endpoint(String);
@@ -36,13 +24,10 @@ impl Endpoint {
         (!text.trim().is_empty()).then(|| Self(text.to_owned()))
     }
 
-    /// A name that the service, a snapshot or a managed directory already
-    /// uses. It is not judged here: if no such API exists, the service says so.
     pub fn existing(name: &str) -> Self {
         Self(name.to_owned())
     }
 
-    /// A comma-separated list as accepted by `--endpoints`.
     pub fn list(text: &str) -> Vec<Self> {
         list(text).map(|name| Self(name.to_owned())).collect()
     }
@@ -52,9 +37,6 @@ impl Endpoint {
     }
 }
 
-/// The ID of one content record. Never blank and never surrounded by
-/// whitespace: `" a"` and `"a"` would otherwise name different records in some
-/// commands and the same record in others.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize)]
 #[serde(transparent)]
 pub(crate) struct ContentId(String);
@@ -64,9 +46,6 @@ impl ContentId {
         (!text.is_empty() && text.trim() == text).then(|| Self(text.to_owned()))
     }
 
-    /// A comma-separated list as accepted by `--ids`. Empty items are skipped
-    /// and a repeated ID is kept once. `None` if an ID has whitespace around it,
-    /// including a space after a comma.
     pub fn list(text: &str) -> Option<Vec<Self>> {
         let mut ids = IndexSet::new();
         for item in text.split(',').filter(|item| !item.trim().is_empty()) {
@@ -107,7 +86,6 @@ macro_rules! text {
 }
 text!(Endpoint ContentId);
 
-/// Whether a record is visible through the Content API.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "UPPERCASE")]
 pub(crate) enum PublishStatus {
@@ -121,8 +99,6 @@ impl Choice for PublishStatus {
 }
 
 impl PublishStatus {
-    /// The spelling used in input files: `DRAFT` or `PUBLISH`. The command
-    /// line also accepts lower and mixed case.
     pub fn parse(text: &str) -> Option<Self> {
         let found = Self::CHOICES.iter().find(|(name, _)| *name == text);
         found.map(|(_, status)| *status)

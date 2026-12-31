@@ -98,7 +98,6 @@ fn spec_of_one_command_is_its_entry_in_the_full_spec() {
     let push = data(&["spec", "content", "push"]);
     assert_eq!(push["path"], "content push");
     assert_eq!(push["requiresExecute"], true);
-    // The dotted name that previews and errors report names the same command.
     assert_eq!(data(&["spec", "content.push"]), push);
     assert_eq!(data(&["spec", "content push"]), push);
 }
@@ -134,7 +133,6 @@ fn spec_of_an_unknown_command_lists_similar_names() {
         serde_json::json!(["media list", "media unused", "media upload", "media delete"])
     );
     assert_eq!(candidates(&["spec", "nonsense"]), serde_json::json!([]));
-    // A word given as a command name is never repeated in the answer.
     let result = cli(dir.path(), &["spec", "SECRET", "push", "--verbose"]);
     assert!(!String::from_utf8_lossy(&result.stderr).contains("SECRET"));
     invalid(result);

@@ -35,8 +35,6 @@ pub(crate) struct List {
     pub q: Option<String>,
     pub filters: Option<String>,
     pub fields: Option<String>,
-    /// The text of `--ids`, which the API receives as given. Its IDs are
-    /// checked when the arguments are parsed.
     pub ids: Option<String>,
     pub depth: Number,
     pub draft_key: Option<String>,
@@ -52,8 +50,8 @@ impl Arguments for List {
             endpoint(),
             page_size(),
             offset(),
-            // A leading minus indicates descending order. Avoid consuming a missing
-            // value's next option (especially --json) as a sort expression.
+            // Avoid consuming a missing value's next option (especially --json) as a sort
+            // expression.
             option(
                 "orders",
                 "FIELDS",
@@ -158,7 +156,6 @@ pub(crate) fn meta_list(reader: &Reader, args: &MetaList) -> Result<Output> {
 
 const MAX_PAGES: usize = 10_000;
 
-/// Every page of a list endpoint as one response.
 pub(crate) fn list_all(
     reader: &Reader,
     endpoint: &Endpoint,
@@ -170,7 +167,6 @@ pub(crate) fn list_all(
     })
 }
 
-/// `None` if the endpoint does not answer with a list, as an object API does.
 fn try_list_all(
     reader: &Reader,
     endpoint: &Endpoint,
@@ -271,7 +267,6 @@ pub(super) fn all_endpoints(reader: &Reader, requests: &mut Requests) -> Result<
     Ok(schema::api_endpoints(&requests.track(reader.list_apis()?)))
 }
 
-/// Splits `endpoints` into list APIs and a note for each object API.
 pub(super) fn list_apis_of(
     reader: &Reader,
     requests: &mut Requests,
@@ -299,7 +294,6 @@ impl Choice for ExportFormat {
     const CHOICES: &'static [(&'static str, Self)] = &[("json", Self::Json), ("csv", Self::Csv)];
 }
 
-/// One endpoint, or every list API of the service.
 pub(crate) enum Scope {
     One(Endpoint),
     All,

@@ -1,5 +1,3 @@
-//! Compare only endpoints whose contents are present on both sides.
-//! Relation fields have their own (schema-only) intersection.
 use super::*;
 use index::{Content, Edge, Key, Relation};
 
@@ -82,8 +80,6 @@ fn moved(from: Edge<'_>, to: Edge<'_>) -> Value {
     })
 }
 
-// Exact places form a multiset. Ignore the position in a relation list:
-// inserting one target shifts the rest, without changing their identities.
 fn surplus<'a>(items: &[Edge<'a>], other: &[Edge<'a>]) -> Vec<Edge<'a>> {
     let mut counts = HashMap::with_capacity(other.len());
     for e in other {
@@ -107,8 +103,6 @@ fn surplus<'a>(items: &[Edge<'a>], other: &[Edge<'a>]) -> Vec<Edge<'a>> {
 fn changes(before: &[Edge<'_>], after: &[Edge<'_>]) -> ReferenceChanges {
     let removed = surplus(before, after);
     let added = surplus(after, before);
-    // Pair remaining places by schema path and every custom definition
-    // along it. A different block type represents a real removal/addition.
     let mut positions = HashMap::new();
     for (i, e) in added.iter().enumerate().rev() {
         let r = e.field.relation;

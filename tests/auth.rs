@@ -1,5 +1,3 @@
-//! All invocations override the credential command, even on Windows.
-//! The POSIX fixture implements the macOS security command wire format.
 use serde_json::{Value, json};
 use std::{
     fs,
@@ -226,8 +224,6 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
             "Invalid service domain",
         ),
     ] {
-        // Syntax errors can exit before the parent has a chance to write.
-        // Only the valid stdin option needs input to test whitespace rejection.
         let input = if args == ["auth", "login", "--api-key-stdin"] {
             " \n"
         } else {

@@ -1,6 +1,5 @@
 //! Draft-07 export compatible with @mrmtsu/microcms-schema-adapter 0.1.0.
-//! Custom field references use creation timestamps in this format. Definitions
-//! may be reused, so recursion is guarded per path, never across siblings.
+//! Custom field references use creation timestamps in this format.
 use super::{Error, Result, array, fields::flag};
 use serde_json::{Value, json};
 use std::collections::HashMap;

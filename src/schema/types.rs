@@ -19,7 +19,6 @@ fn declarations() -> Arg {
 pub(crate) struct TypesGenerate {
     pub schema: Option<String>,
     out: String,
-    /// Limits what is fetched. A saved bundle is used as it is.
     endpoints: Vec<Endpoint>,
 }
 
@@ -61,8 +60,6 @@ impl Arguments for TypesSync {
     }
 }
 
-/// Writes the declarations for `schemas` to `out`. Returns the number of
-/// endpoints covered and the warnings.
 fn write(out: &str, schemas: &Value) -> Result<(usize, Vec<String>)> {
     let (code, count, warnings) = generate(schemas);
     if count == 0 {

@@ -1,6 +1,3 @@
-//! Commands that read and change content records. A preview may read from
-//! the service to check its input. Such a read never leads to a change:
-//! only `--execute` does.
 mod batch;
 mod layout;
 mod managed;
@@ -36,7 +33,6 @@ fn object_file(file: &str) -> Result<Value> {
     Ok(data)
 }
 
-// Calls updating more than one object report the most recent non-null request id.
 #[derive(Default)]
 struct Requests(Option<String>);
 impl Requests {
@@ -148,7 +144,6 @@ pub(crate) fn update(reader: &Reader, args: &Update) -> Result<Written> {
     write_record(reader, args.mode, &args.endpoint, id, &args.file)
 }
 
-/// Creates a record, or updates the record `id`.
 fn write_record(
     reader: &Reader,
     mode: WriteMode,
@@ -204,7 +199,6 @@ fn write_record(
     Ok(Written::Preview(requests.done(operation.describe(data))))
 }
 
-/// What a change to one record would do, for a preview that sends no request.
 fn preview(operation: WriteOperation, endpoint: &Endpoint, id: &ContentId) -> Value {
     json!({"dryRun":true,"operation":operation.name(),"endpoint":endpoint,"id":id})
 }

@@ -66,8 +66,6 @@ fn collect(
                     record(url);
                 }
             }
-            // Punctuation in filenames or adjacent Japanese text can make
-            // the URL token ambiguous. Exact known substrings still count.
             if s.contains("://") {
                 for url in known {
                     if s.contains(url) {
@@ -180,7 +178,6 @@ const MAX_EXAMPLES: Range = Range {
 };
 
 pub(crate) struct MediaUnused {
-    /// The names in `--endpoints`. A name given twice is scanned twice.
     endpoints: Vec<String>,
     max_examples: Number,
 }

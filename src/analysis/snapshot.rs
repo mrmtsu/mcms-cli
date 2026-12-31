@@ -50,7 +50,6 @@ fn copy_field(
             dest[key] = json!([]);
         }
         let kept = dest[key].as_array_mut().unwrap();
-        // Preserve even non-matching items so concrete paths remain stable.
         kept.resize(children.len(), Value::Null);
         for (item, slot) in children.iter().zip(kept) {
             copy(item, slot);
@@ -152,8 +151,6 @@ pub(crate) fn snapshot(reader: &Reader, args: &Snapshot) -> Result<Output> {
     Ok(Output::with_id(response, report.request_id))
 }
 
-// Validate the entire scope before making any result available. In
-// particular a failed capture cannot be interpreted as zero records.
 pub(super) fn parse(mut raw: Value, path: &str) -> Result<Dataset> {
     let invalid = |problem: &str| {
         Error::invalid(format!(

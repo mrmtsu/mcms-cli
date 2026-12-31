@@ -1,6 +1,4 @@
 #!/bin/sh
-# A narrow fake for the macOS generic-password protocol. Store only presence
-# markers. Keep test keys out of argv, stderr and files.
 set -eu
 : "${FAKE_STORE:?}" "${FAKE_KEY:?}" "${FAKE_QUOTED:?}"
 if [ -n "${MICROCMS_API_KEY:-}" ]; then exit 52; fi

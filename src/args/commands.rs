@@ -1,5 +1,3 @@
-//! The clap command tree, built from the table of commands. It drives
-//! parsing, help, shell completion and `microcms spec`.
 use super::{
     define::{Range, flag, number, option},
     operation::{GROUPS, Operation},
@@ -66,7 +64,6 @@ pub(super) fn cli() -> Command {
     })
 }
 
-/// Adds `operation` below `parent`, creating the command groups on its path.
 fn insert(parent: Command, prefix: &str, words: &[&'static str], operation: Operation) -> Command {
     let (word, rest) = words.split_first().expect("a path has a word");
     if rest.is_empty() {
@@ -83,8 +80,6 @@ fn insert(parent: Command, prefix: &str, words: &[&'static str], operation: Oper
         parent.subcommand(group(word, about))
     };
     parent.mut_subcommand(word, |child| {
-        // A command with its own arguments can also have subcommands
-        // (`content snapshot diff`); those do not need the parent's arguments.
         let child = if child.is_subcommand_required_set() {
             child
         } else {
@@ -98,7 +93,6 @@ fn leaf(name: &'static str, operation: Operation) -> Command {
     let definition = operation.definition();
     let mut command = Command::new(name).about(operation.about());
     if operation.write().is_some() {
-        // All remote changes share the same explicit opt-in.
         command = command.args([
             flag("dry-run", "Preview without writing to microCMS (default)")
                 .conflicts_with("execute"),

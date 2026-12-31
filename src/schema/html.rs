@@ -1,5 +1,3 @@
-//! Standalone, offline browser view. Only the bundled UI translations enter
-//! the script. All schema and command-line data stays in escaped HTML.
 use super::{
     array,
     diagram::{outside, text},
@@ -175,8 +173,6 @@ fn network(relations: &[Value], node: &impl Fn(&str) -> String) -> String {
 
 fn relation_list(relations: &[Value], node: &impl Fn(&str) -> String) -> String {
     let mut out = String::new();
-    // Traversal emits links grouped by source in endpoint order. Use the same
-    // index here and in both SVGs so search and hover highlight the right path.
     let mut index = 0;
     for links in relations.chunk_by(|a, b| a["from"] == b["from"]) {
         let from = text(&links[0]["from"]);

@@ -1,5 +1,3 @@
-//! Listing, uploading and deleting media files. Finding unused media is
-//! part of the content analysis.
 use crate::{
     Error, Output, Result, Written,
     args::{

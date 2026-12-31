@@ -1,6 +1,3 @@
-//! Imports and bulk operations validate the full input before any mutation.
-//! Partial results include the completed prefix, never a recommendation to replay it.
-
 use super::{Requests, nonempty};
 use crate::{
     Error, Output, Result, Written,
@@ -17,7 +14,6 @@ use clap::Arg;
 use serde_json::{Value, json};
 use std::{collections::HashMap, thread::sleep, time::Duration};
 
-/// What `content import` and `content bulk` have in common.
 struct Batch<'a> {
     output: &'a OutputOptions,
     operation: WriteOperation,
@@ -34,7 +30,6 @@ impl<'a> Batch<'a> {
         }
     }
 
-    /// Ends the command with a report that also says how risky the change is.
     fn done(self, data: Value) -> Written {
         let output = self.requests.done(self.operation.describe(data));
         match self.mode {
@@ -290,7 +285,6 @@ pub(crate) fn import(reader: &Reader, output: &OutputOptions, args: &Import) -> 
     Ok(batch.done(data))
 }
 
-/// One entry of a bulk file as written. Its names are checked by `Change::new`.
 #[derive(serde::Deserialize)]
 #[serde(tag = "action", rename_all = "lowercase", deny_unknown_fields)]
 enum Entry {
@@ -314,7 +308,6 @@ enum Entry {
     },
 }
 
-/// A bulk entry whose endpoint, ID and status have been checked.
 #[derive(Debug, serde::Serialize)]
 #[serde(tag = "action", rename_all = "lowercase")]
 enum Change {
@@ -339,7 +332,6 @@ enum Change {
 }
 
 impl Change {
-    /// Reports every problem of one entry under `path`, in field order.
     fn new(entry: Entry, path: &str, issues: &mut Vec<Value>) -> Option<Self> {
         let known = issues.len();
         let mut issue = |field: &str, message: &str| {
