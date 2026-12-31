@@ -83,6 +83,7 @@ microcms content update blogs post-1 --file patch.json --dry-run --json
 | 目的 | 使い方 |
 | --- | --- |
 | API 間の関係を図にする | `microcms schema pull --out schema.json --json` の後に `microcms schema diagram --schema schema.json --format html --out graph.html --json` |
+| コンテンツが 1 件もない API のスキーマを変える | `microcms api schema export blogs --out blogs.json --json` で保存し、編集してから `microcms api update blogs --file blogs.json --dry-run --json`。ファイルにないフィールドは削除されます。0.13.0 にはなく、次のリリースから使えます |
 | 保存したスキーマから TypeScript の型を作る | `microcms types generate --schema schema.json --out types.d.ts --json` |
 | 追加の API 呼び出しなしで参照を調べる | `microcms content snapshot --out snapshot.json --json` の後に `microcms content graph --snapshot snapshot.json --json` |
 | 要確認のコンテンツやメディアを探す | `microcms content doctor --json` と `microcms media unused --json` |

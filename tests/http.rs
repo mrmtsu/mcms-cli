@@ -493,6 +493,99 @@ fn read_retry_and_retry_after_diagnostics() {
     assert_eq!(timed_out.json["error"]["safeToRepeat"], true);
 }
 
+const UPDATE: &[&str] = &["api", "update", "notes", "--file", "api.json"];
+const APIS: Reply =
+    Reply::InvalidBody(r#"{"apis":[{"name":"Old notes","endpoint":"notes","type":"list"}]}"#);
+const SAME_APIS: Reply =
+    Reply::InvalidBody(r#"{"apis":[{"name":"Notes","endpoint":"notes","type":"list"}]}"#);
+const EMPTY: Reply = Reply::InvalidBody(r#"{"contents":[],"totalCount":0,"offset":0,"limit":1}"#);
+const DRAFT: Reply = Reply::InvalidBody(
+    r#"{"contents":[{"id":"a","status":["DRAFT"]}],"totalCount":1,"offset":0,"limit":1}"#,
+);
+
+#[test]
+fn api_update_previews_the_change_and_sends_the_whole_definition_once() {
+    let out = run(UPDATE, &[OK, APIS, EMPTY], 0);
+    let paths: Vec<_> = out.requests.iter().map(|r| r.path.as_str()).collect();
+    assert_eq!(
+        paths,
+        [
+            "/api/v1/apis/notes",
+            "/api/v1/apis",
+            "/api/v1/contents/notes?limit=1"
+        ]
+    );
+    let data = &out.json["data"];
+    assert_eq!(data["dryRun"], true);
+    assert_eq!(data["contentCheck"], "empty");
+    assert_eq!(data["hasChanges"], true);
+    assert_eq!(
+        data["changes"]["settings"],
+        json!([{"key":"name","before":"Old notes","after":"Notes"}])
+    );
+    assert_eq!(data["payload"].to_string(), SCHEMA);
+
+    let mut rename = UPDATE.to_vec();
+    rename.extend(["--new-endpoint", "memos"]);
+    let out = execute(&rename, &[OK, APIS, EMPTY, OK], 0);
+    let sent = &out.requests[3];
+    assert_eq!(
+        (sent.role, sent.method.as_str(), sent.path.as_str()),
+        ("management", "PUT", "/api/v1/apis/notes")
+    );
+    let body: Value = serde_json::from_slice(&sent.body).unwrap();
+    assert_eq!(body["endpoint"], "memos");
+    assert_eq!(body["customFields"], json!([]));
+    let data = &out.json["data"];
+    assert_eq!(data["updated"], true);
+    assert_eq!(data["endpoint"], "memos");
+    assert_eq!(data["previous"]["endpoint"], "notes");
+    assert_eq!(data["previous"]["name"], "Old notes");
+}
+
+#[test]
+fn api_update_stops_before_a_change_that_is_refused_or_not_needed() {
+    let out = execute(UPDATE, &[OK, SAME_APIS, EMPTY], 0);
+    assert_eq!(out.json["data"]["updated"], false);
+
+    let out = execute(UPDATE, &[OK, APIS, DRAFT], 2);
+    assert_eq!(out.json["error"]["outcome"], "not-started");
+    assert_eq!(
+        out.json["error"]["details"]["changes"]["settings"][0]["key"],
+        "name"
+    );
+
+    // The key may lack the permission to list content. microCMS then decides.
+    let out = run(UPDATE, &[OK, APIS, Reply::Status(403)], 0);
+    assert_eq!(out.json["data"]["contentCheck"], "unknown");
+
+    // An API that the list does not name has no known type to compare with.
+    execute(UPDATE, &[OK, Reply::InvalidBody(r#"{"apis":[]}"#)], 2);
+}
+
+#[test]
+fn a_failed_api_update_explains_itself_and_keeps_the_previous_definition() {
+    for reply in [Reply::Drop, Reply::Status(500), Reply::InvalidBody("ok")] {
+        let exit = if matches!(reply, Reply::InvalidBody(_)) {
+            1
+        } else {
+            5
+        };
+        let out = execute(UPDATE, &[OK, APIS, EMPTY, reply], exit);
+        let error = &out.json["error"];
+        assert_eq!(error["outcome"], "unknown");
+        assert_eq!(error["safeToRepeat"], false);
+        assert_eq!(error["details"]["previous"]["name"], "Old notes");
+    }
+    for (status, exit) in [(400, 1), (403, 4), (409, 6)] {
+        let out = execute(UPDATE, &[OK, APIS, EMPTY, Reply::Status(status)], exit);
+        let error = &out.json["error"];
+        assert_eq!(error["outcome"], "failed");
+        assert_eq!(error["details"]["message"], "denied");
+        assert_eq!(error["details"].get("previous"), None);
+    }
+}
+
 #[test]
 fn ambiguous_commits_are_never_automatically_replayed() {
     for (reply, exit) in [

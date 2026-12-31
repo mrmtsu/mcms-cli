@@ -7,6 +7,7 @@ mod fields;
 mod graph;
 mod html;
 mod types;
+mod update;
 mod validation;
 
 use crate::{
@@ -102,6 +103,7 @@ pub(crate) fn create(remote: &PreviewOrWrite, args: &Create) -> Result<Written> 
     let operation = WriteOperation::ApiCreate;
     let file = &args.file;
     let payload = create::payload(
+        "create",
         read_json(file)?,
         args.name.as_deref(),
         args.endpoint.as_deref(),
@@ -115,6 +117,115 @@ pub(crate) fn create(remote: &PreviewOrWrite, args: &Create) -> Result<Written> 
         "dryRun":true,"operation":operation.name(),"file":file,"payload":payload,"allowAdditionalCharge":allow
     });
     Ok(Written::Preview(Output::new(operation.describe(data))))
+}
+
+pub(crate) struct Update {
+    pub mode: WriteMode,
+    endpoint: Endpoint,
+    file: String,
+    name: Option<String>,
+    /// Text for the same reason as `Create::endpoint`.
+    new_endpoint: Option<String>,
+}
+
+impl Arguments for Update {
+    const EXAMPLE: Option<&'static str> =
+        Some("microcms api update blogs --file blogs-api-schema.json --dry-run --json");
+
+    fn define() -> Vec<Arg> {
+        vec![
+            endpoint(),
+            file(
+                "file",
+                "Read the complete new schema from this file. Fields left out are deleted",
+            )
+            .required(true),
+            option("name", "NAME", "Change the API name"),
+            option("new-endpoint", "ENDPOINT", "Rename the API endpoint"),
+        ]
+    }
+
+    fn parse(m: &Matches) -> Result<Self> {
+        Ok(Self {
+            mode: m.write_mode(),
+            endpoint: m.endpoint(),
+            file: m.required("file"),
+            name: m.text("name"),
+            new_endpoint: m.text("new-endpoint"),
+        })
+    }
+}
+
+/// Whether the API is known to hold content. microCMS refuses to update an API
+/// that holds any, drafts included. The answer needs a permission that the
+/// update itself does not need, so without it the check is left to microCMS.
+fn has_content(reader: &Reader, endpoint: &Endpoint) -> Result<Option<bool>> {
+    match reader.list_content_meta(endpoint, &json!({"limit":1})) {
+        // An object API answers with its one record instead of a list.
+        Ok(found) if found.data["id"].is_string() => Ok(Some(true)),
+        Ok(found) => Ok(found.data["contents"]
+            .as_array()
+            .map(|contents| !contents.is_empty())),
+        Err(err) if err.retryable() => Err(err),
+        Err(_) => Ok(None),
+    }
+}
+
+pub(crate) fn update(reader: &Reader, args: &Update) -> Result<Written> {
+    let operation = WriteOperation::ApiUpdate;
+    let endpoint = &args.endpoint;
+    let data = read_json(&args.file)?;
+    let schema = reader.get_api_info(endpoint)?;
+    let apis = reader.list_apis()?;
+    let settings = api_items(&apis.data)
+        .iter()
+        .find(|item| endpoint_name(item) == Some(endpoint.as_str()))
+        .unwrap_or(&Value::Null);
+    let plan = update::plan(
+        data,
+        endpoint,
+        args.name.as_deref(),
+        args.new_endpoint.as_deref(),
+        settings,
+        &schema.data,
+    )?;
+    let content = has_content(reader, endpoint)?;
+    if content == Some(true) {
+        return Err(Error::invalid(format!(
+            "\"{endpoint}\" has content. microCMS can update only an API without any content, including drafts. Change this API in the admin console, or create a new one."
+        ))
+        .always(json!({"changes":plan.changes})));
+    }
+    if let WriteMode::Execute(proof) = args.mode {
+        if !plan.has_changes {
+            return Ok(Written::Done(Output::with_id(
+                json!({"endpoint":endpoint,"updated":false,"changes":plan.changes}),
+                schema.request_id,
+            )));
+        }
+        let previous = plan.previous;
+        let response = reader
+            .writer(proof)
+            .update_api(endpoint, &plan.payload)
+            .map_err(|err| err.show_details().with_previous(&previous))?;
+        return Ok(Written::Done(Output::with_id(
+            json!({
+                "endpoint":plan.payload["endpoint"],"updated":true,"changes":plan.changes,
+                "previous":previous,"api":response.data
+            }),
+            response.request_id,
+        )));
+    }
+    let data = json!({
+        "dryRun":true,"operation":operation.name(),"endpoint":endpoint,"file":args.file,
+        "hasChanges":plan.has_changes,"changes":plan.changes,
+        "contentCheck":if content.is_some() { "empty" } else { "unknown" },
+        "payload":plan.payload
+    });
+    Ok(Written::Preview(Output::with_id(
+        operation.describe(data),
+        schema.request_id,
+    )))
 }
 
 pub(crate) struct Export {
@@ -197,15 +308,21 @@ fn endpoint_name(item: &Value) -> Option<&str> {
         .find_map(|k| string(&item[k]))
 }
 
+/// The APIs in a response to the list request.
+fn api_items(data: &Value) -> &[Value] {
+    data.as_array()
+        .or_else(|| {
+            ["contents", "apis", "items"]
+                .iter()
+                .find_map(|k| data[k].as_array())
+        })
+        .map_or(&[], Vec::as_slice)
+}
+
 pub fn api_entries(data: &Value) -> Vec<Value> {
-    let items = data.as_array().or_else(|| {
-        ["contents", "apis", "items"]
-            .iter()
-            .find_map(|k| data[k].as_array())
-    });
     // Keep insertion order for distinct names that compare equal in the locale.
     let mut by_id = IndexMap::new();
-    for item in items.into_iter().flatten() {
+    for item in api_items(data) {
         let Some(endpoint) = endpoint_name(item) else {
             continue;
         };

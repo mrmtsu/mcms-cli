@@ -44,6 +44,7 @@
   "management-api/post-apis": "POST /api/v1/apis",
   "management-api/post-media": "POST /api/v1/media",
   "management-api/post-roles": "POST /api/v1/roles",
+  "management-api/put-apis": "PUT /api/v1/apis/{endpoint}",
   "management-api/put-contents-reservation": "PUT /api/v1/contents/{endpoint}/{content_id}/reservation",
   "manual/ai-review": "AIレビュー",
   "manual/amazon-s3-integration": "Amazon S3連携",

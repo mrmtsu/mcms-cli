@@ -129,6 +129,47 @@
     ]
   },
   {
+    "id": "api-update",
+    "title": "Update an API Schema Safely",
+    "summary": "Change the fields, name or endpoint of an existing API that has no content, with dry-run first.",
+    "aliases": [
+      "update-api",
+      "edit-api",
+      "api-schema-update",
+      "schema-update",
+      "rename-endpoint"
+    ],
+    "steps": [
+      {
+        "title": "Read the restrictions of the update",
+        "command": "microcms docs get management-api/put-apis --json",
+        "note": "microCMS updates only an API without any content, including drafts. The type cannot be changed."
+      },
+      {
+        "title": "Export the current schema",
+        "command": "microcms api schema export <endpoint> --out <endpoint>-api-schema.json --json",
+        "note": "Edit this file and keep everything that should stay. The update replaces the whole definition: a field that the file leaves out is deleted."
+      },
+      {
+        "title": "Dry-run the update",
+        "command": "microcms api update <endpoint> --file <endpoint>-api-schema.json --dry-run --json",
+        "operation": "api.update",
+        "note": "Review changes.apiFields.removed and changes.customFields.removed. Add --name to change the name and --new-endpoint to rename the endpoint."
+      },
+      {
+        "title": "Update the API",
+        "command": "microcms api update <endpoint> --file <endpoint>-api-schema.json --execute --json",
+        "operation": "api.update",
+        "note": "Keep data.previous. Saved to a file, it is the input that restores the old definition."
+      },
+      {
+        "title": "Verify the resulting schema",
+        "command": "microcms api schema inspect <endpoint> --json",
+        "note": "After a rename use the new endpoint. If the update timed out, check here first whether it landed. error.details.previous then holds the old definition."
+      }
+    ]
+  },
+  {
     "id": "content-create",
     "title": "Create Content Safely",
     "summary": "Validate payload and create a new content item with dry-run first.",

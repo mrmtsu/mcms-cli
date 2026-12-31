@@ -134,6 +134,10 @@ fn dispatch(invocation: Invocation, output: &OutputOptions) -> Result<Output> {
             let remote = preview_or_write(args.mode)?;
             Ok(schema::create(&remote, &args)?.finish(remote.target()))
         }
+        Command::ApiUpdate(args) => {
+            let reader = online()?;
+            Ok(schema::update(&reader, &args)?.finish(reader.target()))
+        }
         Command::ContentList(args) => content::list(&online()?, output, &args),
         Command::ContentGet(args) => content::get(&online()?, &args),
         Command::ContentDiff(args) => content::diff(&online()?, output, &args),

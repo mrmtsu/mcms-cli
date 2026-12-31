@@ -2,6 +2,10 @@
 
 [日本語](CHANGELOG.ja.md) · [0.12.0 and earlier](https://github.com/mrmtsu/mcms-cli/blob/e731cb05217e9088a27fa0724c2b1ec0b4bb80d2/CHANGELOG.md#0120---2026-12-16)
 
+## Unreleased
+
+- `api update` changes the fields, name or endpoint of an existing API through the update request that microCMS added to its Management API on 2026-12-23. microCMS accepts it only for an API without any content, including drafts, and cannot change the type. The file replaces the whole definition, so a field that it leaves out is deleted. The preview lists what would be added, removed and changed. The command stops if the file leaves out `customFields` while the API has some, or if it names another endpoint. The API key needs the permission to edit APIs, plus the permission to read API information for the comparison. See `task guide api-update`.
+
 ## 0.13.0
 
 Version 0.13 replaces the npm package with a native executable and is a breaking change. Keep your previous installation and working files until you have checked your scripts. See [setup](README.md) and [distribution](distribution/README.md).

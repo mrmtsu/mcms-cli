@@ -7,7 +7,7 @@ $ microcms --help
 1>
 1> Commands:
 1>   auth        Manage credentials and profiles
-1>   api         Inspect or create APIs
+1>   api         Inspect, create or update APIs
 1>   content     Read, edit, synchronize and analyze content
 1>   media       Inspect, upload and remove media
 1>   member      Inspect service members
@@ -245,7 +245,7 @@ $ microcms auth profile remove --help
 1>       --verbose                  Include diagnostic details
 
 $ microcms api --help
-1> Inspect or create APIs
+1> Inspect, create or update APIs
 1>
 1> Usage: microcms api [OPTIONS] <COMMAND>
 1>
@@ -254,6 +254,7 @@ $ microcms api --help
 1>   info    Inspect one API
 1>   schema  Inspect or export an API schema
 1>   create  Create an API from a schema file
+1>   update  Replace the schema of an API that has no content
 1>   help    Print this message or the help of the given subcommand(s)
 1>
 1> Options:
@@ -422,6 +423,38 @@ $ microcms api create --help
 1>
 1> Example
 1>   microcms api create --file schema.json --dry-run --json
+
+$ microcms api update --help
+1> Replace the schema of an API that has no content
+1>
+1> Usage: microcms api update [OPTIONS] --file <FILE> <endpoint>
+1>
+1> Arguments:
+1>   <endpoint>  API endpoint
+1>
+1> Options:
+1>       --dry-run                  Preview without writing to microCMS (default)
+1>       --execute                  Apply the change to microCMS after reviewing the preview
+1>       --file <FILE>              Read the complete new schema from this file. Fields left out are deleted
+1>       --name <NAME>              Change the API name
+1>       --new-endpoint <ENDPOINT>  Rename the API endpoint
+1>   -h, --help                     Print help
+1>
+1> Global options:
+1>       --json                     Emit a JSON envelope for success or failure
+1>       --plain                    Print tab-separated values (TSV)
+1>       --table                    Print a table
+1>       --select <FIELDS>          Select fields for --plain or --table, e.g. id,title,author.name
+1>       --profile <NAME>           Use this configuration profile
+1>       --service-domain <DOMAIN>  Use this microCMS service domain
+1>       --api-key-stdin            Read the API key from standard input
+1>       --timeout <N>              Request timeout in milliseconds (1-120000) [default: 10000]
+1>       --retry <N>                Maximum retries for read requests (0-10) [default: 2]
+1>       --retry-max-delay <N>      Maximum retry delay in milliseconds (100-120000) [default: 10000]
+1>       --verbose                  Include diagnostic details
+1>
+1> Example
+1>   microcms api update blogs --file blogs-api-schema.json --dry-run --json
 
 $ microcms content --help
 1> Read, edit, synchronize and analyze content

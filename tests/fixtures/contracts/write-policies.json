@@ -4,6 +4,11 @@
     "riskLevel": "high",
     "reason": "Creates an API and may incur additional charges when --allow-additional-charge is used."
   },
+  "api.update": {
+    "requiresConfirmation": true,
+    "riskLevel": "high",
+    "reason": "Replaces the whole API definition. Fields and custom fields that the file leaves out are deleted."
+  },
   "content.create": {
     "requiresConfirmation": false,
     "riskLevel": "low"

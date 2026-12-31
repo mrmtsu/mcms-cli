@@ -1,6 +1,6 @@
 ---
 name: mcms-cli
-description: Safely automate microCMS (Japanese headless CMS) operations in AI/CI workflows. Use when you need API creation, schema-first content CRUD, bulk/import with dry-run validation, status/created-by changes, and machine-readable branching via `microcms ... --json`.
+description: Safely automate microCMS (Japanese headless CMS) operations in AI/CI workflows. Use when you need API creation, API schema updates, schema-first content CRUD, bulk/import with dry-run validation, status/created-by changes, and machine-readable branching via `microcms ... --json`.
 metadata:
   generatedBy: src/bin/generate-skill.rs
   sources:
@@ -152,6 +152,31 @@ Requires confirmation: `yes`
 3. `microcms api schema inspect <endpoint> --json`
    Risk: `low`, confirmation: `no`
    Note: If creation timed out, check here first whether the API was created before retrying.
+
+### `api-update` - Update an API Schema Safely
+
+Change the fields, name or endpoint of an existing API that has no content, with dry-run first.
+
+Risk: `high`
+Requires confirmation: `yes`
+
+1. `microcms docs get management-api/put-apis --json`
+   Risk: `low`, confirmation: `no`
+   Note: microCMS updates only an API without any content, including drafts. The type cannot be changed.
+2. `microcms api schema export <endpoint> --out <endpoint>-api-schema.json --json`
+   Risk: `low`, confirmation: `no`
+   Note: Edit this file and keep everything that should stay. The update replaces the whole definition: a field that the file leaves out is deleted.
+3. `microcms api update <endpoint> --file <endpoint>-api-schema.json --dry-run --json`
+   Risk: `high`, confirmation: `yes`
+   Reason: Replaces the whole API definition. Fields and custom fields that the file leaves out are deleted.
+   Note: Review changes.apiFields.removed and changes.customFields.removed. Add --name to change the name and --new-endpoint to rename the endpoint.
+4. `microcms api update <endpoint> --file <endpoint>-api-schema.json --execute --json`
+   Risk: `high`, confirmation: `yes`
+   Reason: Replaces the whole API definition. Fields and custom fields that the file leaves out are deleted.
+   Note: Keep data.previous. Saved to a file, it is the input that restores the old definition.
+5. `microcms api schema inspect <endpoint> --json`
+   Risk: `low`, confirmation: `no`
+   Note: After a rename use the new endpoint. If the update timed out, check here first whether it landed. error.details.previous then holds the old definition.
 
 ### `content-create` - Create Content Safely
 

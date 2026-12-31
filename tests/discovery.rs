@@ -48,13 +48,13 @@ fn spec_covers_every_operation_and_matches_live_help() {
     assert_eq!(spec["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(spec["jsonContractVersion"], 1);
     let commands = spec["commands"].as_array().unwrap();
-    assert_eq!(commands.len(), 58);
+    assert_eq!(commands.len(), 59);
     assert_eq!(
         commands
             .iter()
             .filter(|c| c["requiresExecute"] == true)
             .count(),
-        11
+        12
     );
     for cmd in commands {
         let path = cmd["path"].as_str().unwrap();
