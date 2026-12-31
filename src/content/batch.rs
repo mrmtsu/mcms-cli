@@ -1,4 +1,4 @@
-use super::{Requests, nonempty};
+use super::{LastRequestId, nonempty};
 use crate::{
     Error, Output, Result, Written,
     args::{
@@ -21,7 +21,7 @@ struct Batch<'a> {
     file: &'a str,
     interval: u64,
     strict: bool,
-    requests: Requests,
+    requests: LastRequestId,
 }
 impl<'a> Batch<'a> {
     fn progress(&self, line: impl std::fmt::Display) {
@@ -213,7 +213,7 @@ pub(crate) fn import(reader: &Reader, output: &OutputOptions, args: &Import) -> 
         file: &args.file,
         interval: args.interval.get()?.unwrap_or(0),
         strict: args.strict,
-        requests: Requests::default(),
+        requests: LastRequestId::default(),
     };
     let items = import_items(read_json(batch.file)?)?;
     let total = items.len();
@@ -522,7 +522,7 @@ pub(crate) fn bulk(reader: &Reader, output: &OutputOptions, args: &Bulk) -> Resu
         file: &args.file,
         interval: args.interval.get()?.unwrap_or(0),
         strict: args.strict,
-        requests: Requests::default(),
+        requests: LastRequestId::default(),
     };
     let ops = operations(read_json(batch.file)?)?;
     let total = ops.len();

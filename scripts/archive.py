@@ -68,6 +68,10 @@ def resources(target, source):
     return files
 
 
+LC_UUID = 0x1B
+LC_CODE_SIGNATURE = 0x1D
+
+
 def macho_differences(first, second):
     """Classify a mismatch without patching the executable or accepting a partial digest."""
     if len(first) != len(second) or first[:4] != bytes.fromhex('cffaedfe'):
@@ -76,9 +80,9 @@ def macho_differences(first, second):
     spans = []
     for _ in range(struct.unpack_from('<I', first, 16)[0]):
         cmd, size = struct.unpack_from('<II', first, offset)
-        if cmd == 0x1B and size == 24:
+        if cmd == LC_UUID and size == 24:
             spans.append((offset+8, offset+size))
-        if cmd == 0x1D and size == 16:
+        if cmd == LC_CODE_SIGNATURE and size == 16:
             start, length = struct.unpack_from('<II', first, offset+8)
             spans.append((start, start+length))
         offset += size

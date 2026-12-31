@@ -1,7 +1,7 @@
 use serde_json::{Value, json};
 use std::{
     fs,
-    io::Write,
+    io::{ErrorKind, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
 };
@@ -72,12 +72,14 @@ fn invoke(cmd: &mut Command, input: &str, code: i32) -> Value {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(input.as_bytes())
-        .unwrap();
+    let written = child.stdin.take().unwrap().write_all(input.as_bytes());
+    if let Err(error) = written {
+        assert_eq!(
+            error.kind(),
+            ErrorKind::BrokenPipe,
+            "The CLI may exit before it reads stdin"
+        );
+    }
     let output = child.wait_with_output().unwrap();
     for channel in [&output.stdout, &output.stderr] {
         assert!(!String::from_utf8_lossy(channel).contains("dummy-"));
@@ -224,12 +226,7 @@ fn rejects_empty_stdin_prompt_without_tty_and_bad_config() {
             "Invalid service domain",
         ),
     ] {
-        let input = if args == ["auth", "login", "--api-key-stdin"] {
-            " \n"
-        } else {
-            ""
-        };
-        let error = invoke(&mut home.cli(&args), input, 2);
+        let error = invoke(&mut home.cli(&args), " \n", 2);
         assert!(
             error["message"].as_str().unwrap().contains(message),
             "{error}"

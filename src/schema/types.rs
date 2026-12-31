@@ -1,6 +1,6 @@
 use super::{
     Bundle, Error, Output, Purpose, Result, Source,
-    fields::{allowed, fields, flag, hint, kind, multiple, string},
+    fields::{allowed, fields, hint, is_true_or_one, kind, multiple, string},
     normalize_schemas, read_json, save, save_json,
 };
 use crate::{
@@ -197,7 +197,11 @@ fn generate(input: &Value) -> (String, usize, Vec<String>) {
             if let Some(id) = string(&field["fieldId"])
                 && seen.insert(id)
             {
-                let optional = if flag(&field["required"]) { "" } else { "?" };
+                let optional = if is_true_or_one(&field["required"]) {
+                    ""
+                } else {
+                    "?"
+                };
                 writeln!(
                     code,
                     "  {}{optional}: {};",

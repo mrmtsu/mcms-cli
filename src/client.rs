@@ -107,7 +107,8 @@ fn retry_after(value: &str) -> Option<u64> {
     Some((time - jiff::Timestamp::now().as_millisecond()).max(0) as u64)
 }
 fn retry_delay(attempt: u64, retry_after: Option<u64>, jitter: u64, max: u64) -> u64 {
-    let doublings = attempt.saturating_sub(1).min(32);
+    const MAX_DOUBLINGS: u64 = 32;
+    let doublings = attempt.saturating_sub(1).min(MAX_DOUBLINGS);
     retry_after
         .unwrap_or((250_u64 << doublings).saturating_add(jitter))
         .min(max)

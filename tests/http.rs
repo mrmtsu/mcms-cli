@@ -98,11 +98,17 @@ enum Reply {
 }
 
 impl Reply {
-    fn send(self, mut stream: TcpStream, req: &Request, redirect: &str, held: &mut Vec<TcpStream>) {
+    fn send(
+        self,
+        mut stream: TcpStream,
+        req: &Request,
+        redirect: &str,
+        timed_out: &mut Vec<TcpStream>,
+    ) {
         let (status, extra, body) = match self {
             Self::Drop => return,
             Self::Timeout => {
-                held.push(stream);
+                timed_out.push(stream);
                 return;
             }
             Self::Truncate => {
@@ -185,7 +191,7 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
     let mut requests = vec![];
     let output = thread::scope(|scope| {
         scope.spawn(|| {
-            let mut held = vec![];
+            let mut timed_out = vec![];
             while !finished.load(Ordering::Acquire) {
                 for (role, listener) in sockets {
                     if let Ok((stream, _)) = listener.accept() {
@@ -194,7 +200,7 @@ fn run(args: &[&str], replies: &[Reply], exit: i32) -> Run {
                             .get(requests.len())
                             .copied()
                             .unwrap_or(Reply::Status(500));
-                        reply.send(stream, &request, &origin(&sink), &mut held);
+                        reply.send(stream, &request, &origin(&sink), &mut timed_out);
                         requests.push(request);
                     }
                 }

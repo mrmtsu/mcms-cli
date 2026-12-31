@@ -1,5 +1,5 @@
 use super::{
-    fields::{allowed, fields, flag, hint, kind, string},
+    fields::{allowed, fields, hint, is_true_or_one, kind, string},
     normalize_schemas,
 };
 use indexmap::IndexMap;
@@ -18,7 +18,7 @@ fn comparable(api: &Value) -> IndexMap<&str, Value> {
             id,
             json!({
                 "fieldId":id,"kind":(!kind.is_empty()).then_some(kind),
-                "required":flag(&field["required"]),"allowedValues":values
+                "required":is_true_or_one(&field["required"]),"allowedValues":values
             }),
         );
     }

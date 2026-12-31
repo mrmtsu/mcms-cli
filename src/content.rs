@@ -34,8 +34,8 @@ fn object_file(file: &str) -> Result<Value> {
 }
 
 #[derive(Default)]
-struct Requests(Option<String>);
-impl Requests {
+struct LastRequestId(Option<String>);
+impl LastRequestId {
     fn track(&mut self, output: Output) -> Value {
         if output.request_id.is_some() {
             self.0 = output.request_id;
@@ -158,7 +158,7 @@ fn write_record(
     let payload = object_file(file)?;
     // Schema discovery is best effort for normal writes and single-record previews,
     // so content-only credentials keep working without Management API permissions.
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let info = reader
         .get_api_info(endpoint)
         .map(|output| requests.track(output))

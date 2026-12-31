@@ -17,7 +17,7 @@ import tomllib
 ROOT = Path(__file__).resolve().parents[1]
 INDEX = ROOT / "THIRD_PARTY.md"
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
-POLICY = {
+REVIEWED_LICENSES = {
     "MIT": "MIT",
     "MIT/Apache-2.0": "MIT",
     "MIT OR Apache-2.0": "MIT",
@@ -57,7 +57,7 @@ def packages():
     for package in metadata["packages"]:
         if package["id"] == metadata["resolve"]["root"]:
             continue
-        if package["source"] != REGISTRY or package["license"] not in POLICY:
+        if package["source"] != REGISTRY or package["license"] not in REVIEWED_LICENSES:
             raise SystemExit(f"Review source and license for {package['name']} ({package['license']})")
         result[package["name"], package["version"]] = package
     if set(result) != {(p["name"], p["version"]) for p in source}:
@@ -121,7 +121,7 @@ def inventory(all_packages):
         name, version = key
         declaration = package["license"]
         lines.append(f"| [{name}](https://crates.io/crates/{name}/{version}) | {version} "
-                     f"| {declaration} | {POLICY[declaration]} |")
+                     f"| {declaration} | {REVIEWED_LICENSES[declaration]} |")
         files = list(crate_files(key, package))
         if not any(len(data.strip()) > 300 for _, data in files):
             raise SystemExit(f"No license text for {name} {version}")

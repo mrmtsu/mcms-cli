@@ -1,4 +1,4 @@
-use super::fields::{allowed, fields, flag, kind, multiple, value_type};
+use super::fields::{allowed, fields, is_true_or_one, kind, multiple, value_type};
 use serde_json::{Value, json};
 use std::collections::HashMap;
 
@@ -108,7 +108,7 @@ pub(crate) fn validate_fields(payload: &Value, schema: &Value, partial: bool) ->
             continue;
         };
         known.insert(key, field);
-        if !partial && flag(&field["required"]) && !object.contains_key(key) {
+        if !partial && is_true_or_one(&field["required"]) && !object.contains_key(key) {
             issues.push(issue(
                 "REQUIRED_FIELD_MISSING",
                 key,

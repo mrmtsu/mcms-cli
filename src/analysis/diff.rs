@@ -80,7 +80,7 @@ fn moved(from: Edge<'_>, to: Edge<'_>) -> Value {
     })
 }
 
-fn surplus<'a>(items: &[Edge<'a>], other: &[Edge<'a>]) -> Vec<Edge<'a>> {
+fn multiset_difference<'a>(items: &[Edge<'a>], other: &[Edge<'a>]) -> Vec<Edge<'a>> {
     let mut counts = HashMap::with_capacity(other.len());
     for e in other {
         *counts
@@ -101,8 +101,8 @@ fn surplus<'a>(items: &[Edge<'a>], other: &[Edge<'a>]) -> Vec<Edge<'a>> {
 }
 
 fn changes(before: &[Edge<'_>], after: &[Edge<'_>]) -> ReferenceChanges {
-    let removed = surplus(before, after);
-    let added = surplus(after, before);
+    let removed = multiset_difference(before, after);
+    let added = multiset_difference(after, before);
     let mut positions = HashMap::new();
     for (i, e) in added.iter().enumerate().rev() {
         let r = e.field.relation;

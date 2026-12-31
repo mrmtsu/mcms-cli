@@ -1,4 +1,4 @@
-use super::{Requests, SYSTEM_FIELDS};
+use super::{LastRequestId, SYSTEM_FIELDS};
 use crate::{
     Error, Output, Result,
     args::{
@@ -263,13 +263,16 @@ pub(super) fn object_api(info: &Value) -> bool {
     false
 }
 
-pub(super) fn all_endpoints(reader: &Reader, requests: &mut Requests) -> Result<Vec<Endpoint>> {
+pub(super) fn all_endpoints(
+    reader: &Reader,
+    requests: &mut LastRequestId,
+) -> Result<Vec<Endpoint>> {
     Ok(schema::api_endpoints(&requests.track(reader.list_apis()?)))
 }
 
 pub(super) fn list_apis_of(
     reader: &Reader,
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
     endpoints: Vec<Endpoint>,
 ) -> Result<(Vec<Endpoint>, Vec<Value>)> {
     let (mut targets, mut skipped) = (vec![], vec![]);
@@ -359,7 +362,7 @@ pub(crate) fn export(reader: &Reader, output: &OutputOptions, args: &Export) -> 
     let format = args.format.name();
     let out = &args.out;
     let path = Path::new(out);
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let endpoint = match &args.scope {
         Scope::One(endpoint) => endpoint,
         Scope::All => return export_all(reader, output, args, requests),
@@ -373,7 +376,7 @@ fn export_all(
     reader: &Reader,
     output: &OutputOptions,
     args: &Export,
-    mut requests: Requests,
+    mut requests: LastRequestId,
 ) -> Result<Output> {
     let format = args.format.name();
     let out = &args.out;
@@ -499,7 +502,7 @@ pub(crate) fn diff(reader: &Reader, output: &OutputOptions, args: &Diff) -> Resu
         id,
         draft_key,
     } = args;
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let published = requests.track(reader.get_content(endpoint, id, &json!({}))?);
     let draft = requests.track(reader.get_content(endpoint, id, &draft_query(Some(draft_key)))?);
     let before = published.as_object().ok_or_else(|| {

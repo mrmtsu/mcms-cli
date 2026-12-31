@@ -1,5 +1,5 @@
 use super::layout::{self, Layout, Local, Manifest};
-use super::{Requests, list_all, nonempty, read, read::Scope};
+use super::{LastRequestId, list_all, nonempty, read, read::Scope};
 use crate::{
     Error, Output, Result, Written,
     args::{
@@ -109,7 +109,7 @@ fn missing_manifest(name: &str) -> Error {
     ))
 }
 
-fn fetch_schema(reader: &Reader, endpoint: &Endpoint, req: &mut Requests) -> Result<Value> {
+fn fetch_schema(reader: &Reader, endpoint: &Endpoint, req: &mut LastRequestId) -> Result<Value> {
     let info = req.track(reader.get_api_info(endpoint)?);
     if read::object_api(&info) {
         return Err(Error::invalid(format!(
@@ -132,7 +132,7 @@ fn fetch_record(
     reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Value> {
     let value = req.track(reader.get_content(endpoint, id, &json!({}))?);
     if value["id"].as_str() != Some(id.as_str()) {
@@ -147,7 +147,7 @@ fn remote(
     reader: &Reader,
     endpoint: &Endpoint,
     id: &ContentId,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Option<Value>> {
     match fetch_record(reader, endpoint, id, req) {
         Ok(value) => Ok(Some(value)),
@@ -213,7 +213,7 @@ impl Pulled {
         name: &Endpoint,
         ids: &[ContentId],
         verbose: bool,
-        requests: &mut Requests,
+        requests: &mut LastRequestId,
     ) -> Result<Self> {
         let full = ids.is_empty();
         let service = reader.service_domain().unwrap_or_default();
@@ -338,7 +338,7 @@ impl Pulled {
 pub(crate) fn pull(reader: &Reader, output: &OutputOptions, args: &Pull) -> Result<Output> {
     let out = &args.out;
     let service = reader.service_domain().unwrap_or_default();
-    let mut requests = Requests::default();
+    let mut requests = LastRequestId::default();
     let ids = args.records.selectors()?;
     let targets = match &args.scope {
         Scope::One(endpoint) => vec![endpoint.clone()],
@@ -383,7 +383,7 @@ fn status_of(
     paths: &Layout,
     manifest: &Manifest,
     records: Vec<Local>,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &paths.endpoint;
     let mut counts = json!({"in_sync":0,"stale_remote":0,"local_only":0,"pending_delete":0,"remote_missing":0,"manifest_missing":0});
@@ -470,7 +470,7 @@ impl Plan {
         reader: &Reader,
         only_changed: bool,
         records: Vec<Local>,
-        requests: &mut Requests,
+        requests: &mut LastRequestId,
     ) -> Result<()> {
         let mut present = HashSet::new();
         for local in records {
@@ -562,7 +562,7 @@ fn reconcile(
     plan: &mut Plan,
     item: &Item,
     id: Option<&str>,
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let id = id.ok_or_else(|| {
@@ -600,7 +600,7 @@ fn execute_item(
     writer: &Writer,
     plan: &mut Plan,
     item: &Item,
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> Result<Value> {
     let endpoint = &plan.paths.endpoint;
     let local_id = &item.local.id;
@@ -628,7 +628,7 @@ fn execute_plans(
     writer: &Writer,
     verbose: bool,
     plans: &mut [Plan],
-    requests: &mut Requests,
+    requests: &mut LastRequestId,
 ) -> (Value, Option<Error>) {
     let mut results = vec![];
     for action in [Action::Create, Action::Update, Action::Delete] {
@@ -667,8 +667,8 @@ fn execute_plans(
 fn each_endpoint(
     reader: &Reader,
     selection: &Selection,
-    req: &mut Requests,
-    mut visit: impl FnMut(Plan, Vec<Local>, &mut Requests) -> Result<()>,
+    req: &mut LastRequestId,
+    mut visit: impl FnMut(Plan, Vec<Local>, &mut LastRequestId) -> Result<()>,
 ) -> Result<()> {
     let names = selection.endpoints()?;
     let ids = selection.records.selectors()?;
@@ -725,7 +725,7 @@ impl Arguments for SyncStatus {
 }
 
 pub(crate) fn sync_status(reader: &Reader, args: &SyncStatus) -> Result<Output> {
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let mut summaries = vec![];
     each_endpoint(reader, &args.selection, &mut req, |plan, locals, req| {
         summaries.push(status_of(reader, &plan.paths, &plan.manifest, locals, req)?);
@@ -752,7 +752,7 @@ fn check(
     selection: &Selection,
     only_changed: bool,
     force: bool,
-    req: &mut Requests,
+    req: &mut LastRequestId,
 ) -> Result<Checked> {
     let mut summaries = vec![];
     let mut plans = vec![];
@@ -812,7 +812,7 @@ impl Arguments for Verify {
 }
 
 pub(crate) fn verify(reader: &Reader, args: &Verify) -> Result<Output> {
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let Checked {
         mut data, failure, ..
     } = check(
@@ -868,7 +868,7 @@ pub(crate) fn push(reader: &Reader, output: &OutputOptions, args: &Push) -> Resu
         WriteMode::Execute(proof) => Some(reader.writer(proof)),
     };
     let execute = writer.is_some();
-    let mut req = Requests::default();
+    let mut req = LastRequestId::default();
     let Checked {
         mut plans,
         mut data,

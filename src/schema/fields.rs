@@ -44,14 +44,14 @@ pub(super) fn hint(field: &Value) -> Option<String> {
         .find(|t| !t.is_empty())
 }
 
-pub(super) fn flag(value: &Value) -> bool {
+pub(super) fn is_true_or_one(value: &Value) -> bool {
     value == true || value.as_u64() == Some(1)
 }
 
 pub fn multiple(field: &Value) -> bool {
     ["multiple", "isMultiple", "multipleSelect"]
         .iter()
-        .any(|k| flag(&field[k]))
+        .any(|k| is_true_or_one(&field[k]))
 }
 
 pub fn allowed(field: &Value) -> Vec<String> {

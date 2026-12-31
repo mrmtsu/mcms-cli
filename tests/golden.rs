@@ -70,6 +70,14 @@ fn store(extra: Value) -> String {
     store.to_string()
 }
 
+fn closed_loopback_port() -> u16 {
+    TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port()
+}
+
 fn run(case: &Case, extra_store: Option<&Value>) -> Output {
     let home = tempfile::tempdir().unwrap();
     let dir = home.path();
@@ -96,12 +104,7 @@ fn run(case: &Case, extra_store: Option<&Value>) -> Output {
                 cmd.env("MICROCMS_SERVICE_DOMAIN", "mock");
             }
             Env::Unreachable => {
-                let port = TcpListener::bind("127.0.0.1:0")
-                    .unwrap()
-                    .local_addr()
-                    .unwrap()
-                    .port();
-                let origin = format!("http://127.0.0.1:{port}");
+                let origin = format!("http://127.0.0.1:{}", closed_loopback_port());
                 cmd.env("MICROCMS_SERVICE_DOMAIN", "mock")
                     .env("MICROCMS_API_KEY", KEY)
                     .env("MICROCMS_CONTENT_API_BASE_URL", &origin)
