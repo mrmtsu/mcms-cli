@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh | s
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh |
-  sh -s -- --version 0.13.0 --bin-dir "$HOME/.local/bin"
+  sh -s -- --version 0.14.0 --bin-dir "$HOME/.local/bin"
 ```
 
 リリースの `SHA256SUMS` を読み、アーカイブを 1 つ取得して SHA-256 を照合します。
@@ -88,7 +88,7 @@ Windows では同じタグから ZIP と `.sha256` を取得します。ダウ�
 ```powershell
 & {
   $ErrorActionPreference = "Stop"
-  $version = "0.13.0"
+  $version = "0.14.0"
   $file = "mcms-cli-$version-x86_64-pc-windows-msvc.zip"
   gh attestation verify $file --repo mrmtsu/mcms-cli --source-ref "refs/tags/v$version" --signer-workflow mrmtsu/mcms-cli/.github/workflows/release.yml
   if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed" }

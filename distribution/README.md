@@ -25,7 +25,7 @@ Pass options after `sh -s --`. In CI, pin the version and name a directory on `P
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/mrmtsu/mcms-cli/main/install.sh |
-  sh -s -- --version 0.13.0 --bin-dir "$HOME/.local/bin"
+  sh -s -- --version 0.14.0 --bin-dir "$HOME/.local/bin"
 ```
 
 The script reads the release's `SHA256SUMS`, downloads one archive and compares its
@@ -87,7 +87,7 @@ extracting.
 ```powershell
 & {
   $ErrorActionPreference = "Stop"
-  $version = "0.13.0"
+  $version = "0.14.0"
   $file = "mcms-cli-$version-x86_64-pc-windows-msvc.zip"
   gh attestation verify $file --repo mrmtsu/mcms-cli --source-ref "refs/tags/v$version" --signer-workflow mrmtsu/mcms-cli/.github/workflows/release.yml
   if ($LASTEXITCODE -ne 0) { throw "Attestation verification failed" }
