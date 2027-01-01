@@ -151,9 +151,8 @@ impl Arguments for Update {
     }
 }
 
-/// Whether the API is known to hold content. microCMS refuses to update an API
-/// that holds any, drafts included. The answer needs a permission that the
-/// update itself does not need, so without it the check is left to microCMS.
+/// Listing content needs a permission that the update itself does not need, so
+/// without it the check is left to microCMS.
 fn has_content(reader: &Reader, endpoint: &Endpoint) -> Result<Option<bool>> {
     match reader.list_content_meta(endpoint, &json!({"limit":1})) {
         // An object API answers with its one record instead of a list.

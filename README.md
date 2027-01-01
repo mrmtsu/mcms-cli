@@ -83,7 +83,7 @@ For a blog with a text field named `title`, a patch can be as small as `{"title"
 | Task | Command |
 | --- | --- |
 | Export a schema and render relationships | `microcms schema pull --out schema.json --json` then `microcms schema diagram --schema schema.json --format html --out graph.html --json` |
-| Change the schema of an API that has no content | `microcms api schema export blogs --out blogs.json --json`, edit the file, then `microcms api update blogs --file blogs.json --dry-run --json`. A field that the file leaves out is deleted. Not in 0.13.0; available from the next release. |
+| Change the schema of an API that has no content | `microcms api schema export blogs --out blogs.json --json`, edit the file, then `microcms api update blogs --file blogs.json --dry-run --json`. A field that the file leaves out is deleted. |
 | Generate TypeScript declarations offline | `microcms types generate --schema schema.json --out types.d.ts --json` |
 | Explore references without repeating API calls | `microcms content snapshot --out snapshot.json --json` then `microcms content graph --snapshot snapshot.json --json` |
 | Find records and media to review | `microcms content doctor --json` and `microcms media unused --json` |
