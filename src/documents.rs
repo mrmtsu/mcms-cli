@@ -400,6 +400,22 @@ mod tests {
     }
 
     #[test]
+    fn an_unavailable_public_page_never_blames_the_api_key() {
+        for status in [
+            StatusCode::UNAUTHORIZED,
+            StatusCode::FORBIDDEN,
+            StatusCode::NOT_FOUND,
+        ] {
+            let error = validate_response(status, "text/markdown").unwrap_err();
+            let report = error.to_json(true).to_string().to_lowercase();
+            assert!(report.contains("still public"), "{report}");
+            for advice in ["api key", "api_key", "auth", "permission", "credential"] {
+                assert!(!report.contains(advice), "{report}");
+            }
+        }
+    }
+
+    #[test]
     fn rejects_oversized_non_utf8_and_unsafe_terminal_data() {
         assert!(read_markdown(std::io::repeat(b'a')).is_err());
         for invalid in [b" \n".as_slice(), b"\xff", b"abc\x1b]0;title", b"abc\rdef"] {

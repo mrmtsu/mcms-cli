@@ -103,6 +103,13 @@ class Archive(unittest.TestCase):
         with self.assertRaisesRegex(SystemExit, "Unexpected release files"):
             release.assemble(self.inputs, self.output, SOURCE, True)
 
+    def test_executable_must_not_name_local_paths(self):
+        archive.check_paths(b"panicked at /cargo/registry/src/lib.rs and /workspace/src/main.rs")
+        for path in (archive.ROOT, Path.home(), *archive.local_paths()):
+            with self.subTest(path=path):
+                with self.assertRaisesRegex(SystemExit, "local path"):
+                    archive.check_paths(b"\0" + str(path / "src" / "lib.rs").encode() + b"\0")
+
     def test_untracked_build_inputs(self):
         subprocess.run(["git", "init", "-q", "--template="], cwd=self.root, check=True)
         (self.root / "notes.md").touch()
